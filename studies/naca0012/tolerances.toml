@@ -1,0 +1,37 @@
+# NACA 0012 check of the data generator against NASA's Turbulence Modeling Resource (TMR).
+# Committed before any solver run. README.md in this folder explains each number.
+
+[conditions]
+reynolds = 6.0e6
+mach_reference = 0.15        # TMR's compressible codes; simpleFoam is incompressible
+turbulence_model = "Spalart-Allmaras, fully turbulent, freestream nuTilda = 3 nu"
+
+[compressibility]
+# Lift is multiplied by k before it is compared with TMR. k is Cl(rhoSimpleFoam, M 0.15) over
+# Cl(simpleFoam) on the medium grid at the same angle, if that rhoSimpleFoam run passes the
+# iterative check; otherwise the Prandtl-Glauert factor below. Drag is not corrected.
+prandtl_glauert = 1.0114435  # 1 / sqrt(1 - 0.15^2)
+
+[[check]]
+alpha_deg = 10.0
+reference = "TMR SA without the point vortex, grid family II, finest three grids, Celik's method; FUN3D, TAU and CFL3D agree to 0.016% in Cl and 0.02% in Cd"
+cl_ref = 1.0910
+cd_ref = 0.012272
+cl_tolerance_percent = 1.0
+cd_tolerance_percent = 3.0
+
+[[check]]
+alpha_deg = 0.0
+reference = "TMR SA, CFL3D on the 897 x 257 validation grid (one code, one grid)"
+cl_ref = 0.0
+cd_ref = 0.0081925
+cl_tolerance_absolute = 0.001
+cd_tolerance_percent = 4.0
+
+[[check]]
+alpha_deg = 15.0
+reference = "TMR SA, CFL3D on the 897 x 257 validation grid with the point vortex (one code, one grid)"
+cl_ref = 1.5461
+cd_ref = 0.021237
+cl_tolerance_percent = 2.0
+cd_tolerance_percent = 6.0
