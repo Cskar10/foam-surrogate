@@ -1,0 +1,27 @@
+# NACA 0012, Re = 6 million, alpha = 0 degrees: this project's mesh family. See ../README.md.
+name = "naca0012-alpha00"
+dim = 2                        # one cell thick, empty front and back
+formal_order = 2
+refined = "mesh"               # every cell, near-wall rows included
+grid_sequence = "structured"   # the three levels sample one continuous grid
+
+[[levels]]
+name = "fine"
+path = "fine"
+
+[[levels]]
+name = "medium"
+path = "medium"
+
+[[levels]]
+name = "coarse"
+path = "coarse"
+
+[[qoi]]
+name = "Cd"
+file = "postProcessing/forceCoeffs/*/coefficient.dat"
+column = "Cd"
+reduction = "last"
+
+# Lift and pitching moment are zero by symmetry at this angle, so they have no grid study: a
+# quantity with no scale has no relative error. check.py reads the fine-level lift directly.

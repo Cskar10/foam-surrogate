@@ -1,0 +1,37 @@
+# NACA 0012, Re = 6 million, alpha = 10 degrees: this project's mesh family. See ../README.md.
+name = "naca0012-alpha10"
+dim = 2                        # one cell thick, empty front and back
+formal_order = 2
+refined = "mesh"               # every cell, near-wall rows included
+grid_sequence = "structured"   # the three levels sample one continuous grid
+
+[[levels]]
+name = "fine"
+path = "fine"
+
+[[levels]]
+name = "medium"
+path = "medium"
+
+[[levels]]
+name = "coarse"
+path = "coarse"
+
+[[qoi]]
+name = "Cd"
+file = "postProcessing/forceCoeffs/*/coefficient.dat"
+column = "Cd"
+reduction = "last"
+
+[[qoi]]
+name = "Cl"
+file = "postProcessing/forceCoeffs/*/coefficient.dat"
+column = "Cl"
+reduction = "last"
+
+# Pitching moment about the quarter chord, nose-up positive.
+[[qoi]]
+name = "Cm"
+file = "postProcessing/forceCoeffs/*/coefficient.dat"
+column = "CmPitch"
+reduction = "last"
