@@ -188,3 +188,34 @@ def test_container_command_and_script(tmp_path):
     cmd = runner.command(tmp_path, job)
     assert cmd[0] == "podman" and runner.IMAGE in cmd and f"{tmp_path}:/work:z" in cmd
     assert "@sha256:" in runner.IMAGE  # pinned by digest, not by tag
+
+
+def test_compressible_case_matches_the_reynolds_and_mach_numbers(tmp_path):
+    gas = case.Gas(mach=0.15)
+    flow = case.Flow(reynolds=6e6, alpha_deg=10.0)
+    speed_of_sound = math.sqrt(gas.gamma * gas.gas_constant * gas.temperature)
+    assert math.isclose(gas.speed / speed_of_sound, 0.15)
+    assert math.isclose(gas.density * gas.speed * 1.0 / gas.viscosity(6e6), 6e6)
+    assert math.isclose(gas.density, gas.pressure / (gas.gas_constant * gas.temperature))
+    case.write_compressible(tmp_path, flow, gas)
+    control = (tmp_path / "system/controlDict").read_text()
+    assert "application     rhoSimpleFoam;" in control
+    assert f"magUInf         {gas.speed:.16g};" in control and "magUInf         1;" not in control
+    assert f"pRef            {gas.pressure:.16g};" in control
+    thermo = (tmp_path / "constant/thermophysicalProperties").read_text()
+    assert (
+        "equationOfState perfectGas;" in thermo
+        and f"mu          {gas.viscosity(6e6):.16g};" in thermo
+    )
+    schemes = (tmp_path / "system/fvSchemes").read_text()
+    assert "div(phi,h)" in schemes and "div(((rho*nuEff)*dev2(T(grad(U)))))" in schemes
+    assert "div((nuEff*dev2(T(grad(U)))))" not in schemes
+    solution = (tmp_path / "system/fvSolution").read_text()
+    assert '"(U|h|nuTilda)"' in solution and "rho             0.05;" in solution
+    # Freestream nuTilda is still three times the kinematic viscosity.
+    nu = gas.viscosity(6e6) / gas.density
+    assert (
+        f"freestreamValue uniform {3.0 * gas.viscosity(6e6) / gas.density:.16g};"
+        in (tmp_path / "0/nuTilda").read_text()
+    )
+    assert nu > 0 and (tmp_path / "0/T").is_file() and (tmp_path / "0/alphat").is_file()

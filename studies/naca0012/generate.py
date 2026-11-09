@@ -1,13 +1,17 @@
-"""NACA 0012 at Re = 6 million: the three-level mesh family at 0, 10 and 15 degrees.
+"""NACA 0012 at Re = 6 million and 0, 10 and 15 degrees, on two sets of grids.
 
     uv run python studies/naca0012/generate.py setup     # cases and meshes under build/
     uv run python studies/naca0012/generate.py run       # solves in the pinned container
     uv run python studies/naca0012/generate.py collect   # copies the committed subset here
 
+Add ``tmr`` to run the same set-up on NASA TMR's own family II grids instead of this project's
+mesh family (``setup tmr``, ``run tmr``, ``collect tmr``). TMR's grids are not in this
+repository: download ``naca0012numerics-grids.zip`` from the TMR NACA 0012 numerics page and
+point ``TMR_GRIDS`` at the folder holding ``n0012familyII.{3,4,5}.p2dfmt.gz``.
+
 ``run`` needs podman (or docker, with ENGINE=docker) and the image pinned in
 ``foam_surrogate.runner``. The three angles run side by side, one core each; within an angle the
-levels run coarse to fine, each starting from the level before it. On the laptop this study was
-committed from, the whole thing takes about half an hour.
+levels run coarse to fine, each starting from the level before it.
 """
 
 from __future__ import annotations
@@ -17,48 +21,68 @@ import shutil
 import sys
 from pathlib import Path
 
-from foam_surrogate import case, polymesh, runner
-from foam_surrogate.cgrid import LEVELS, GridFamily, generate
+from foam_surrogate import case, plot3d, polymesh, runner
+from foam_surrogate.cgrid import LEVELS, CGrid, GridFamily, generate
 from foam_surrogate.geometry import Naca4
 
 HERE = Path(__file__).resolve().parent
-BUILD = HERE / "build"
 AIRFOIL = Naca4.from_designation("0012")
 FAMILY = GridFamily()
 REYNOLDS = 6.0e6
 ALPHAS = (0.0, 10.0, 15.0)
-#: SIMPLE iterations per level: the coarse level starts from uniform flow, the others from the
-#: level below.
-ITERATIONS = {"coarse": 4000, "medium": 3000, "fine": 3000}
+
+#: SIMPLE iterations per level, coarsest first. The coarsest level starts from uniform flow,
+#: the others from the level below.
+OWN_LEVELS = {"coarse": 4000, "medium": 3000, "fine": 3000}
+#: TMR family II: level name, grid file number, iterations.
+TMR_LEVELS = {"449x129": (5, 4000), "897x257": (4, 3000), "1793x513": (3, 3000)}
 
 
 def folder(alpha: float) -> str:
     return f"alpha{alpha:02.0f}"
 
 
-def setup() -> None:
-    for alpha in ALPHAS:
-        for level, multiplier in LEVELS.items():
-            target = BUILD / folder(alpha) / level
+def plan(which: str) -> tuple[Path, Path, dict[str, int]]:
+    """Build folder, committed folder and the iterations per level, coarsest first."""
+    if which == "tmr":
+        levels = {name: iterations for name, (_, iterations) in TMR_LEVELS.items()}
+        return HERE / "build" / "tmr", HERE / "tmr", levels
+    return HERE / "build", HERE, dict(OWN_LEVELS)
+
+
+def grid(which: str, level: str) -> CGrid:
+    if which == "tmr":
+        source = Path(os.environ.get("TMR_GRIDS", "."))
+        number = TMR_LEVELS[level][0]
+        return plot3d.as_cgrid(*plot3d.read_2d(source / f"n0012familyII.{number}.p2dfmt.gz"))
+    return generate(AIRFOIL, FAMILY, LEVELS[level])
+
+
+def setup(which: str) -> None:
+    build, _, levels = plan(which)
+    for level, iterations in levels.items():
+        mesh = polymesh.build(grid(which, level))
+        for alpha in ALPHAS:
+            target = build / folder(alpha) / level
             if target.exists():
                 shutil.rmtree(target)
-            grid = generate(AIRFOIL, FAMILY, multiplier)
-            polymesh.write(polymesh.build(grid), target)
-            case.write(target, case.Flow(REYNOLDS, alpha, iterations=ITERATIONS[level]))
-            print(f"{target.relative_to(HERE)}: {grid.shape[0]} x {grid.shape[1]} cells")
+            polymesh.write(mesh, target)
+            case.write(target, case.Flow(REYNOLDS, alpha, iterations=iterations))
+            print(f"{target.relative_to(HERE)}: {mesh.shape[0]} x {mesh.shape[1]} cells")
 
 
-def run() -> None:
+def run(which: str) -> None:
+    build, _, levels = plan(which)
     chains = []
     for alpha in ALPHAS:
         chain, previous = [], None
-        for level in LEVELS:
+        for level in levels:
             name = f"{folder(alpha)}/{level}"
             chain.append(runner.Job(name, start_from=previous))
             previous = name
         chains.append(chain)
     engine = os.environ.get("ENGINE", "podman")
-    for record in runner.run_chains(BUILD, chains, workers=len(chains), engine=engine):
+    for record in runner.run_chains(build, chains, workers=len(chains), engine=engine):
         state = "ok" if record["returncode"] == 0 else f"FAILED ({record['returncode']})"
         print(
             f"{record['case']}: {record['iterations']} iterations, "
@@ -74,38 +98,41 @@ def _owner_header(src: Path, dst: Path) -> None:
             head.append(line)
             if line.startswith("// * *"):
                 break
-    dst.write_text(
-        "".join(head) + "\n// The list is omitted: generate.py setup rebuilds the mesh.\n"
-    )
+    note = "\n// The list is omitted: generate.py setup rebuilds the mesh.\n"
+    dst.write_text("".join(head) + note)
 
 
-def collect() -> None:
+def collect(which: str) -> None:
+    build, committed, levels = plan(which)
     for alpha in ALPHAS:
-        for level in LEVELS:
-            src = BUILD / folder(alpha) / level
-            dst = HERE / folder(alpha) / level
+        for level in levels:
+            src = build / folder(alpha) / level
+            dst = committed / folder(alpha) / level
             if dst.exists():
                 shutil.rmtree(dst)
             dst.mkdir(parents=True)
             shutil.copytree(src / "system", dst / "system")
-            shutil.copytree(src / "0.orig", dst / "0")
+            initial = src / "0.orig" if (src / "0.orig").exists() else src / "0"
+            shutil.copytree(initial, dst / "0")
             (dst / "constant" / "polyMesh").mkdir(parents=True)
             for name in ("transportProperties", "turbulenceProperties"):
                 shutil.copy2(src / "constant" / name, dst / "constant" / name)
             shutil.copy2(src / "constant/polyMesh/boundary", dst / "constant/polyMesh/boundary")
             _owner_header(src / "constant/polyMesh/owner", dst / "constant/polyMesh/owner")
             shutil.copytree(src / "postProcessing", dst / "postProcessing")
-            shutil.copy2(src / "run.json", dst / "run.json")
+            for name in ("run.json", "grid.json"):
+                shutil.copy2(src / name, dst / name)
             for log in sorted(src.glob("log.*")):
                 text = log.read_text(errors="replace").splitlines(keepends=True)
                 if len(text) > 400:  # keep the header and the end of the long solver log
                     text = text[:80] + ["...\n"] + text[-120:]
                 (dst / log.name).write_text("".join(text))
-    print(f"collected {len(ALPHAS) * len(LEVELS)} cases into {HERE}")
+    print(f"collected {len(ALPHAS) * len(levels)} cases into {committed}")
 
 
 if __name__ == "__main__":
     commands = {"setup": setup, "run": run, "collect": collect}
-    if len(sys.argv) != 2 or sys.argv[1] not in commands:
-        sys.exit(f"usage: python {Path(__file__).name} setup|run|collect")
-    commands[sys.argv[1]]()
+    args = sys.argv[1:]
+    if not 1 <= len(args) <= 2 or args[0] not in commands or args[1:] not in ([], ["tmr"]):
+        sys.exit(f"usage: python {Path(__file__).name} setup|run|collect [tmr]")
+    commands[args[0]](args[1] if len(args) == 2 else "own")

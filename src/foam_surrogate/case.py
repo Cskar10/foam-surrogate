@@ -409,3 +409,206 @@ def write(case: str | Path, flow: Flow) -> Path:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="ascii")
     return case
+
+
+# --- compressible flow, for the check of the incompressible lift against Mach 0.15 references ---
+
+
+@dataclass(frozen=True)
+class Gas:
+    """A perfect gas at the freestream state, sized so that the chord is 1 m.
+
+    ``rhoSimpleFoam`` works in dimensional units: the freestream speed follows from the Mach
+    number and the temperature, and the constant viscosity from the Reynolds number.
+    """
+
+    mach: float
+    temperature: float = 300.0  # K; NASA TMR's NACA 0012 case uses 540 R
+    pressure: float = 101325.0  # Pa
+    gamma: float = 1.4
+    molar_mass: float = 28.96  # g/mol
+    prandtl: float = 0.72
+
+    @property
+    def gas_constant(self) -> float:
+        return 8314.462618 / self.molar_mass
+
+    @property
+    def cp(self) -> float:
+        return self.gamma * self.gas_constant / (self.gamma - 1.0)
+
+    @property
+    def speed(self) -> float:
+        return self.mach * math.sqrt(self.gamma * self.gas_constant * self.temperature)
+
+    @property
+    def density(self) -> float:
+        return self.pressure / (self.gas_constant * self.temperature)
+
+    def viscosity(self, reynolds: float) -> float:
+        """Dynamic viscosity for a unit chord."""
+        return self.density * self.speed / reynolds
+
+
+def compressible_files(flow: Flow, gas: Gas) -> dict[str, str]:
+    """The case files for ``rhoSimpleFoam`` at the same Reynolds number and angle as ``flow``."""
+    cx, sy = flow.direction
+    speed, rho = gas.speed, gas.density
+    mu = gas.viscosity(flow.reynolds)
+    u = _vec(speed * cx, speed * sy)
+    nu_tilda_value = f"{flow.nu_tilda_ratio * mu / rho:.16g}"
+    chi3 = flow.nu_tilda_ratio**3
+    nut_value = f"{flow.nu_tilda_ratio * mu / rho * chi3 / (chi3 + CV1**3):.16g}"
+    wall_zero = "        type            fixedValue;\n        value           uniform 0;\n"
+    calculated = "        type            calculated;\n        value           uniform 0;\n"
+
+    def freestream(value: str) -> str:
+        return (
+            "        type            freestream;\n"
+            f"        freestreamValue uniform {value};\n"
+            f"        value           uniform {value};\n"
+        )
+
+    control = control_dict(flow)
+    control = control.replace("application     simpleFoam;", "application     rhoSimpleFoam;")
+    control = control.replace("rhoInf          1;", f"rhoInf          {rho:.16g};")
+    control = control.replace("magUInf         1;", f"magUInf         {speed:.16g};")
+    control = control.replace(
+        "        CofR            (0.25 0 0);\n",
+        f"        CofR            (0.25 0 0);\n        pRef            {gas.pressure:.16g};\n",
+    )
+    schemes = fv_schemes()
+    schemes = schemes.replace(
+        "    div((nuEff*dev2(T(grad(U))))) Gauss linear;\n",
+        "    div(phi,h)      bounded Gauss linearUpwind grad(h);\n"
+        "    div(phi,K)      bounded Gauss linearUpwind grad(K);\n"
+        "    div(((rho*nuEff)*dev2(T(grad(U))))) Gauss linear;\n",
+    )
+    solution = fv_solution()
+    solution = solution.replace('"(U|nuTilda)"', '"(U|h|nuTilda)"')
+    solution = solution.replace(
+        "    consistent      yes;\n",
+        "    consistent      yes;\n    pMinFactor      0.5;\n    pMaxFactor      1.5;\n",
+    )
+    solution = solution.replace(
+        "    equations\n    {\n        U               0.9;\n",
+        "    fields\n    {\n        rho             0.05;\n    }\n"
+        "    equations\n    {\n        U               0.9;\n        h               0.9;\n",
+    )
+    thermo = _foam(
+        "dictionary",
+        "thermophysicalProperties",
+        f"""
+thermoType
+{{
+    type            hePsiThermo;
+    mixture         pureMixture;
+    transport       const;
+    thermo          hConst;
+    equationOfState perfectGas;
+    specie          specie;
+    energy          sensibleEnthalpy;
+}}
+
+mixture
+{{
+    specie
+    {{
+        molWeight   {gas.molar_mass:.16g};
+    }}
+    thermodynamics
+    {{
+        Cp          {gas.cp:.16g};
+        Hf          0;
+    }}
+    transport
+    {{
+        mu          {mu:.16g};   // constant: rho U c / Re at the freestream state
+        Pr          {gas.prandtl:.16g};
+    }}
+}}
+""",
+    )
+    return {
+        "system/controlDict": control,
+        "system/fvSchemes": schemes,
+        "system/fvSolution": solution,
+        "constant/thermophysicalProperties": thermo,
+        "constant/turbulenceProperties": turbulence_properties(),
+        "0/U": _field(
+            "volVectorField",
+            "U",
+            "[0 1 -1 0 0 0 0]",
+            u,
+            {
+                "airfoil": "        type            noSlip;\n",
+                "farfield": (
+                    "        type            freestreamVelocity;\n"
+                    f"        freestreamValue uniform {u};\n"
+                    f"        value           uniform {u};\n"
+                ),
+                "frontAndBack": _EMPTY,
+            },
+        ),
+        "0/p": _field(
+            "volScalarField",
+            "p",
+            "[1 -1 -2 0 0 0 0]",
+            f"{gas.pressure:.16g}",
+            {
+                "airfoil": "        type            zeroGradient;\n",
+                "farfield": (
+                    "        type            freestreamPressure;\n"
+                    f"        freestreamValue uniform {gas.pressure:.16g};\n"
+                    f"        value           uniform {gas.pressure:.16g};\n"
+                ),
+                "frontAndBack": _EMPTY,
+            },
+        ),
+        "0/T": _field(
+            "volScalarField",
+            "T",
+            "[0 0 0 1 0 0 0]",
+            f"{gas.temperature:.16g}",
+            {
+                "airfoil": "        type            zeroGradient;\n",  # adiabatic wall
+                "farfield": (
+                    "        type            inletOutlet;\n"
+                    f"        inletValue      uniform {gas.temperature:.16g};\n"
+                    f"        value           uniform {gas.temperature:.16g};\n"
+                ),
+                "frontAndBack": _EMPTY,
+            },
+        ),
+        "0/nuTilda": _field(
+            "volScalarField",
+            "nuTilda",
+            "[0 2 -1 0 0 0 0]",
+            nu_tilda_value,
+            {"airfoil": wall_zero, "farfield": freestream(nu_tilda_value), "frontAndBack": _EMPTY},
+        ),
+        "0/nut": _field(
+            "volScalarField",
+            "nut",
+            "[0 2 -1 0 0 0 0]",
+            nut_value,
+            {"airfoil": wall_zero, "farfield": freestream(nut_value), "frontAndBack": _EMPTY},
+        ),
+        "0/alphat": _field(
+            "volScalarField",
+            "alphat",
+            "[1 -1 -1 0 0 0 0]",
+            "0",
+            {"airfoil": calculated, "farfield": calculated, "frontAndBack": _EMPTY},
+        ),
+    }
+
+
+def write_compressible(case: str | Path, flow: Flow, gas: Gas) -> Path:
+    """Write the ``rhoSimpleFoam`` case files (without the mesh) under ``case``."""
+    case = Path(case)
+    for relative, text in compressible_files(flow, gas).items():
+        path = case / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="ascii")
+    return case
