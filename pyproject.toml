@@ -23,12 +23,25 @@ dependencies = [
 Repository = "https://github.com/Cskar10/foam-surrogate"
 Author = "https://www.linkedin.com/in/chris-skarakis-511276217/"
 
+[project.optional-dependencies]
+# Surrogates. The PyPI torch wheels for Linux are built for CUDA 13, which covers Blackwell (sm_120).
+ml = [
+    "torch>=2.10",
+    "nvidia-physicsnemo>=2.2,<3",
+    "scikit-learn>=1.5",
+]
+
 [dependency-groups]
 dev = [
     "pytest>=8.0",
     "hypothesis>=6.100",
     "ruff>=0.8",
 ]
+
+[tool.uv]
+# torch.compile (Triton) builds a C helper against Python.h on first use. uv's managed CPython ships
+# the headers; a system Python often does not (RHEL needs python3-devel).
+python-preference = "only-managed"
 
 [tool.hatch.metadata]
 allow-direct-references = true

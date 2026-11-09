@@ -28,6 +28,8 @@ they are committed with the build, settings and machine behind them.
 ```bash
 uv sync          # core: numpy and foam-verify
 make ci          # ruff and pytest
+make setup-ml    # optional: PyTorch, PhysicsNeMo and scikit-learn (several GB)
+make gpu-check   # one Transolver forward and backward pass on the GPU
 ```
 
 ## Licence

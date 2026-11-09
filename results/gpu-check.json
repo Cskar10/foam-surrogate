@@ -1,0 +1,101 @@
+{
+  "check": "Transolver forward, backward and AdamW steps on synthetic point clouds",
+  "model": {
+    "class": "physicsnemo.models.transolver.Transolver",
+    "functional_dim": 5,
+    "embedding_dim": 2,
+    "out_dim": 4,
+    "use_te": false,
+    "n_layers": 8,
+    "n_hidden": 256,
+    "n_head": 8,
+    "slice_num": 32,
+    "mlp_ratio": 2
+  },
+  "steps": {
+    "warmup": 3,
+    "timed": 20,
+    "inference": 20,
+    "lr": 0.001
+  },
+  "environment": {
+    "python": "3.12.13",
+    "os": "Linux 7.3.2-1.el10.elrepo.x86_64",
+    "cpu": "Intel(R) Core(TM) Ultra 9 290HX Plus",
+    "gpu": "NVIDIA GeForce RTX 5090 Laptop GPU",
+    "gpu_memory_gib": 23.48,
+    "compute_capability": "12.0",
+    "driver": "620.70.06",
+    "torch": "2.15.0+cu132",
+    "torch_cuda": "13.2",
+    "cudnn": 92600,
+    "torch_arch_list": [
+      "sm_75",
+      "sm_80",
+      "sm_86",
+      "sm_90",
+      "sm_100",
+      "sm_120"
+    ],
+    "physicsnemo": "2.2.2",
+    "numpy": "2.5.4"
+  },
+  "runs": [
+    {
+      "points": 32768,
+      "precision": "fp32",
+      "parameters": 3860548,
+      "train_step_ms_median": 72.72,
+      "train_step_ms_min": 64.51,
+      "inference_ms_median": 21.26,
+      "train_peak_memory_gib": 3.831,
+      "loss_first": 0.4421,
+      "loss_last": 0.22186,
+      "loss_fell": true,
+      "grads_finite": true,
+      "steps": 23
+    },
+    {
+      "points": 32768,
+      "precision": "bf16",
+      "parameters": 3860548,
+      "train_step_ms_median": 47.86,
+      "train_step_ms_min": 46.37,
+      "inference_ms_median": 13.5,
+      "train_peak_memory_gib": 2.605,
+      "loss_first": 0.4425,
+      "loss_last": 0.22199,
+      "loss_fell": true,
+      "grads_finite": true,
+      "steps": 23
+    },
+    {
+      "points": 131072,
+      "precision": "fp32",
+      "parameters": 3860548,
+      "train_step_ms_median": 308.61,
+      "train_step_ms_min": 295.68,
+      "inference_ms_median": 91.62,
+      "train_peak_memory_gib": 15.009,
+      "loss_first": 0.44137,
+      "loss_last": 0.22544,
+      "loss_fell": true,
+      "grads_finite": true,
+      "steps": 23
+    },
+    {
+      "points": 131072,
+      "precision": "bf16",
+      "parameters": 3860548,
+      "train_step_ms_median": 231.72,
+      "train_step_ms_min": 227.64,
+      "inference_ms_median": 74.83,
+      "train_peak_memory_gib": 10.264,
+      "loss_first": 0.44179,
+      "loss_last": 0.22401,
+      "loss_fell": true,
+      "grads_finite": true,
+      "steps": 23
+    }
+  ]
+}

@@ -1,7 +1,11 @@
-.PHONY: setup test lint fmt ci
+.PHONY: setup setup-ml test lint fmt ci gpu-check
 
 setup:
 	uv sync
+
+# PyTorch, NVIDIA PhysicsNeMo and scikit-learn for the surrogates (several GB of CUDA wheels).
+setup-ml:
+	uv sync --extra ml
 
 test:
 	uv run pytest -q
@@ -16,3 +20,6 @@ fmt:
 
 ci: lint test
 
+# One Transolver forward and backward pass on the GPU. Prints versions, timings and memory as JSON.
+gpu-check:
+	uv run --extra ml python scripts/gpu_check.py
