@@ -1,0 +1,49 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "foam-surrogate"
+version = "0.1.0.dev0"
+description = "Physics AI with error bars: airfoil RANS data with a grid study on every case, and surrogates judged against the CFD's own numerical uncertainty."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Chris Skarakis" }]
+keywords = ["cfd", "openfoam", "airfoil", "surrogate-model", "physics-ai", "uncertainty", "grid-convergence", "gci"]
+# The core (geometry, meshing, case writing, runner, extraction, verification) needs only numpy and
+# foam-verify's GCI engine, pinned to its v0.1.0 tag.
+dependencies = [
+    "numpy>=1.26",
+    "foam-verify @ git+https://github.com/Cskar10/foam-verify@v0.1.0",
+]
+
+[project.urls]
+Repository = "https://github.com/Cskar10/foam-surrogate"
+Author = "https://www.linkedin.com/in/chris-skarakis-511276217/"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "hypothesis>=6.100",
+    "ruff>=0.8",
+]
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/foam_surrogate"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
