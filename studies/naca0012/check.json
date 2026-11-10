@@ -1,0 +1,1273 @@
+{
+  "passed": true,
+  "checks": [
+    {
+      "alpha_deg": 10.0,
+      "quantity": "Cd",
+      "compared": 0.012341046426658994,
+      "compared_is": "phi_ext",
+      "reference": 0.012272,
+      "deviation_percent": 0.5626338547831998,
+      "tolerance": "3%",
+      "passed": true,
+      "drag_ratio": 1.011896698323856,
+      "pressure_drag_ratio": 1.0328239368750807,
+      "viscous_drag_ratio": 0.9897087878465218,
+      "deviation_with_drag_ratio_percent": 1.7589971724059459
+    },
+    {
+      "alpha_deg": 10.0,
+      "quantity": "Cl",
+      "compared": 1.0887873062870987,
+      "compared_is": "phi_ext",
+      "lift_factor": 1.0112110317761884,
+      "uncorrected_deviation_percent": -1.3092386177753148,
+      "reference": 1.091,
+      "deviation_percent": -0.2028133559029538,
+      "tolerance": "1%",
+      "passed": true
+    },
+    {
+      "alpha_deg": 0.0,
+      "quantity": "Cd",
+      "compared": 0.008189456406153863,
+      "compared_is": "phi_ext",
+      "reference": 0.0081925,
+      "deviation_percent": -0.037150977676370385,
+      "tolerance": "4%",
+      "passed": true
+    },
+    {
+      "alpha_deg": 0.0,
+      "quantity": "Cl",
+      "compared": 5.161172253407e-06,
+      "compared_is": "fine",
+      "reference": 0.0,
+      "deviation_absolute": 5.161172253407e-06,
+      "tolerance": "0.001 absolute",
+      "passed": true
+    },
+    {
+      "alpha_deg": 15.0,
+      "quantity": "Cd",
+      "compared": 0.020625309165249572,
+      "compared_is": "phi_ext",
+      "reference": 0.021237,
+      "deviation_percent": -2.880307174979642,
+      "tolerance": "6%",
+      "passed": true,
+      "drag_ratio": 1.035008072724984,
+      "pressure_drag_ratio": 1.0567063788271547,
+      "viscous_drag_ratio": 0.9688940082733812,
+      "deviation_with_drag_ratio_percent": 0.5196660944667679
+    },
+    {
+      "alpha_deg": 15.0,
+      "quantity": "Cl",
+      "compared": 1.548588558949918,
+      "compared_is": "phi_ext",
+      "lift_factor": 1.008405155501943,
+      "uncorrected_deviation_percent": -0.6738941854247577,
+      "reference": 1.5461,
+      "deviation_percent": 0.1609571793491981,
+      "tolerance": "2%",
+      "passed": true
+    }
+  ],
+  "studies": [
+    {
+      "study": "alpha10",
+      "levels": {
+        "fine": {
+          "cells": 249600,
+          "iterations": 3000,
+          "first_stop": null,
+          "last": {
+            "Cd": 0.01265469802514,
+            "Cl": 1.075313961553,
+            "Cm": 0.006119360459246,
+            "Cd_pressure": 0.006333212404487282,
+            "Cd_viscous": 0.006321485620665008
+          },
+          "at_first_stop": null,
+          "tail_iterations": 1000,
+          "tail_change": {
+            "Cd": -1.1056691299991817e-06,
+            "Cl": 1.0969303000152308e-05,
+            "Cm": -1.0604338390000911e-06
+          }
+        },
+        "medium": {
+          "cells": 122304,
+          "iterations": 3000,
+          "first_stop": null,
+          "last": {
+            "Cd": 0.01301316431968,
+            "Cl": 1.07380784796,
+            "Cm": 0.006122553876286,
+            "Cd_pressure": 0.006696832353994792,
+            "Cd_viscous": 0.006316331965702978
+          },
+          "at_first_stop": null,
+          "tail_iterations": 1000,
+          "tail_change": {
+            "Cd": -8.184417000026145e-08,
+            "Cl": 2.3518949998635463e-06,
+            "Cm": -7.277011499998848e-07
+          }
+        },
+        "coarse": {
+          "cells": 62400,
+          "iterations": 4000,
+          "first_stop": null,
+          "last": {
+            "Cd": 0.01372046189848,
+            "Cl": 1.070928233316,
+            "Cm": 0.006103584073182,
+            "Cd_pressure": 0.007400356770070976,
+            "Cd_viscous": 0.00632010512842416
+          },
+          "at_first_stop": null,
+          "tail_iterations": 1333,
+          "tail_change": {
+            "Cd": 8.996995699995375e-07,
+            "Cl": 5.47310259999545e-05,
+            "Cm": -1.1542568170999634e-05
+          }
+        }
+      },
+      "consistent_settings": true,
+      "qoi": {
+        "Cd": {
+          "values": {
+            "fine": 0.01265469802514,
+            "medium": 0.01301316431968,
+            "coarse": 0.01372046189848
+          },
+          "verdict": "monotonic_convergence",
+          "clean_pass": true,
+          "blocking": [],
+          "observed_order": 2.1368222332876847,
+          "order_used": 2.0,
+          "phi_ext": 0.012341046426658994,
+          "u_num": 0.00043051099099166665,
+          "method": "gci",
+          "compared": 0.012341046426658994,
+          "compared_is": "phi_ext",
+          "iterative": [
+            {
+              "level": "fine",
+              "verdict": "converged",
+              "u_it": 7.887045500032386e-08,
+              "relative_range": 1.2464943516577479e-05
+            },
+            {
+              "level": "medium",
+              "verdict": "converged",
+              "u_it": 3.140070000025308e-09,
+              "relative_range": 4.825991269317383e-07
+            },
+            {
+              "level": "coarse",
+              "verdict": "converged",
+              "u_it": 1.1544459000041585e-07,
+              "relative_range": 1.6828228661618014e-05
+            }
+          ],
+          "iterative_margin_ok": true
+        },
+        "Cl": {
+          "values": {
+            "fine": 1.075313961553,
+            "medium": 1.07380784796,
+            "coarse": 1.070928233316
+          },
+          "verdict": "monotonic_convergence",
+          "clean_pass": true,
+          "blocking": [],
+          "observed_order": 2.0453197131507177,
+          "order_used": 2.0,
+          "phi_ext": 1.0767162066800713,
+          "u_num": 0.0018088128935540711,
+          "method": "gci",
+          "compared": 1.0767162066800713,
+          "compared_is": "phi_ext",
+          "iterative": [
+            {
+              "level": "fine",
+              "verdict": "converged",
+              "u_it": 1.7593250000169647e-06,
+              "relative_range": 3.272201341705377e-06
+            },
+            {
+              "level": "medium",
+              "verdict": "converged",
+              "u_it": 7.857905000019372e-07,
+              "relative_range": 1.463559979801159e-06
+            },
+            {
+              "level": "coarse",
+              "verdict": "converged",
+              "u_it": 6.58969549993671e-06,
+              "relative_range": 1.2306585550391044e-05
+            }
+          ],
+          "iterative_margin_ok": true
+        },
+        "Cm": {
+          "values": {
+            "fine": 0.006119360459246,
+            "medium": 0.006122553876286,
+            "coarse": 0.006103584073182
+          },
+          "verdict": "oscillatory_convergence",
+          "clean_pass": false,
+          "blocking": [
+            "convergence ratio R = -0.1683: oscillatory convergence (-1 < R < 0)",
+            "observed order p = 5.251 is outside [0.5, 4] for a formal order of 2, so Fs = 3 is used",
+            "oscillatory convergence: the Richardson GCI assumes monotonic behaviour, so the uncertainty is a spread bound, 3 x (max - min)/(n - 1), and the Richardson numbers are shown for reference only",
+            "level fine: u_it = 3.27e-07 is 0.0115 of the discretisation uncertainty U = 2.85e-05, more than 1/100 (ASME V&V 20, para. 2-4): iterative error may contaminate the grid study",
+            "level coarse: u_it = 1.39e-06 is 0.0488 of the discretisation uncertainty U = 2.85e-05, more than 1/100 (ASME V&V 20, para. 2-4): iterative error may contaminate the grid study"
+          ],
+          "observed_order": 5.251427915960841,
+          "order_used": null,
+          "phi_ext": null,
+          "u_num": 2.845470465599959e-05,
+          "method": "spread_bound",
+          "compared": 0.006119360459246,
+          "compared_is": "fine",
+          "iterative": [
+            {
+              "level": "fine",
+              "verdict": "converged",
+              "u_it": 3.273382034999807e-07,
+              "relative_range": 0.00010699035487435977
+            },
+            {
+              "level": "medium",
+              "verdict": "converged",
+              "u_it": 1.818661660001747e-07,
+              "relative_range": 5.940679514932864e-05
+            },
+            {
+              "level": "coarse",
+              "verdict": "converged",
+              "u_it": 1.3884321445000423e-06,
+              "relative_range": 0.00045485569698760223
+            }
+          ],
+          "iterative_margin_ok": false
+        }
+      },
+      "drag_parts": {
+        "Cd_pressure": {
+          "verdict": "monotonic_convergence",
+          "observed_order": 2.079803115675046,
+          "phi_ext": 0.006002570745764947
+        },
+        "Cd_viscous": {
+          "verdict": "divergence",
+          "observed_order": null,
+          "phi_ext": null
+        }
+      },
+      "alpha_deg": 10.0,
+      "lift_factor": {
+        "value": 1.0112110317761884,
+        "source": "rhoSimpleFoam at Mach 0.15 over simpleFoam, medium grid"
+      },
+      "first_stop": null,
+      "passed": true
+    },
+    {
+      "study": "alpha00",
+      "levels": {
+        "fine": {
+          "cells": 249600,
+          "iterations": 12000,
+          "first_stop": 3000,
+          "last": {
+            "Cd": 0.0082067023354,
+            "Cl": 5.161172253407e-06,
+            "Cm": 2.06672938258e-06,
+            "Cd_pressure": 0.0013143068086122,
+            "Cd_viscous": 0.006892395526788
+          },
+          "at_first_stop": {
+            "Cd": 0.008204971456302,
+            "Cl": -5.569728679696e-06,
+            "Cm": -2.858370790353e-07
+          },
+          "tail_iterations": 4000,
+          "tail_change": {
+            "Cd": 6.027696749996703e-07,
+            "Cl": -7.730683575983e-06,
+            "Cm": 3.363918364741e-06
+          }
+        },
+        "medium": {
+          "cells": 122304,
+          "iterations": 18000,
+          "first_stop": 3000,
+          "last": {
+            "Cd": 0.008237836623339,
+            "Cl": 3.204518956923e-05,
+            "Cm": -2.705160516857e-06,
+            "Cd_pressure": 0.0013492187940944,
+            "Cd_viscous": 0.006888617829244
+          },
+          "at_first_stop": {
+            "Cd": 0.008233760633074,
+            "Cl": -1.763859528568e-06,
+            "Cm": 4.203022131276e-07
+          },
+          "tail_iterations": 6000,
+          "tail_change": {
+            "Cd": 7.406369619995801e-07,
+            "Cl": 2.2110599084699997e-05,
+            "Cm": -4.38809544706e-06
+          }
+        },
+        "coarse": {
+          "cells": 62400,
+          "iterations": 24000,
+          "first_stop": 4000,
+          "last": {
+            "Cd": 0.008317475447105,
+            "Cl": -1.109992694614e-06,
+            "Cm": -1.125022397658e-06,
+            "Cd_pressure": 0.0014197069940112,
+            "Cd_viscous": 0.006897768453094
+          },
+          "at_first_stop": {
+            "Cd": 0.008309328581536,
+            "Cl": 9.910762750734e-07,
+            "Cm": -4.382783250504e-08
+          },
+          "tail_iterations": 8000,
+          "tail_change": {
+            "Cd": 7.052423999995283e-07,
+            "Cl": -1.8962899978598998e-06,
+            "Cm": 2.1646078926399997e-07
+          }
+        }
+      },
+      "consistent_settings": true,
+      "qoi": {
+        "Cd": {
+          "values": {
+            "fine": 0.0082067023354,
+            "medium": 0.008237836623339,
+            "coarse": 0.008317475447105
+          },
+          "verdict": "monotonic_convergence",
+          "clean_pass": true,
+          "blocking": [],
+          "observed_order": 2.8920306344903333,
+          "order_used": 2.0,
+          "phi_ext": 0.008189456406153863,
+          "u_num": 3.739166933850627e-05,
+          "method": "gci",
+          "compared": 0.008189456406153863,
+          "compared_is": "phi_ext",
+          "iterative": [
+            {
+              "level": "fine",
+              "verdict": "converged",
+              "u_it": 8.033755249936547e-08,
+              "relative_range": 1.9578711052507833e-05
+            },
+            {
+              "level": "medium",
+              "verdict": "converged",
+              "u_it": 8.9293006500131e-08,
+              "relative_range": 2.167898052338601e-05
+            },
+            {
+              "level": "coarse",
+              "verdict": "converged",
+              "u_it": 8.416444900044562e-08,
+              "relative_range": 2.0238179047581332e-05
+            }
+          ],
+          "iterative_margin_ok": true
+        }
+      },
+      "drag_parts": {
+        "Cd_pressure": {
+          "verdict": "monotonic_convergence",
+          "observed_order": 2.203660628777763,
+          "phi_ext": 0.001285081478122105
+        },
+        "Cd_viscous": {
+          "verdict": "oscillatory_convergence",
+          "observed_order": 2.5843698053820106,
+          "phi_ext": null
+        }
+      },
+      "alpha_deg": 0.0,
+      "lift_factor": {
+        "value": 1.0114435,
+        "source": "Prandtl-Glauert at Mach 0.15"
+      },
+      "first_stop": {
+        "iterations": {
+          "fine": 3000,
+          "medium": 3000,
+          "coarse": 4000
+        },
+        "qoi": {
+          "Cd": {
+            "values": {
+              "fine": 0.008204971456302,
+              "medium": 0.008233760633074,
+              "coarse": 0.008309328581536
+            },
+            "verdict": "monotonic_convergence",
+            "observed_order": 2.967309174163036,
+            "phi_ext": 0.008189671534423206,
+            "u_num": 3.457523680950904e-05
+          }
+        }
+      },
+      "passed": true
+    },
+    {
+      "study": "alpha15",
+      "levels": {
+        "fine": {
+          "cells": 249600,
+          "iterations": 3000,
+          "first_stop": null,
+          "last": {
+            "Cd": 0.0212610726157,
+            "Cl": 1.533257651455,
+            "Cm": 0.01413329272744,
+            "Cd_pressure": 0.015823089267492374,
+            "Cd_viscous": 0.00543798334819945
+          },
+          "at_first_stop": null,
+          "tail_iterations": 1000,
+          "tail_change": {
+            "Cd": -6.568334689999872e-06,
+            "Cl": 0.0001026479060000085,
+            "Cm": -8.988575909999949e-06
+          }
+        },
+        "medium": {
+          "cells": 122304,
+          "iterations": 3000,
+          "first_stop": null,
+          "last": {
+            "Cd": 0.02197749077946,
+            "Cl": 1.53042262407,
+            "Cm": 0.01412547598433,
+            "Cd_pressure": 0.01654688551061001,
+            "Cd_viscous": 0.0054306052687832194
+          },
+          "at_first_stop": null,
+          "tail_iterations": 1000,
+          "tail_change": {
+            "Cd": -3.437755000008924e-07,
+            "Cl": -3.65502229999759e-05,
+            "Cm": 6.1298287999996676e-06
+          }
+        },
+        "coarse": {
+          "cells": 62400,
+          "iterations": 4000,
+          "first_stop": null,
+          "last": {
+            "Cd": 0.02338087470954,
+            "Cl": 1.524760693523,
+            "Cm": 0.01408619477991,
+            "Cd_pressure": 0.017954509735822965,
+            "Cd_viscous": 0.005426364973617616
+          },
+          "at_first_stop": null,
+          "tail_iterations": 1333,
+          "tail_change": {
+            "Cd": 5.831928400000519e-06,
+            "Cl": -0.00011624651699992938,
+            "Cm": 1.3056703669999878e-05
+          }
+        }
+      },
+      "consistent_settings": true,
+      "qoi": {
+        "Cd": {
+          "values": {
+            "fine": 0.0212610726157,
+            "medium": 0.02197749077946,
+            "coarse": 0.02338087470954
+          },
+          "verdict": "monotonic_convergence",
+          "clean_pass": true,
+          "blocking": [],
+          "observed_order": 2.1157864591873716,
+          "order_used": 2.0,
+          "phi_ext": 0.020625309165249572,
+          "u_num": 0.0008604041672607825,
+          "method": "gci",
+          "compared": 0.020625309165249572,
+          "compared_is": "phi_ext",
+          "iterative": [
+            {
+              "level": "fine",
+              "verdict": "converged",
+              "u_it": 2.463973400000652e-07,
+              "relative_range": 2.3178011910568645e-05
+            },
+            {
+              "level": "medium",
+              "verdict": "converged",
+              "u_it": 2.4910439998943046e-08,
+              "relative_range": 2.2669057370066054e-06
+            },
+            {
+              "level": "coarse",
+              "verdict": "converged",
+              "u_it": 2.8846400001308892e-08,
+              "relative_range": 2.467523109327017e-06
+            }
+          ],
+          "iterative_margin_ok": true
+        },
+        "Cl": {
+          "values": {
+            "fine": 1.533257651455,
+            "medium": 1.53042262407,
+            "coarse": 1.524760693523
+          },
+          "verdict": "monotonic_convergence",
+          "clean_pass": true,
+          "blocking": [],
+          "observed_order": 2.1719756535972023,
+          "order_used": 2.0,
+          "phi_ext": 1.5356809219991479,
+          "u_num": 0.0034048123006127046,
+          "method": "gci",
+          "compared": 1.5356809219991479,
+          "compared_is": "phi_ext",
+          "iterative": [
+            {
+              "level": "fine",
+              "verdict": "converged",
+              "u_it": 7.069028500006347e-06,
+              "relative_range": 9.220882693091217e-06
+            },
+            {
+              "level": "medium",
+              "verdict": "converged",
+              "u_it": 2.2268569999095433e-06,
+              "relative_range": 2.91011642834503e-06
+            },
+            {
+              "level": "coarse",
+              "verdict": "converged",
+              "u_it": 2.8453175000553443e-06,
+              "relative_range": 3.7321557342022966e-06
+            }
+          ],
+          "iterative_margin_ok": true
+        },
+        "Cm": {
+          "values": {
+            "fine": 0.01413329272744,
+            "medium": 0.01412547598433,
+            "coarse": 0.01408619477991
+          },
+          "verdict": "monotonic_convergence",
+          "clean_pass": false,
+          "blocking": [
+            "observed order p = 4.865 is outside [0.5, 4] for a formal order of 2, so Fs = 3 is used",
+            "level fine: u_it = 1.17e-06 is 0.0521 of the discretisation uncertainty U = 2.25e-05, more than 1/100 (ASME V&V 20, para. 2-4): iterative error may contaminate the grid study",
+            "level medium: u_it = 3.48e-07 is 0.0154 of the discretisation uncertainty U = 2.25e-05, more than 1/100 (ASME V&V 20, para. 2-4): iterative error may contaminate the grid study",
+            "level coarse: u_it = 5.29e-07 is 0.0235 of the discretisation uncertainty U = 2.25e-05, more than 1/100 (ASME V&V 20, para. 2-4): iterative error may contaminate the grid study"
+          ],
+          "observed_order": 4.86471672630771,
+          "order_used": 2.0,
+          "phi_ext": 0.014134966683490754,
+          "u_num": 2.25306124935284e-05,
+          "method": "gci",
+          "compared": 0.014134966683490754,
+          "compared_is": "phi_ext",
+          "iterative": [
+            {
+              "level": "fine",
+              "verdict": "converged",
+              "u_it": 1.1738464799999557e-06,
+              "relative_range": 0.00016612510921228037
+            },
+            {
+              "level": "medium",
+              "verdict": "converged",
+              "u_it": 3.4783511999956357e-07,
+              "relative_range": 4.925042387097165e-05
+            },
+            {
+              "level": "coarse",
+              "verdict": "converged",
+              "u_it": 5.29129750000655e-07,
+              "relative_range": 7.51249178272569e-05
+            }
+          ],
+          "iterative_margin_ok": false
+        }
+      },
+      "drag_parts": {
+        "Cd_pressure": {
+          "verdict": "monotonic_convergence",
+          "observed_order": 2.0947817503838935,
+          "phi_ext": 0.015171600561572305
+        },
+        "Cd_viscous": {
+          "verdict": "divergence",
+          "observed_order": null,
+          "phi_ext": null
+        }
+      },
+      "alpha_deg": 15.0,
+      "lift_factor": {
+        "value": 1.008405155501943,
+        "source": "rhoSimpleFoam at Mach 0.15 over simpleFoam, medium grid"
+      },
+      "first_stop": null,
+      "passed": true
+    }
+  ],
+  "on_tmr_grids": [
+    {
+      "study": "tmr/alpha10",
+      "levels": {
+        "1793x513": {
+          "cells": 917504,
+          "iterations": 3000,
+          "first_stop": null,
+          "last": {
+            "Cd": 0.01222201573934,
+            "Cl": 1.078180525209,
+            "Cm": 0.005871842670328,
+            "Cd_pressure": 0.005938685454344755,
+            "Cd_viscous": 0.006283330284988769
+          },
+          "at_first_stop": null,
+          "tail_iterations": 1000,
+          "tail_change": {
+            "Cd": -7.071976699992572e-07,
+            "Cl": 6.203719999997581e-05,
+            "Cm": -8.149425666999742e-06
+          }
+        },
+        "897x257": {
+          "cells": 229376,
+          "iterations": 3000,
+          "first_stop": null,
+          "last": {
+            "Cd": 0.01213109194536,
+            "Cl": 1.078605071295,
+            "Cm": 0.005910067477638,
+            "Cd_pressure": 0.005838083035208247,
+            "Cd_viscous": 0.006293008910169967
+          },
+          "at_first_stop": null,
+          "tail_iterations": 1000,
+          "tail_change": {
+            "Cd": 1.2752002700004705e-06,
+            "Cl": 1.0412453000041566e-05,
+            "Cm": -3.0015549469996836e-06
+          }
+        },
+        "449x129": {
+          "cells": 57344,
+          "iterations": 4000,
+          "first_stop": null,
+          "last": {
+            "Cd": 0.01202851043881,
+            "Cl": 1.079758117377,
+            "Cm": 0.005945860633721,
+            "Cd_pressure": 0.005632168649007729,
+            "Cd_viscous": 0.006396341789794252
+          },
+          "at_first_stop": null,
+          "tail_iterations": 1333,
+          "tail_change": {
+            "Cd": 4.6688906999922675e-07,
+            "Cl": 3.915502199980381e-05,
+            "Cm": -8.351313957000346e-06
+          }
+        }
+      },
+      "consistent_settings": true,
+      "qoi": {
+        "Cd": {
+          "values": {
+            "1793x513": 0.01222201573934,
+            "897x257": 0.01213109194536,
+            "449x129": 0.01202851043881
+          },
+          "verdict": "monotonic_convergence",
+          "clean_pass": false,
+          "blocking": [
+            "observed order p = 0.174 is outside [0.5, 4] for a formal order of 2, so Fs = 3 is used"
+          ],
+          "observed_order": 0.17404087463162643,
+          "order_used": 0.17404087463162643,
+          "phi_ext": 0.012931171696143332,
+          "u_num": 0.0021274678704099772,
+          "method": "gci",
+          "compared": 0.012931171696143332,
+          "compared_is": "phi_ext",
+          "iterative": [
+            {
+              "level": "1793x513",
+              "verdict": "converged",
+              "u_it": 1.1037826500026604e-07,
+              "relative_range": 1.8062031752372742e-05
+            },
+            {
+              "level": "897x257",
+              "verdict": "converged",
+              "u_it": 3.3801794000008073e-07,
+              "relative_range": 5.572922264457058e-05
+            },
+            {
+              "level": "449x129",
+              "verdict": "converged",
+              "u_it": 7.380237999985578e-08,
+              "relative_range": 1.2271316254611949e-05
+            }
+          ],
+          "iterative_margin_ok": true
+        },
+        "Cl": {
+          "values": {
+            "1793x513": 1.078180525209,
+            "897x257": 1.078605071295,
+            "449x129": 1.079758117377
+          },
+          "verdict": "monotonic_convergence",
+          "clean_pass": false,
+          "blocking": [
+            "level 1793x513: u_it = 8.4e-06 is 0.0272 of the discretisation uncertainty U = 0.000309, more than 1/100 (ASME V&V 20, para. 2-4): iterative error may contaminate the grid study",
+            "level 449x129: u_it = 5.03e-06 is 0.0163 of the discretisation uncertainty U = 0.000309, more than 1/100 (ASME V&V 20, para. 2-4): iterative error may contaminate the grid study"
+          ],
+          "observed_order": 1.4414570949797283,
+          "order_used": 1.4414570949797283,
+          "phi_ext": 1.077933113568468,
+          "u_num": 0.00030926455066494204,
+          "method": "gci",
+          "compared": 1.077933113568468,
+          "compared_is": "phi_ext",
+          "iterative": [
+            {
+              "level": "1793x513",
+              "verdict": "converged",
+              "u_it": 8.3997159999738e-06,
+              "relative_range": 1.5581395230533335e-05
+            },
+            {
+              "level": "897x257",
+              "verdict": "converged",
+              "u_it": 1.9253245000516728e-06,
+              "relative_range": 3.5700269523332207e-06
+            },
+            {
+              "level": "449x129",
+              "verdict": "converged",
+              "u_it": 5.032057499909648e-06,
+              "relative_range": 9.320755333007514e-06
+            }
+          ],
+          "iterative_margin_ok": false
+        },
+        "Cm": {
+          "values": {
+            "1793x513": 0.005871842670328,
+            "897x257": 0.005910067477638,
+            "449x129": 0.005945860633721
+          },
+          "verdict": "divergence",
+          "clean_pass": false,
+          "blocking": [
+            "convergence ratio R = (phi2 - phi1)/(phi3 - phi2) = 1.068: |R| >= 1, monotonic divergence (Eca and Hoekstra 2014)",
+            "the solution is not grid-converged, so no GCI is given"
+          ],
+          "observed_order": null,
+          "order_used": null,
+          "phi_ext": null,
+          "u_num": null,
+          "method": "none",
+          "compared": 0.005871842670328,
+          "compared_is": "fine",
+          "iterative": [
+            {
+              "level": "1793x513",
+              "verdict": "converged",
+              "u_it": 1.278686498999964e-06,
+              "relative_range": 0.00043544077329945907
+            },
+            {
+              "level": "897x257",
+              "verdict": "converged",
+              "u_it": 3.096212790000205e-07,
+              "relative_range": 0.00010476965656190951
+            },
+            {
+              "level": "449x129",
+              "verdict": "converged",
+              "u_it": 1.0670846620000618e-06,
+              "relative_range": 0.00035887046339994343
+            }
+          ],
+          "iterative_margin_ok": false
+        }
+      },
+      "drag_parts": {
+        "Cd_pressure": {
+          "verdict": "monotonic_convergence",
+          "observed_order": 1.033379629990652,
+          "phi_ext": 0.006034788936392206
+        },
+        "Cd_viscous": {
+          "verdict": "monotonic_convergence",
+          "observed_order": 3.416353438370353,
+          "phi_ext": 0.006282330055090456
+        }
+      },
+      "alpha_deg": 10.0,
+      "lift_factor": 1.0112110317761884
+    },
+    {
+      "study": "tmr/alpha00",
+      "levels": {
+        "1793x513": {
+          "cells": 917504,
+          "iterations": 3000,
+          "first_stop": null,
+          "last": {
+            "Cd": 0.008123857219744,
+            "Cl": 6.65063716769e-07,
+            "Cm": 5.298506686598e-09,
+            "Cd_pressure": 0.001273546518316,
+            "Cd_viscous": 0.006850310701428
+          },
+          "at_first_stop": null,
+          "tail_iterations": 1000,
+          "tail_change": {
+            "Cd": 6.014213899986631e-08,
+            "Cl": 8.408761990405001e-07,
+            "Cm": 6.2544764058118e-08
+          }
+        },
+        "897x257": {
+          "cells": 229376,
+          "iterations": 3000,
+          "first_stop": null,
+          "last": {
+            "Cd": 0.008142728911705,
+            "Cl": 5.760355100718e-07,
+            "Cm": -2.637495638422e-08,
+            "Cd_pressure": 0.0012809416717544,
+            "Cd_viscous": 0.006861787239952
+          },
+          "at_first_stop": null,
+          "tail_iterations": 1000,
+          "tail_change": {
+            "Cd": 7.439137269995427e-07,
+            "Cl": 1.0963714711097e-06,
+            "Cm": -2.4074129359163e-08
+          }
+        },
+        "449x129": {
+          "cells": 57344,
+          "iterations": 4000,
+          "first_stop": null,
+          "last": {
+            "Cd": 0.008320324043271,
+            "Cl": -1.354682337404e-07,
+            "Cm": -2.495290323406e-10,
+            "Cd_pressure": 0.0013371899637814,
+            "Cd_viscous": 0.00698313407949
+          },
+          "at_first_stop": null,
+          "tail_iterations": 1333,
+          "tail_change": {
+            "Cd": 3.385738756000664e-06,
+            "Cl": -9.624671306932e-08,
+            "Cm": -7.2672792870576e-09
+          }
+        }
+      },
+      "consistent_settings": true,
+      "qoi": {
+        "Cd": {
+          "values": {
+            "1793x513": 0.008123857219744,
+            "897x257": 0.008142728911705,
+            "449x129": 0.008320324043271
+          },
+          "verdict": "monotonic_convergence",
+          "clean_pass": false,
+          "blocking": [
+            "level 897x257: u_it = 1.03e-07 is 0.0131 of the discretisation uncertainty U = 7.86e-06, more than 1/100 (ASME V&V 20, para. 2-4): iterative error may contaminate the grid study",
+            "level 449x129: u_it = 3.77e-07 is 0.048 of the discretisation uncertainty U = 7.86e-06, more than 1/100 (ASME V&V 20, para. 2-4): iterative error may contaminate the grid study"
+          ],
+          "observed_order": 3.2342963533184013,
+          "order_used": 2.0,
+          "phi_ext": 0.008121613437991556,
+          "u_num": 7.863204983749617e-06,
+          "method": "gci",
+          "compared": 0.008121613437991556,
+          "compared_is": "phi_ext",
+          "iterative": [
+            {
+              "level": "1793x513",
+              "verdict": "converged",
+              "u_it": 2.51122850031954e-09,
+              "relative_range": 6.182356947952811e-07
+            },
+            {
+              "level": "897x257",
+              "verdict": "converged",
+              "u_it": 1.0304741549990726e-07,
+              "relative_range": 2.5310607382075733e-05
+            },
+            {
+              "level": "449x129",
+              "verdict": "converged",
+              "u_it": 3.773152895004267e-07,
+              "relative_range": 9.070122406022565e-05
+            }
+          ],
+          "iterative_margin_ok": false
+        }
+      },
+      "drag_parts": {
+        "Cd_pressure": {
+          "verdict": "monotonic_convergence",
+          "observed_order": 2.9271573032065867,
+          "phi_ext": 0.001272427075513399
+        },
+        "Cd_viscous": {
+          "verdict": "monotonic_convergence",
+          "observed_order": 3.4023770573765457,
+          "phi_ext": 0.006849111915811895
+        }
+      },
+      "alpha_deg": 0.0,
+      "lift_factor": 1.0114435
+    },
+    {
+      "study": "tmr/alpha15",
+      "levels": {
+        "1793x513": {
+          "cells": 917504,
+          "iterations": 3000,
+          "first_stop": null,
+          "last": {
+            "Cd": 0.0204770362356,
+            "Cl": 1.537377633699,
+            "Cm": 0.01390749101355,
+            "Cd_pressure": 0.015073780579008045,
+            "Cd_viscous": 0.005403255656544118
+          },
+          "at_first_stop": null,
+          "tail_iterations": 1000,
+          "tail_change": {
+            "Cd": -1.2523220810002622e-05,
+            "Cl": 0.00038521431899996017,
+            "Cm": -3.714198811999997e-05
+          }
+        },
+        "897x257": {
+          "cells": 229376,
+          "iterations": 3000,
+          "first_stop": null,
+          "last": {
+            "Cd": 0.02030790782366,
+            "Cl": 1.538200945028,
+            "Cm": 0.01394582879767,
+            "Cd_pressure": 0.014906777295712992,
+            "Cd_viscous": 0.005401130528005183
+          },
+          "at_first_stop": null,
+          "tail_iterations": 1000,
+          "tail_change": {
+            "Cd": 3.686559190002603e-06,
+            "Cl": -0.00010639661399980405,
+            "Cm": 1.3347524549999282e-05
+          }
+        },
+        "449x129": {
+          "cells": 57344,
+          "iterations": 4000,
+          "first_stop": null,
+          "last": {
+            "Cd": 0.0203164674764,
+            "Cl": 1.536930781808,
+            "Cm": 0.01409550461183,
+            "Cd_pressure": 0.014889502227961926,
+            "Cd_viscous": 0.005426965248453049
+          },
+          "at_first_stop": null,
+          "tail_iterations": 1333,
+          "tail_change": {
+            "Cd": 2.00762180001951e-07,
+            "Cl": 4.1899921999988265e-05,
+            "Cm": -8.9590357700009e-06
+          }
+        }
+      },
+      "consistent_settings": true,
+      "qoi": {
+        "Cd": {
+          "values": {
+            "1793x513": 0.0204770362356,
+            "897x257": 0.02030790782366,
+            "449x129": 0.0203164674764
+          },
+          "verdict": "divergence",
+          "clean_pass": false,
+          "blocking": [
+            "convergence ratio R = (phi2 - phi1)/(phi3 - phi2) = -19.76: |R| >= 1, oscillatory divergence (Eca and Hoekstra 2014)",
+            "the solution is not grid-converged, so no GCI is given"
+          ],
+          "observed_order": null,
+          "order_used": null,
+          "phi_ext": null,
+          "u_num": null,
+          "method": "none",
+          "compared": 0.0204770362356,
+          "compared_is": "fine",
+          "iterative": [
+            {
+              "level": "1793x513",
+              "verdict": "converged",
+              "u_it": 1.4991241400006544e-06,
+              "relative_range": 0.0001464097005611117
+            },
+            {
+              "level": "897x257",
+              "verdict": "converged",
+              "u_it": 6.625387649998593e-07,
+              "relative_range": 6.525238541014167e-05
+            },
+            {
+              "level": "449x129",
+              "verdict": "converged",
+              "u_it": 3.610100750006673e-07,
+              "relative_range": 3.553837204292019e-05
+            }
+          ],
+          "iterative_margin_ok": false
+        },
+        "Cl": {
+          "values": {
+            "1793x513": 1.537377633699,
+            "897x257": 1.538200945028,
+            "449x129": 1.536930781808
+          },
+          "verdict": "oscillatory_convergence",
+          "clean_pass": false,
+          "blocking": [
+            "convergence ratio R = -0.6482: oscillatory convergence (-1 < R < 0)",
+            "oscillatory convergence: the Richardson GCI assumes monotonic behaviour, so the uncertainty is a spread bound, 3 x (max - min)/(n - 1), and the Richardson numbers are shown for reference only",
+            "level 1793x513: u_it = 3.83e-05 is 0.0201 of the discretisation uncertainty U = 0.00191, more than 1/100 (ASME V&V 20, para. 2-4): iterative error may contaminate the grid study",
+            "level 897x257: u_it = 2.2e-05 is 0.0116 of the discretisation uncertainty U = 0.00191, more than 1/100 (ASME V&V 20, para. 2-4): iterative error may contaminate the grid study"
+          ],
+          "observed_order": 0.6255039165614247,
+          "order_used": null,
+          "phi_ext": null,
+          "u_num": 0.0019052448300000968,
+          "method": "spread_bound",
+          "compared": 1.537377633699,
+          "compared_is": "fine",
+          "iterative": [
+            {
+              "level": "1793x513",
+              "verdict": "converged",
+              "u_it": 3.826257849992576e-05,
+              "relative_range": 4.97775549073695e-05
+            },
+            {
+              "level": "897x257",
+              "verdict": "converged",
+              "u_it": 2.2012485000000304e-05,
+              "relative_range": 2.8620728911087478e-05
+            },
+            {
+              "level": "449x129",
+              "verdict": "converged",
+              "u_it": 6.241154499986301e-06,
+              "relative_range": 8.121603604496808e-06
+            }
+          ],
+          "iterative_margin_ok": false
+        },
+        "Cm": {
+          "values": {
+            "1793x513": 0.01390749101355,
+            "897x257": 0.01394582879767,
+            "449x129": 0.01409550461183
+          },
+          "verdict": "monotonic_convergence",
+          "clean_pass": false,
+          "blocking": [
+            "level 1793x513: u_it = 4.11e-06 is 0.249 of the discretisation uncertainty U = 1.65e-05, more than 1/100 (ASME V&V 20, para. 2-4): iterative error may contaminate the grid study",
+            "level 897x257: u_it = 3.35e-06 is 0.203 of the discretisation uncertainty U = 1.65e-05, more than 1/100 (ASME V&V 20, para. 2-4): iterative error may contaminate the grid study",
+            "level 449x129: u_it = 1.27e-06 is 0.077 of the discretisation uncertainty U = 1.65e-05, more than 1/100 (ASME V&V 20, para. 2-4): iterative error may contaminate the grid study"
+          ],
+          "observed_order": 1.9650022593785288,
+          "order_used": 1.9650022593785288,
+          "phi_ext": 0.013894289902566597,
+          "u_num": 1.6501388729255528e-05,
+          "method": "gci",
+          "compared": 0.013894289902566597,
+          "compared_is": "phi_ext",
+          "iterative": [
+            {
+              "level": "1793x513",
+              "verdict": "converged",
+              "u_it": 4.10720397999928e-06,
+              "relative_range": 0.0005904864807507488
+            },
+            {
+              "level": "897x257",
+              "verdict": "converged",
+              "u_it": 3.347760069999893e-06,
+              "relative_range": 0.00048018824495385455
+            },
+            {
+              "level": "449x129",
+              "verdict": "converged",
+              "u_it": 1.270578014999843e-06,
+              "relative_range": 0.0001802653738426452
+            }
+          ],
+          "iterative_margin_ok": false
+        }
+      },
+      "drag_parts": {
+        "Cd_pressure": {
+          "verdict": "divergence",
+          "observed_order": null,
+          "phi_ext": null
+        },
+        "Cd_viscous": {
+          "verdict": "oscillatory_convergence",
+          "observed_order": 3.603689261969274,
+          "phi_ext": null
+        }
+      },
+      "alpha_deg": 15.0,
+      "lift_factor": 1.008405155501943
+    }
+  ],
+  "tmr_codes_10deg": {
+    "CFL3D": {
+      "449x129": {
+        "CL": 1.0890346717,
+        "CD": 0.012874777386,
+        "CDp": 0.0066881090634,
+        "CDv": 0.0061866683223,
+        "CMy": 0.0067155804862
+      },
+      "897x257": {
+        "CL": 1.0895756871,
+        "CD": 0.012402564791,
+        "CDp": 0.0061999219483,
+        "CDv": 0.0062026428424,
+        "CMy": 0.0069799799721
+      },
+      "1793x513": {
+        "CL": 1.0901477249,
+        "CD": 0.012298112613,
+        "CDp": 0.006092671726,
+        "CDv": 0.0062054408871,
+        "CMy": 0.0069382075543
+      },
+      "finest": {
+        "CL": 1.0908536861,
+        "CD": 0.012271549926,
+        "CDp": 0.0060657647377,
+        "CDv": 0.0062057851883,
+        "CMy": 0.0068042030939
+      }
+    },
+    "FUN3D": {
+      "449x129": {
+        "CL": 1.090578875,
+        "CD": 0.01275673029,
+        "CDp": 0.006571303465,
+        "CDv": 0.006185426825,
+        "CMy": 0.006297637
+      },
+      "897x257": {
+        "CL": 1.090993871,
+        "CD": 0.01238518102,
+        "CDp": 0.006179192087,
+        "CDv": 0.00620598893,
+        "CMy": 0.006644036246
+      },
+      "1793x513": {
+        "CL": 1.090900334,
+        "CD": 0.01229874922,
+        "CDp": 0.006091884427,
+        "CDv": 0.006206864791,
+        "CMy": 0.006764055464
+      },
+      "finest": {
+        "CL": 1.091021077,
+        "CD": 0.01227401922,
+        "CDp": 0.006068122094,
+        "CDv": 0.006205897124,
+        "CMy": 0.006765769311
+      }
+    },
+    "TAU": {
+      "449x129": {
+        "CL": 1.08910501249,
+        "CD": 0.0125511554103,
+        "CDp": 0.0063107844922,
+        "CDv": 0.00624037091812,
+        "CMy": 0.00688331634628
+      },
+      "897x257": {
+        "CL": 1.09051387656,
+        "CD": 0.0123331924741,
+        "CDp": 0.00611737544704,
+        "CDv": 0.00621581702704,
+        "CMy": 0.00681137164876
+      },
+      "1793x513": {
+        "CL": 1.09077442469,
+        "CD": 0.0122857500615,
+        "CDp": 0.00607658032378,
+        "CDv": 0.00620916973774,
+        "CMy": 0.00680661512616
+      },
+      "finest": {
+        "CL": 1.09102694966,
+        "CD": 0.0122732529338,
+        "CDp": 0.00606716962488,
+        "CDv": 0.00620608330893,
+        "CMy": 0.00676534178399
+      }
+    }
+  },
+  "tmr_validation_case": {
+    "0": {
+      "cl": -6.8553224298e-06,
+      "cd": 0.0081924676041
+    },
+    "10": {
+      "cl": 1.0909146672,
+      "cd": 0.012310544747
+    },
+    "15": {
+      "cl": 1.5460981214,
+      "cd": 0.021236647158
+    }
+  }
+}

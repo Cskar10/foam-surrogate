@@ -37,6 +37,10 @@ dev = [
     "hypothesis>=6.100",
     "ruff>=0.8",
 ]
+# The figures of the studies (make plots). Not needed to run or to test anything.
+plots = [
+    "matplotlib>=3.9",
+]
 
 [tool.uv]
 # torch.compile (Triton) builds a C helper against Python.h on first use. uv's managed CPython ships

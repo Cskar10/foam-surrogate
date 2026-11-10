@@ -1,4 +1,4 @@
-.PHONY: setup setup-ml test lint fmt typecheck ci gpu-check
+.PHONY: setup setup-ml test lint fmt typecheck ci gpu-check naca0012
 
 setup:
 	uv sync
@@ -19,7 +19,8 @@ fmt:
 	uv run ruff format .
 
 # Strict type check of the package, tests, studies and scripts ([tool.pyright] in pyproject.toml).
-# scripts/gpu_check.py imports torch, so this needs `make setup-ml` first; CI does not run it.
+# scripts/gpu_check.py imports torch and the plot scripts matplotlib, so this needs
+# `uv sync --extra ml --group plots` first; CI does not run it.
 typecheck:
 	uvx pyright@1.1.414
 
@@ -28,3 +29,15 @@ ci: lint test
 # One Transolver forward and backward pass on the GPU. Prints versions, timings and memory as JSON.
 gpu-check:
 	uv run --extra ml python scripts/gpu_check.py
+
+# The NACA 0012 check from the committed runs (no solver): foam-verify's report on each grid
+# study, the Mach 0.15 lift factor, the comparison with NASA TMR and its figure. foam-verify
+# exits 1 for a study that is not a clean pass; only 2, bad input, stops the loop.
+naca0012:
+	for s in alpha00 alpha10 alpha15 tmr/alpha00 tmr/alpha10 tmr/alpha15; do \
+		uv run foam-verify report studies/naca0012/$$s --output studies/naca0012/$$s \
+			|| test $$? -eq 1 || exit 1; \
+	done
+	uv run python studies/naca0012/compressibility.py summary
+	uv run python studies/naca0012/check.py
+	uv run --group plots python studies/naca0012/plot.py

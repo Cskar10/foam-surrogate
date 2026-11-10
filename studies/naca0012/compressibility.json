@@ -1,0 +1,76 @@
+{
+  "prandtl_glauert": 1.0114434748483472,
+  "gas": {
+    "mach": 0.15,
+    "temperature_K": 300.0,
+    "pressure_Pa": 101325.0,
+    "speed_m_s": 52.08752453342381,
+    "density_kg_m3": 1.1764127700597957,
+    "viscosity_Pa_s": 1.0212738170320445e-05
+  },
+  "image": "docker.io/opencfd/openfoam-default@sha256:33fb575aa9980d2bc42fd58c75ae698c489293ba30c991380fe3f899c622f319",
+  "angles": [
+    {
+      "alpha_deg": 10.0,
+      "level": "medium",
+      "mach": 0.15,
+      "iterations": 6000,
+      "cl_compressible": 1.085846341865,
+      "cl_incompressible": 1.07380784796,
+      "cl_ratio": 1.0112110317761884,
+      "cd_compressible": 0.01316797800983,
+      "cd_incompressible": 0.01301316431968,
+      "cd_ratio": 1.011896698323856,
+      "cd_pressure_ratio": 1.0328239368750807,
+      "cd_viscous_ratio": 0.9897087878465218,
+      "cm_compressible": 0.007064993445423,
+      "cm_incompressible": 0.006122553876286,
+      "iterative": {
+        "Cl": {
+          "verdict": "converged",
+          "clean_pass": true,
+          "relative_range": 2.730652500721159e-06,
+          "u_it": 1.4825324999856448e-06
+        },
+        "Cd": {
+          "verdict": "converged",
+          "clean_pass": true,
+          "relative_range": 5.151899182844493e-06,
+          "u_it": 3.391995999964953e-08
+        }
+      },
+      "iterative_check_passed": true
+    },
+    {
+      "alpha_deg": 15.0,
+      "level": "medium",
+      "mach": 0.15,
+      "iterations": 6000,
+      "cl_compressible": 1.543286064209,
+      "cl_incompressible": 1.53042262407,
+      "cl_ratio": 1.008405155501943,
+      "cd_compressible": 0.02274688037498,
+      "cd_incompressible": 0.02197749077946,
+      "cd_ratio": 1.035008072724984,
+      "cd_pressure_ratio": 1.0567063788271547,
+      "cd_viscous_ratio": 0.9688940082733812,
+      "cm_compressible": 0.01658575512472,
+      "cm_incompressible": 0.01412547598433,
+      "iterative": {
+        "Cl": {
+          "verdict": "converged",
+          "clean_pass": true,
+          "relative_range": 6.361978727738903e-07,
+          "u_it": 4.909174999845334e-07
+        },
+        "Cd": {
+          "verdict": "converged",
+          "clean_pass": true,
+          "relative_range": 1.0342107444324696e-06,
+          "u_it": 1.1762529998626814e-08
+        }
+      },
+      "iterative_check_passed": true
+    }
+  ]
+}

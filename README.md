@@ -4,8 +4,12 @@ Physics AI with error bars. An open pipeline that generates 2D airfoil RANS data
 grid-convergence error bar on every case, trains surrogates on the data (a Gaussian process, an MLP
 ensemble and an NVIDIA PhysicsNeMo Transolver) and judges them the way a CFD result is judged.
 
-**Status: in development. There are no results here yet.** Numbers appear in this README only once
-they are committed with the build, settings and machine behind them.
+**Status: in development.** One result so far, the check of the data generator against NASA's
+NACA 0012 case ([studies/naca0012](studies/naca0012/README.md)): at 10 degrees the extrapolated
+lift is 0.2% below NASA's grid-converged value (after a measured factor for Mach 0.15) and the
+extrapolated drag 0.6% above it, inside tolerances committed before any solver run. There is no
+dataset and no surrogate result yet. Numbers appear in this README only once they are committed
+with the build, settings and machine behind them.
 
 ## Questions
 
@@ -28,6 +32,7 @@ they are committed with the build, settings and machine behind them.
 ```bash
 uv sync          # core: numpy and foam-verify
 make ci          # ruff and pytest
+make naca0012    # the NACA 0012 check again, from the committed runs (no solver)
 make setup-ml    # optional: PyTorch, PhysicsNeMo and scikit-learn (several GB)
 make gpu-check   # one Transolver forward and backward pass on the GPU
 ```

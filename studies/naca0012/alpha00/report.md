@@ -4,15 +4,11 @@ foam-verify 0.1.0, from `study.toml`: 3 levels, finest first; refined = mesh; gr
 
 ## Verdict
 
-**Not a clean pass.** 0 of 1 quantity of interest are clean passes.
+**Clean pass.** 1 of 1 quantity of interest is a clean pass.
 
 | QoI | Finest grid | Relative U | Grid convergence | Clean pass |
 |---|---|---|---|---|
-| `Cd` | 0.0082050 +/- 0.0000346 | 0.42% | monotonic, p = 2.967 | no |
-
-What stops a clean pass:
-
-- `Cd`: level coarse: u_it = 6.88e-07 is 0.0199 of the discretisation uncertainty U = 3.46e-05, more than 1/100 (ASME V&V 20, para. 2-4): iterative error may contaminate the grid study
+| `Cd` | 0.0082067 +/- 0.0000374 | 0.46% | monotonic, p = 2.892 | yes |
 
 ## Levels
 
@@ -30,25 +26,25 @@ Compared on every level: `system/fvSchemes`, `system/fvSolution`, `constant/tran
 
 | File | Entry | fine | medium | coarse | Blocks |
 |---|---|---|---|---|---|
-| `system/controlDict` | `endTime` | 3000 | 3000 | 4000 | no |
-| `system/controlDict` | `writeInterval` | 3000 | 3000 | 4000 | no |
-| `system/controlDict` | `functions/forces/writeInterval` | 3000 | 3000 | 4000 | no |
+| `system/controlDict` | `endTime` | 12000 | 18000 | 24000 | no |
+| `system/controlDict` | `writeInterval` | 12000 | 18000 | 24000 | no |
+| `system/controlDict` | `functions/forces/writeInterval` | 12000 | 18000 | 24000 | no |
 
 ## `Cd`
 
-**Not a clean pass.** 0.0082050 +/- 0.0000346 (GCI, 0.42%); band 0.0081704 to 0.0082395.
+**Clean pass.** 0.0082067 +/- 0.0000374 (GCI, 0.46%); band 0.0081693 to 0.0082441.
 
 From `postProcessing/forceCoeffs/*/coefficient.dat`, column `Cd`, last value; window: the last 10% of the samples, at least 50.
 
 | Check | Result | Detail |
 |---|---|---|
-| Grid convergence | pass | grids 1-3: convergence ratio R = 0.381: monotonic convergence (0 < R < 1.06) |
+| Grid convergence | pass | grids 1-3: convergence ratio R = 0.3909: monotonic convergence (0 < R < 1.06) |
 | Refinement ratio | pass | r21 = 1.429, r32 = 1.400; at least 1.3 (Celik et al. 2008, step 2) |
-| Observed order | pass | p = 2.967 (fixed-point iteration, 9 steps), within [0.5, 4] for a formal order of 2; Fs = 1.25; U uses p = 2, the formal order (ASME V&V 20, Appendix C-4) |
-| Asymptotic range | pass | GCI_32 / (r21^p GCI_21) = 0.9965, within [0.9, 1.1] |
+| Observed order | pass | p = 2.892 (fixed-point iteration, 9 steps), within [0.5, 4] for a formal order of 2; Fs = 1.25; U uses p = 2, the formal order (ASME V&V 20, Appendix C-4) |
+| Asymptotic range | pass | GCI_32 / (r21^p GCI_21) = 0.9962, within [0.9, 1.1] |
 | Coarser triplets | n/a | 3 grids: no coarser triplet |
 | Iterative convergence | pass | converged on every level (tol 0.001) |
-| Iterative error | fail | largest u_it / U = 0.020 (coarse), above 1/100 (ASME V&V 20, para. 2-4) |
+| Iterative error | pass | largest u_it / U = 0.0024 (medium), within 1/100 (ASME V&V 20, para. 2-4) |
 | Settings consistency | pass | no difference blocks (9 files compared); noted: system/controlDict endTime, system/controlDict writeInterval, system/controlDict functions/forces/writeInterval |
 | Refined directions | pass | dim = 2, with empty or wedge patches on every level: frontAndBack |
 | Refinement scope | assumed | scope mesh: assumes every cell, near-wall layers included, was refined by the same ratio (Celik et al. 2008, step 2: systematic refinement, geometrically similar cells) |
@@ -56,15 +52,15 @@ From `postProcessing/forceCoeffs/*/coefficient.dat`, column `Cd`, last value; wi
 
 | Level | Value | Iterative | Window | Relative range | Relative drift | u_it | u_it / U |
 |---|---|---|---|---|---|---|---|
-| fine | 0.008204971 | converged | 300 of 3000, 2701 to 3000 | 1.0e-05 | 1.0e-05 | 4.2e-08 | 0.0012 |
-| medium | 0.008233761 | converged | 300 of 3000, 2701 to 3000 | 3.0e-05 | 3.0e-05 | 1.2e-07 | 0.0036 |
-| coarse | 0.008309329 | converged | 400 of 4000, 3601 to 4000 | 0.00017 | 0.00017 | 6.9e-07 | 0.020 |
+| fine | 0.008206702 | converged | 1200 of 12000, 10801 to 12000 | 2.0e-05 | 2.0e-05 | 8.0e-08 | 0.0021 |
+| medium | 0.008237837 | converged | 1800 of 18000, 16201 to 18000 | 2.2e-05 | 2.2e-05 | 8.9e-08 | 0.0024 |
+| coarse | 0.008317475 | converged | 2400 of 24000, 21601 to 24000 | 2.0e-05 | 2.0e-05 | 8.4e-08 | 0.0023 |
 
-Richardson extrapolation, grids 1-3 (at the observed order; U uses p = 2): phi_ext = 0.008189672, e_a = 0.35%, e_ext = 0.19%, GCI_fine = 0.23%, GCI_32 = 0.67%, Fs = 1.25.
+Richardson extrapolation, grids 1-3 (at the observed order; U uses p = 2): phi_ext = 0.008189456, e_a = 0.38%, e_ext = 0.21%, GCI_fine = 0.26%, GCI_32 = 0.73%, Fs = 1.25.
 
 Notes:
 
-- observed order p = 2.967 is above the formal order 2, so the uncertainty uses p = 2 (ASME V&V 20, Appendix C-4); the Richardson numbers and the asymptotic-range check use the observed p
+- observed order p = 2.892 is above the formal order 2, so the uncertainty uses p = 2 (ASME V&V 20, Appendix C-4); the Richardson numbers and the asymptotic-range check use the observed p
 
 ## Method
 

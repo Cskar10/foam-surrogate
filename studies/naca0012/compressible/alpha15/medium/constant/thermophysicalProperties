@@ -1,0 +1,37 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      thermophysicalProperties;
+}
+// Written by foam-surrogate. Unit chord, unit freestream speed.
+
+thermoType
+{
+    type            hePsiThermo;
+    mixture         pureMixture;
+    transport       const;
+    thermo          hConst;
+    equationOfState perfectGas;
+    specie          specie;
+    energy          sensibleEnthalpy;
+}
+
+mixture
+{
+    specie
+    {
+        molWeight   28.96;
+    }
+    thermodynamics
+    {
+        Cp          1004.855634081492;
+        Hf          0;
+    }
+    transport
+    {
+        mu          1.021273817032045e-05;   // constant: rho U c / Re at the freestream state
+        Pr          0.72;
+    }
+}
