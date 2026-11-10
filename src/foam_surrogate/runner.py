@@ -4,7 +4,8 @@ Every case of a study lives under one root folder, which is mounted in the conta
 may start from another case's converged fields (a coarser level of the same family, see
 ``foam_surrogate.fields``); that only shortens the iteration, the converged answer does not
 depend on it. Each run leaves the solver logs and a ``run.json`` with the timings beside the
-case.
+case. A finished case can be run on from its own latest time (``Job.resume``); its ``run.json``
+then holds the totals and one entry per segment.
 """
 
 from __future__ import annotations
@@ -37,28 +38,53 @@ _EXECUTION = re.compile(r"^ExecutionTime = ([0-9.eE+-]+) s", re.MULTILINE)
 _ITERATION = re.compile(r"^Time = (\S+)", re.MULTILINE)
 
 
+#: What ``run.json`` records about each segment of a run that was resumed.
+_SEGMENT = (
+    "returncode",
+    "started_unix",
+    "wall_seconds",
+    "solver_seconds",
+    "iterations",
+    "last_time",
+    "converged",
+)
+
+
 @dataclass(frozen=True)
 class Job:
-    """One case, by its folder name under the root, and the case it starts from, if any."""
+    """One case, by its folder name under the root, and the case it starts from, if any.
+
+    ``resume`` runs a finished case on from its own latest time, once its ``controlDict`` has a
+    later end time: the mesh is not checked again, and the solver log gets the time it starts
+    from as a suffix, so the earlier log is kept.
+    """
 
     case: str
     start_from: str | None = None
     solver: str = "simpleFoam"
+    resume: bool = False
+
+    def __post_init__(self) -> None:
+        if self.resume and self.start_from is not None:
+            raise ValueError("a resumed case starts from its own latest time")
 
 
-def script(job: Job) -> str:
+def log_name(job: Job, resumed_from: str | None = None) -> str:
+    """The solver log of a job: ``log.<solver>``, or ``log.<solver>.from<time>`` when resumed."""
+    return f"log.{job.solver}" + ("" if resumed_from is None else f".from{resumed_from}")
+
+
+def script(job: Job, log: str | None = None) -> str:
     """The bash script that checks the mesh of one case and solves it in the container."""
-    lines = [
-        f"source {BASHRC}",
-        "set -uo pipefail",
-        f"cd /work/{job.case}",
-        "checkMesh > log.checkMesh 2>&1",  # the aspect-ratio check fails by design; keep going
-        f"{job.solver} > log.{job.solver} 2>&1 || exit 13",
-    ]
+    lines = [f"source {BASHRC}", "set -uo pipefail", f"cd /work/{job.case}"]
+    if not job.resume:
+        # The aspect-ratio check fails by design; keep going.
+        lines.append("checkMesh > log.checkMesh 2>&1")
+    lines.append(f"{job.solver} > {log or log_name(job)} 2>&1 || exit 13")
     return "\n".join(lines) + "\n"
 
 
-def command(root: Path, job: Job, engine: str = "podman") -> list[str]:
+def command(root: Path, job: Job, engine: str = "podman", log: str | None = None) -> list[str]:
     """The container command for one job. ``:z`` relabels the mount on SELinux hosts."""
     return [
         engine,
@@ -72,8 +98,36 @@ def command(root: Path, job: Job, engine: str = "podman") -> list[str]:
         "/bin/bash",
         IMAGE,
         "-c",
-        script(job),
+        script(job, log),
     ]
+
+
+def joined(earlier: Record, latest: Record, resumed_from: str) -> Record:
+    """The record of a resumed run: totals over its segments, and the segments themselves."""
+    first = {"from_time": "0", **{key: earlier[key] for key in _SEGMENT}}
+    segments: list[Record] = [*earlier.get("segments", [first])]
+    segments.append({"from_time": resumed_from, **{key: latest[key] for key in _SEGMENT}})
+    seconds = [segment["solver_seconds"] for segment in segments]
+    return {
+        **latest,
+        "start_from": earlier["start_from"],
+        "started_unix": earlier["started_unix"],
+        "wall_seconds": round(sum(segment["wall_seconds"] for segment in segments), 1),
+        "solver_seconds": None if None in seconds else round(sum(seconds), 2),
+        "iterations": sum(segment["iterations"] for segment in segments),
+        "segments": segments,
+    }
+
+
+def resumable(case: Path, job: Job) -> tuple[str, Record]:
+    """The time a resumed job starts from, and the record of the run so far."""
+    resumed_from = fields.latest_time(case).name
+    earlier: Record = json.loads((case / "run.json").read_text())
+    if resumed_from == "0" or earlier["returncode"] != 0:
+        raise ValueError(f"{case} has no finished run to resume")
+    if earlier["image"] != IMAGE or earlier["solver"] != job.solver:
+        raise ValueError(f"{case} was run with another solver or image")
+    return resumed_from, earlier
 
 
 def cpu_model() -> str:
@@ -91,14 +145,19 @@ def run(root: str | Path, job: Job, engine: str = "podman") -> Record:
     """Run one job to completion and write ``run.json`` in its case folder."""
     root = Path(root).resolve()
     case = root / job.case
-    if job.start_from is not None:
+    resumed: tuple[str, Record] | None = None
+    if job.resume:
+        resumed = resumable(case, job)
+    elif job.start_from is not None:
         fields.initialise(root / job.start_from, case)
+    log = case / log_name(job, None if resumed is None else resumed[0])
     started = time.time()
     clock = time.monotonic()
-    done = subprocess.run(command(root, job, engine), capture_output=True, text=True, check=False)
+    done = subprocess.run(
+        command(root, job, engine, log.name), capture_output=True, text=True, check=False
+    )
     wall = time.monotonic() - clock
 
-    log = case / f"log.{job.solver}"
     text = log.read_text(errors="replace") if log.exists() else ""
     execution = _EXECUTION.findall(text)
     iterations = _ITERATION.findall(text)
@@ -117,6 +176,8 @@ def run(root: str | Path, job: Job, engine: str = "podman") -> Record:
         "cpu": cpu_model(),
         "cpu_count": os.cpu_count(),
     }
+    if resumed is not None:
+        record = joined(resumed[1], record, resumed[0])
     (case / "run.json").write_text(json.dumps(record, indent=2) + "\n")
     if done.returncode != 0:
         (case / "log.container").write_text(done.stdout + done.stderr)
