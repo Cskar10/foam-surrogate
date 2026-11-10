@@ -17,6 +17,7 @@ import os
 import shutil
 import sys
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -52,9 +53,10 @@ def setup() -> None:
 
 
 def run() -> None:
-    chains = []
+    chains: list[list[runner.Job]] = []
     for name in CASES:
-        chain, previous = [], None
+        chain: list[runner.Job] = []
+        previous: str | None = None
         for level in LEVELS:
             chain.append(runner.Job(f"{name}/{level}", start_from=previous))
             previous = f"{name}/{level}"
@@ -65,9 +67,16 @@ def run() -> None:
 
 
 def summary() -> None:
-    rows = []
+    rows: list[dict[str, Any]] = []
     for name, (m, p, t, alpha, reynolds) in CASES.items():
-        row = {"case": name, "m": m, "p": p, "t": t, "alpha_deg": alpha, "reynolds": reynolds}
+        row: dict[str, Any] = {
+            "case": name,
+            "m": m,
+            "p": p,
+            "t": t,
+            "alpha_deg": alpha,
+            "reynolds": reynolds,
+        }
         for level in LEVELS:
             folder = BUILD / name / level
             record = json.loads((folder / "run.json").read_text())

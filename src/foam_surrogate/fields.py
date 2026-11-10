@@ -78,7 +78,7 @@ def prolong(source: np.ndarray, ni: int, nj: int) -> np.ndarray:
 
 def latest_time(case: str | Path) -> Path:
     """The time folder with the largest time in ``case``."""
-    times = []
+    times: list[tuple[float, Path]] = []
     for path in Path(case).iterdir():
         try:
             times.append((float(path.name), path))

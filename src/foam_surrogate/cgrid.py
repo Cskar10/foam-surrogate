@@ -26,6 +26,7 @@ downstream of the section and twice that to each side.
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -34,6 +35,7 @@ from numpy.typing import NDArray
 from foam_surrogate.geometry import Naca4, half_thickness, leading_edge_radius
 
 Array = NDArray[np.float64]
+ComplexArray = NDArray[np.complex128]
 
 #: Cell-count multipliers of the three levels: refinement ratios 10/7 = 1.43 and 7/5 = 1.40,
 #: the closest whole-number family to sqrt(2).
@@ -105,7 +107,7 @@ class CGrid:
         return ni * nj
 
 
-def _solve(f, lo: float, hi: float) -> float:
+def _solve(f: Callable[[float], float], lo: float, hi: float) -> float:
     """Root of an increasing or decreasing ``f`` bracketed by ``lo`` and ``hi``, by bisection."""
     f_lo = f(lo)
     if f_lo * f(hi) > 0.0:
@@ -147,7 +149,7 @@ def _exponential(t: Array, b: float) -> Array:
     return np.expm1(b * t) / math.expm1(b)
 
 
-def _surface_in_w(xi: Array, t: float, x0: float) -> tuple[Array, Array]:
+def surface_in_w(xi: Array, t: float, x0: float) -> tuple[Array, Array]:
     """For ``xi`` >= 0 on the section, the mean-line station ``x`` and the surface ``eta``.
 
     The upper surface in the straightened plane is ``zeta = x + i yt(x)``; in the ``w`` plane it
@@ -158,12 +160,12 @@ def _surface_in_w(xi: Array, t: float, x0: float) -> tuple[Array, Array]:
     hi = np.ones_like(xi)
     for _ in range(64):
         s = 0.5 * (lo + hi)
-        w = np.sqrt((s * s - x0) + 1j * half_thickness(s * s, t))
+        w: ComplexArray = np.sqrt((s * s - x0) + 1j * half_thickness(s * s, t))
         low = w.real < xi
         lo = np.where(low, s, lo)
         hi = np.where(low, hi, s)
     x = (0.5 * (lo + hi)) ** 2
-    w = np.sqrt((x - x0) + 1j * half_thickness(x, t))
+    w: ComplexArray = np.sqrt((x - x0) + 1j * half_thickness(x, t))
     return x, w.imag
 
 
@@ -179,7 +181,7 @@ def _smoothstep3(s: Array) -> Array:
     return s * s * (3.0 - 2.0 * s)
 
 
-def _bend(zeta: NDArray[np.complex128], airfoil: Naca4, family: GridFamily) -> NDArray:
+def _bend(zeta: ComplexArray, airfoil: Naca4, family: GridFamily) -> ComplexArray:
     """Straightened plane to physical plane: wrap the real axis onto the extended mean line."""
     if airfoil.symmetric:
         return zeta
@@ -213,7 +215,7 @@ def generate(airfoil: Naca4, family: GridFamily, multiplier: int) -> CGrid:
     xi_half = np.concatenate([xi_surface, xi_wake[1:]])
 
     # The surface in the w plane.
-    x_surface, eta_surface = _surface_in_w(xi_surface, airfoil.t, x0)
+    x_surface, eta_surface = surface_in_w(xi_surface, airfoil.t, x0)
     x_surface[0], x_surface[-1] = 0.0, 1.0
     eta_surface[0], eta_surface[-1] = eta_le, 0.0
     eta_s = np.concatenate([eta_surface, np.zeros(nw)])

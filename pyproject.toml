@@ -53,6 +53,17 @@ packages = ["src/foam_surrogate"]
 testpaths = ["tests"]
 addopts = "-ra"
 
+[tool.pyright]
+# Strict, as VS Code's Pylance is set to on the development machine; this table makes the editor
+# and `make typecheck` apply the same rules. foam-verify and PhysicsNeMo ship no type stubs and no
+# py.typed marker, so their types are read from their source.
+typeCheckingMode = "strict"
+reportMissingTypeStubs = false
+venvPath = "."
+venv = ".venv"
+include = ["src", "tests", "studies", "scripts"]
+exclude = ["**/build", "**/__pycache__"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py311"

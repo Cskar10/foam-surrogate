@@ -4,11 +4,12 @@ import math
 
 import numpy as np
 import pytest
+from numpy.typing import NDArray
 
 from foam_surrogate.geometry import CLOSURE, Naca4, half_thickness, leading_edge_radius
 
 
-def tmr_naca0012(x):
+def tmr_naca0012(x: NDArray[np.float64]) -> NDArray[np.float64]:
     """TMR's scaled NACA 0012 formula, copied from its validation page (the corrected one)."""
     return 0.594689181 * (
         0.298222773 * np.sqrt(x)
@@ -70,7 +71,7 @@ def test_camber_line_of_the_2412():
 
 
 @pytest.mark.parametrize("name", ["2412", "4412", "6309", "2718"])
-def test_camber_extension_is_smooth_and_decays(name):
+def test_camber_extension_is_smooth_and_decays(name: str):
     af = Naca4.from_designation(name)
     h = 1e-5
     for x0 in (0.0, 1.0):

@@ -11,6 +11,10 @@ the hardware model names: no host name, user name or path.
 Usage: uv run --extra ml python scripts/gpu_check.py [--points N ...] [--out FILE]
 """
 
+# torch annotates some of its own functions only in part (manual_seed, Tensor.backward,
+# Optimizer.step, cuda.get_device_properties), which a strict type check reports at every call.
+# pyright: reportUnknownMemberType=false
+
 from __future__ import annotations
 
 import argparse
@@ -21,6 +25,7 @@ import statistics
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any, TypedDict, cast
 
 import numpy as np
 import physicsnemo
@@ -28,7 +33,17 @@ import torch
 from physicsnemo.models.transolver import Transolver
 
 FEATURES, COORDS, OUTPUTS = 5, 2, 4
-MODEL = dict(n_layers=8, n_hidden=256, n_head=8, slice_num=32, mlp_ratio=2)
+
+
+class ModelSize(TypedDict):
+    n_layers: int
+    n_hidden: int
+    n_head: int
+    slice_num: int
+    mlp_ratio: int
+
+
+MODEL: ModelSize = {"n_layers": 8, "n_hidden": 256, "n_head": 8, "slice_num": 32, "mlp_ratio": 2}
 WARMUP, TIMED, INFERENCE = 3, 20, 20
 LR = 1e-3
 
@@ -56,8 +71,8 @@ def driver_version() -> str:
         return "unknown"
 
 
-def environment(device: torch.device) -> dict:
-    props = torch.cuda.get_device_properties(device)
+def environment(device: torch.device) -> dict[str, Any]:
+    props = cast(Any, torch.cuda.get_device_properties(device))
     return {
         "python": platform.python_version(),
         "os": f"{platform.system()} {platform.release()}",
@@ -75,7 +90,9 @@ def environment(device: torch.device) -> dict:
     }
 
 
-def synthetic_batch(n: int, device: torch.device, generator: torch.Generator):
+def synthetic_batch(
+    n: int, device: torch.device, generator: torch.Generator
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """Coordinates in a box around a unit chord, features and a smooth target."""
     xy = torch.rand(1, n, COORDS, generator=generator) * torch.tensor([2.0, 1.0])
     xy -= torch.tensor([0.5, 0.5])
@@ -93,7 +110,7 @@ def synthetic_batch(n: int, device: torch.device, generator: torch.Generator):
     return fx.to(device), xy.to(device), target.to(device)
 
 
-def run(n: int, precision: str, device: torch.device) -> dict:
+def run(n: int, precision: str, device: torch.device) -> dict[str, Any]:
     torch.manual_seed(0)
     generator = torch.Generator().manual_seed(0)
     fx, xy, target = synthetic_batch(n, device, generator)
@@ -117,7 +134,7 @@ def run(n: int, precision: str, device: torch.device) -> dict:
     grads_finite = all(
         torch.isfinite(p.grad).all().item() for p in model.parameters() if p.grad is not None
     )
-    times_ms = []
+    times_ms: list[float] = []
     for _ in range(TIMED):
         start, end = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
         start.record()
@@ -128,7 +145,7 @@ def run(n: int, precision: str, device: torch.device) -> dict:
     train_peak = torch.cuda.max_memory_allocated(device)
 
     model.eval()
-    infer_ms = []
+    infer_ms: list[float] = []
     with torch.no_grad(), autocast:
         for i in range(WARMUP + INFERENCE):
             start, end = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
@@ -156,7 +173,7 @@ def run(n: int, precision: str, device: torch.device) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--points", type=int, nargs="+", default=[32_768, 131_072])
     parser.add_argument("--out", type=Path, help="also write the JSON here")
     args = parser.parse_args(argv)
@@ -168,7 +185,8 @@ def main(argv: list[str] | None = None) -> int:
     torch.backends.cuda.matmul.allow_tf32 = True
     torch.backends.cudnn.allow_tf32 = True
 
-    report = {
+    runs = [run(n, p, device) for n in args.points for p in ("fp32", "bf16")]
+    report: dict[str, Any] = {
         "check": "Transolver forward, backward and AdamW steps on synthetic point clouds",
         "model": {
             "class": "physicsnemo.models.transolver.Transolver",
@@ -180,14 +198,14 @@ def main(argv: list[str] | None = None) -> int:
         },
         "steps": {"warmup": WARMUP, "timed": TIMED, "inference": INFERENCE, "lr": LR},
         "environment": environment(device),
-        "runs": [run(n, p, device) for n in args.points for p in ("fp32", "bf16")],
+        "runs": runs,
     }
     text = json.dumps(report, indent=2) + "\n"
     sys.stdout.write(text)
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(text)
-    ok = all(r["loss_fell"] and r["grads_finite"] for r in report["runs"])
+    ok = all(r["loss_fell"] and r["grads_finite"] for r in runs)
     return 0 if ok else 1
 
 

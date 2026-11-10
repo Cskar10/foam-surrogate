@@ -14,16 +14,23 @@ import math
 import sys
 import tomllib
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from foam_verify.study import assess_study, load_study
+from numpy.typing import NDArray
 
 HERE = Path(__file__).resolve().parent
 #: TMR's grid-converged pressure and viscous drag at 10 degrees (no point vortex, family II).
 TMR_CDP, TMR_CDV = 0.006067, 0.0062056
 
+Json = dict[str, Any]
+#: Angle, quantity, its grid study (none for lift at zero angle), compared value, reference,
+#: deviation, tolerance, passed.
+Row = tuple[float, str, Json | None, float, float, str, str, bool]
 
-def last_row(path: Path) -> np.ndarray:
+
+def last_row(path: Path) -> NDArray[np.float64]:
     return np.loadtxt(path, comments="#", ndmin=2)[-1]
 
 
@@ -37,10 +44,10 @@ def compressibility(alpha: float, fallback: float) -> tuple[float, str]:
     return fallback, "Prandtl-Glauert at Mach 0.15"
 
 
-def assess(alpha: float) -> dict:
+def assess(alpha: float) -> Json:
     folder = HERE / f"alpha{alpha:02.0f}"
     result = assess_study(load_study(folder))
-    out: dict = {
+    out: Json = {
         "alpha_deg": alpha,
         "cells": {level.name: level.cells for level in result.levels},
         "consistent_settings": None
@@ -51,7 +58,7 @@ def assess(alpha: float) -> dict:
     for qoi in result.qois:
         gci = qoi.gci
         rich = gci.richardson
-        used = rich is not None and gci.richardson_used
+        phi_ext = rich.phi_ext if rich is not None and gci.richardson_used else None
         iterative = [
             {
                 "verdict": str(it.verdict),
@@ -66,11 +73,11 @@ def assess(alpha: float) -> dict:
             "clean_pass": gci.clean_pass,
             "observed_order": None if rich is None else rich.p,
             "order_used": gci.order_used,
-            "phi_ext": rich.phi_ext if used else None,
+            "phi_ext": phi_ext,
             "u_num": gci.uncertainty,
             "method": str(gci.method),
-            "compared": rich.phi_ext if used else qoi.values[0],
-            "compared_is": "phi_ext" if used else "fine",
+            "compared": qoi.values[0] if phi_ext is None else phi_ext,
+            "compared_is": "fine" if phi_ext is None else "phi_ext",
             "iterative": iterative,
             "iterative_margin_ok": None
             if qoi.contamination is None
@@ -94,7 +101,9 @@ def assess(alpha: float) -> dict:
 def main() -> int:
     tolerances = tomllib.loads((HERE / "tolerances.toml").read_text())
     prandtl_glauert = tolerances["compressibility"]["prandtl_glauert"]
-    rows, studies, failed = [], [], False
+    rows: list[Row] = []
+    studies: list[Json] = []
+    failed = False
     for check in tolerances["check"]:
         alpha = check["alpha_deg"]
         study = assess(alpha)

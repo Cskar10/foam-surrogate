@@ -126,7 +126,7 @@ def build(grid: CGrid, span: float = 1.0) -> PolyMesh:
     faces_fb = np.vstack([back, front])
     own_fb = np.concatenate([cell.ravel(), cell.ravel()])
 
-    patches = []
+    patches: list[tuple[str, int, int]] = []
     start = faces_int.shape[0]
     blocks = (("airfoil", faces_wall), ("farfield", faces_far), ("frontAndBack", faces_fb))
     for name, block in blocks:

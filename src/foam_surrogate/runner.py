@@ -19,8 +19,12 @@ from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from foam_surrogate import fields
+
+#: What ``run`` records about one job, as written to ``run.json``.
+Record = dict[str, Any]
 
 #: OpenFOAM v2512, pinned by digest (the image foam-verify's studies use).
 IMAGE = (
@@ -83,7 +87,7 @@ def cpu_model() -> str:
     return platform.processor() or "unknown"
 
 
-def run(root: str | Path, job: Job, engine: str = "podman") -> dict:
+def run(root: str | Path, job: Job, engine: str = "podman") -> Record:
     """Run one job to completion and write ``run.json`` in its case folder."""
     root = Path(root).resolve()
     case = root / job.case
@@ -98,7 +102,7 @@ def run(root: str | Path, job: Job, engine: str = "podman") -> dict:
     text = log.read_text(errors="replace") if log.exists() else ""
     execution = _EXECUTION.findall(text)
     iterations = _ITERATION.findall(text)
-    record = {
+    record: Record = {
         "case": job.case,
         "start_from": job.start_from,
         "solver": job.solver,
@@ -121,14 +125,14 @@ def run(root: str | Path, job: Job, engine: str = "podman") -> dict:
 
 def run_chains(
     root: str | Path, chains: Sequence[Sequence[Job]], workers: int, engine: str = "podman"
-) -> list[dict]:
+) -> list[Record]:
     """Run chains of jobs: the jobs of a chain in order, ``workers`` chains at a time.
 
     A chain stops at its first failed job, because the later ones start from it.
     """
 
-    def one(chain: Sequence[Job]) -> list[dict]:
-        records = []
+    def one(chain: Sequence[Job]) -> list[Record]:
+        records: list[Record] = []
         for job in chain:
             records.append(run(root, job, engine))
             if records[-1]["returncode"] != 0:

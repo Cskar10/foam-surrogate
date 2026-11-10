@@ -73,9 +73,10 @@ def setup(which: str) -> None:
 
 def run(which: str) -> None:
     build, _, levels = plan(which)
-    chains = []
+    chains: list[list[runner.Job]] = []
     for alpha in ALPHAS:
-        chain, previous = [], None
+        chain: list[runner.Job] = []
+        previous: str | None = None
         for level in levels:
             name = f"{folder(alpha)}/{level}"
             chain.append(runner.Job(name, start_from=previous))
@@ -93,7 +94,7 @@ def run(which: str) -> None:
 def _owner_header(src: Path, dst: Path) -> None:
     """The header of the owner file, which carries the cell count foam-verify reads."""
     with src.open() as f:
-        head = []
+        head: list[str] = []
         for line in f:
             head.append(line)
             if line.startswith("// * *"):

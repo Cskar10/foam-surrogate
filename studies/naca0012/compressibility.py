@@ -20,9 +20,11 @@ import os
 import shutil
 import sys
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from foam_verify.iterative import iterative_convergence
+from numpy.typing import NDArray
 
 from foam_surrogate import case, fields, runner
 
@@ -79,15 +81,15 @@ def run() -> None:
         print(f"{record['case']}: {record['iterations']} iterations, {record['solver_seconds']} s")
 
 
-def history(folder: Path) -> np.ndarray:
+def history(folder: Path) -> NDArray[np.float64]:
     return np.loadtxt(next(folder.glob("postProcessing/forceCoeffs/*/coefficient.dat")))
 
 
 def summary() -> None:
-    rows = []
+    rows: list[dict[str, Any]] = []
     for alpha in ALPHAS:
         comp, inc = history(compressible(alpha)), history(incompressible(alpha))
-        checks = {}
+        checks: dict[str, dict[str, Any]] = {}
         for name, column in (("Cl", 2), ("Cd", 1)):
             result = iterative_convergence(comp[:, column].tolist(), comp[:, 0].tolist())
             checks[name] = {

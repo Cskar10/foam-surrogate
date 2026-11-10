@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 from foam_verify.report import render_json, verification_report
@@ -18,12 +19,14 @@ TMR_CELLS = [1792 * 512, 896 * 256, 448 * 128]
 FOLDERS = [STUDY / a for a in ANGLES] + [STUDY / "tmr" / a for a in ANGLES]
 
 
-def same(a: object, b: object) -> bool:
+def same(a: Any, b: Any) -> bool:
     """Equal JSON values, with floats compared to nine digits (libm differs between platforms)."""
     if isinstance(a, dict) and isinstance(b, dict):
-        return a.keys() == b.keys() and all(same(a[k], b[k]) for k in a)
+        da, db = cast(dict[str, Any], a), cast(dict[str, Any], b)
+        return da.keys() == db.keys() and all(same(da[k], db[k]) for k in da)
     if isinstance(a, list) and isinstance(b, list):
-        return len(a) == len(b) and all(same(x, y) for x, y in zip(a, b, strict=True))
+        la, lb = cast(list[Any], a), cast(list[Any], b)
+        return len(la) == len(lb) and all(same(x, y) for x, y in zip(la, lb, strict=True))
     if isinstance(a, float) and isinstance(b, float):
         return math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-15)
     return a == b

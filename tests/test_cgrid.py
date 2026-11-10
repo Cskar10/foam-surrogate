@@ -30,14 +30,14 @@ def test_default_family_sizes():
 
 @pytest.mark.parametrize("name", SECTIONS)
 @pytest.mark.parametrize("multiplier", [5, 7, 10])
-def test_cells_are_valid(name, multiplier):
+def test_cells_are_valid(name: str, multiplier: int):
     grid = generate(Naca4.from_designation(name), SMALL, multiplier)
     assert np.all(cgrid.cell_areas(grid) > 0.0)
     assert np.all(np.isfinite(grid.x)) and np.all(np.isfinite(grid.y))
 
 
 @pytest.mark.parametrize("name", SECTIONS)
-def test_wall_nodes_lie_on_the_section(name):
+def test_wall_nodes_lie_on_the_section(name: str):
     af = Naca4.from_designation(name)
     grid = generate(af, SMALL, 5)
     ni, _ = grid.shape
@@ -56,7 +56,7 @@ def test_wall_nodes_lie_on_the_section(name):
 
 
 @pytest.mark.parametrize("name", ["0012", "4412"])
-def test_wake_cut_sides_coincide_exactly(name):
+def test_wake_cut_sides_coincide_exactly(name: str):
     grid = generate(Naca4.from_designation(name), SMALL, 7)
     nw = grid.n_wake
     assert np.array_equal(grid.x[: nw + 1, 0], grid.x[::-1, 0][: nw + 1])
@@ -140,7 +140,7 @@ def test_surface_curve_in_the_w_plane():
     t = 0.12
     x0 = 0.5 * leading_edge_radius(t)
     xi = np.array([0.0, 0.2, 0.7])
-    x, eta = cgrid._surface_in_w(xi, t, x0)
+    x, eta = cgrid.surface_in_w(xi, t, x0)
     w = xi + 1j * eta
     zeta = x0 + w**2
     assert np.allclose(zeta.real, x, atol=1e-14)
@@ -148,7 +148,7 @@ def test_surface_curve_in_the_w_plane():
 
 
 @pytest.mark.parametrize("name", ["0012", "4412"])
-def test_mesh_is_closed_and_ordered(name):
+def test_mesh_is_closed_and_ordered(name: str):
     grid = generate(Naca4.from_designation(name), SMALL, 5)
     mesh = polymesh.build(grid)
     report = polymesh.check(mesh)

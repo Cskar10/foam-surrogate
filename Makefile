@@ -1,4 +1,4 @@
-.PHONY: setup setup-ml test lint fmt ci gpu-check
+.PHONY: setup setup-ml test lint fmt typecheck ci gpu-check
 
 setup:
 	uv sync
@@ -17,6 +17,11 @@ lint:
 fmt:
 	uv run ruff check --fix .
 	uv run ruff format .
+
+# Strict type check of the package, tests, studies and scripts ([tool.pyright] in pyproject.toml).
+# scripts/gpu_check.py imports torch, so this needs `make setup-ml` first; CI does not run it.
+typecheck:
+	uvx pyright@1.1.414
 
 ci: lint test
 

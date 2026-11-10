@@ -1,12 +1,14 @@
 """Carrying a solution from one level of a family to the next."""
 
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
+from numpy.typing import NDArray
 
 from foam_surrogate import case, fields, polymesh
-from foam_surrogate.cgrid import GridFamily, generate
+from foam_surrogate.cgrid import CGrid, GridFamily, generate
 from foam_surrogate.geometry import Naca4
 
 SMALL = GridFamily(unit_surface=6, unit_wake=4, unit_normal=6, reference=10)
@@ -30,7 +32,7 @@ def test_prolong_handles_vectors_and_identity():
     assert fields.prolong(source, 16, 10).shape == (16, 10, 3)
 
 
-def test_field_text_round_trip(tmp_path):
+def test_field_text_round_trip(tmp_path: Path):
     flow = case.Flow(reynolds=1e6, alpha_deg=4.0)
     template = case.velocity(flow)
     values = np.arange(12.0).reshape(4, 3) / 7.0
@@ -48,7 +50,7 @@ def test_field_text_round_trip(tmp_path):
         fields.read_internal(tmp_path / "plain")  # a uniform field has no list to read
 
 
-def _write_case(root, multiplier):
+def _write_case(root: Path, multiplier: int) -> tuple[CGrid, Path]:
     grid = generate(Naca4.from_designation("2412"), SMALL, multiplier)
     target = root / f"m{multiplier}"
     polymesh.write(polymesh.build(grid), target)
@@ -56,12 +58,12 @@ def _write_case(root, multiplier):
     return grid, target
 
 
-def test_initialise_moves_a_smooth_field_between_levels(tmp_path):
+def test_initialise_moves_a_smooth_field_between_levels(tmp_path: Path):
     coarse_grid, coarse = _write_case(tmp_path, 5)
     fine_grid, fine = _write_case(tmp_path, 7)
     assert json.loads((coarse / "grid.json").read_text())["n_wake"] == coarse_grid.n_wake
 
-    def smooth(grid):
+    def smooth(grid: CGrid) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
         """A field that is smooth in index space: the cell-centre index coordinates themselves."""
         ni, nj = grid.shape
         u, v = np.meshgrid((np.arange(ni) + 0.5) / ni, (np.arange(nj) + 0.5) / nj, indexing="ij")
@@ -93,7 +95,7 @@ def test_initialise_moves_a_smooth_field_between_levels(tmp_path):
     assert np.allclose(fields.read_internal(fine / "0" / "nuTilda"), 3e-6)
 
 
-def test_initialise_refuses_unrelated_cases(tmp_path):
+def test_initialise_refuses_unrelated_cases(tmp_path: Path):
     _, coarse = _write_case(tmp_path, 5)
     _, fine = _write_case(tmp_path, 7)
     with pytest.raises(ValueError, match="no solution"):

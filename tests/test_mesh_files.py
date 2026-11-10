@@ -3,30 +3,31 @@
 import gzip
 import math
 import re
+from pathlib import Path
 
 import numpy as np
 import pytest
 
 from foam_surrogate import case, plot3d, polymesh, runner
-from foam_surrogate.cgrid import GridFamily, generate
+from foam_surrogate.cgrid import CGrid, GridFamily, generate
 from foam_surrogate.geometry import Naca4
 
 SMALL = GridFamily(unit_surface=6, unit_wake=4, unit_normal=6, reference=10)
 
 
 @pytest.fixture(scope="module")
-def grid():
+def grid() -> CGrid:
     return generate(Naca4.from_designation("2412"), SMALL, 5)
 
 
-def read_list(path):
+def read_list(path: Path) -> tuple[int, list[str]]:
     text = path.read_text()
     body = text[text.index("\n(\n") + 3 : text.rindex("\n)")]
     count = int(text[: text.index("\n(\n")].rsplit("\n", 1)[-1])
     return count, body.split("\n")
 
 
-def test_mesh_counts(grid):
+def test_mesh_counts(grid: CGrid):
     ni, nj = grid.shape
     nw = grid.n_wake
     mesh = polymesh.build(grid)
@@ -45,7 +46,7 @@ def test_mesh_counts(grid):
     assert starts[0] == mesh.n_internal_faces and starts == sorted(starts)
 
 
-def test_wake_cells_are_joined_across_the_cut(grid):
+def test_wake_cells_are_joined_across_the_cut(grid: CGrid):
     ni, nj = grid.shape
     mesh = polymesh.build(grid)
     cell = polymesh.cell_labels(ni, nj)
@@ -67,7 +68,7 @@ def test_cell_labels_fold_the_c():
         polymesh.cell_labels(7, 3)
 
 
-def test_span_and_reference_area(grid):
+def test_span_and_reference_area(grid: CGrid):
     mesh = polymesh.build(grid, span=0.25)
     assert set(np.unique(mesh.points[:, 2])) == {0.0, 0.25}
     area, _ = polymesh.face_vectors(mesh)
@@ -83,14 +84,14 @@ def test_span_and_reference_area(grid):
         polymesh.build(grid, span=0.0)
 
 
-def test_unmatched_wake_cut_is_refused(grid):
+def test_unmatched_wake_cut_is_refused(grid: CGrid):
     broken = type(grid)(grid.x.copy(), grid.y.copy(), grid.n_wake)
     broken.y[0, 0] += 1e-6
     with pytest.raises(ValueError, match="wake cut"):
         polymesh.build(broken)
 
 
-def test_written_files_round_trip(grid, tmp_path):
+def test_written_files_round_trip(grid: CGrid, tmp_path: Path):
     mesh = polymesh.build(grid)
     folder = polymesh.write(mesh, tmp_path)
     assert folder == tmp_path / "constant" / "polyMesh"
@@ -112,7 +113,7 @@ def test_written_files_round_trip(grid, tmp_path):
     assert "type            wall;" in boundary and "type            empty;" in boundary
 
 
-def test_plot3d_round_trip(grid, tmp_path):
+def test_plot3d_round_trip(grid: CGrid, tmp_path: Path):
     ni, nj = grid.x.shape
     path = tmp_path / "grid.p2dfmt.gz"
     with gzip.open(path, "wt") as f:
@@ -129,7 +130,7 @@ def test_plot3d_round_trip(grid, tmp_path):
         plot3d.as_cgrid(x[:, ::-1], y[:, ::-1])  # no wake cut along j = 0
 
 
-def test_plot3d_rejects_malformed_files(tmp_path):
+def test_plot3d_rejects_malformed_files(tmp_path: Path):
     path = tmp_path / "bad.p2dfmt"
     path.write_text("2\n3 3\n" + "0 " * 18)
     with pytest.raises(ValueError, match="single-block"):
@@ -139,7 +140,7 @@ def test_plot3d_rejects_malformed_files(tmp_path):
         plot3d.read_2d(path)
 
 
-def test_case_files(tmp_path):
+def test_case_files(tmp_path: Path):
     flow = case.Flow(reynolds=6e6, alpha_deg=10.0, iterations=1234)
     case.write(tmp_path, flow)
     for name in (
@@ -180,7 +181,7 @@ def test_flow_validation():
     assert case.Flow(reynolds=1e6, alpha_deg=0.0).direction == (1.0, 0.0)
 
 
-def test_container_command_and_script(tmp_path):
+def test_container_command_and_script(tmp_path: Path):
     job = runner.Job("alpha10/fine", start_from="alpha10/medium")
     text = runner.script(job)
     assert "cd /work/alpha10/fine" in text
@@ -190,7 +191,7 @@ def test_container_command_and_script(tmp_path):
     assert "@sha256:" in runner.IMAGE  # pinned by digest, not by tag
 
 
-def test_compressible_case_matches_the_reynolds_and_mach_numbers(tmp_path):
+def test_compressible_case_matches_the_reynolds_and_mach_numbers(tmp_path: Path):
     gas = case.Gas(mach=0.15)
     flow = case.Flow(reynolds=6e6, alpha_deg=10.0)
     speed_of_sound = math.sqrt(gas.gamma * gas.gas_constant * gas.temperature)
