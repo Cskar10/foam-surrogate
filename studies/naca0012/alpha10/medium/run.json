@@ -1,0 +1,15 @@
+{
+  "case": "alpha10/medium",
+  "start_from": "alpha10/coarse",
+  "solver": "simpleFoam",
+  "returncode": 0,
+  "started_unix": 1794262195.1,
+  "wall_seconds": 973.2,
+  "solver_seconds": 971.52,
+  "iterations": 3000,
+  "last_time": "3000",
+  "converged": false,
+  "image": "docker.io/opencfd/openfoam-default@sha256:33fb575aa9980d2bc42fd58c75ae698c489293ba30c991380fe3f899c622f319",
+  "cpu": "Intel(R) Core(TM) Ultra 9 290HX Plus",
+  "cpu_count": 24
+}

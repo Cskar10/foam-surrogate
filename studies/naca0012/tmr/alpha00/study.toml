@@ -1,0 +1,27 @@
+# NACA 0012, Re = 6 million, alpha = 0 degrees: NASA TMR's own grids (family II), same solver set-up. See ../README.md.
+name = "naca0012-alpha00-tmr"
+dim = 2                        # one cell thick, empty front and back
+formal_order = 2
+refined = "mesh"               # every cell, near-wall rows included
+grid_sequence = "structured"   # TMR: each level is every other point of the next
+
+[[levels]]
+name = "1793x513"
+path = "1793x513"
+
+[[levels]]
+name = "897x257"
+path = "897x257"
+
+[[levels]]
+name = "449x129"
+path = "449x129"
+
+[[qoi]]
+name = "Cd"
+file = "postProcessing/forceCoeffs/*/coefficient.dat"
+column = "Cd"
+reduction = "last"
+
+# Lift and pitching moment are zero by symmetry at this angle, so they have no grid study: a
+# quantity with no scale has no relative error. check.py reads the fine-level lift directly.

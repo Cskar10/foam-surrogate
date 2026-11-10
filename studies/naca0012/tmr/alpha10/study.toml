@@ -1,0 +1,37 @@
+# NACA 0012, Re = 6 million, alpha = 10 degrees: NASA TMR's own grids (family II), same solver set-up. See ../README.md.
+name = "naca0012-alpha10-tmr"
+dim = 2                        # one cell thick, empty front and back
+formal_order = 2
+refined = "mesh"               # every cell, near-wall rows included
+grid_sequence = "structured"   # TMR: each level is every other point of the next
+
+[[levels]]
+name = "1793x513"
+path = "1793x513"
+
+[[levels]]
+name = "897x257"
+path = "897x257"
+
+[[levels]]
+name = "449x129"
+path = "449x129"
+
+[[qoi]]
+name = "Cd"
+file = "postProcessing/forceCoeffs/*/coefficient.dat"
+column = "Cd"
+reduction = "last"
+
+[[qoi]]
+name = "Cl"
+file = "postProcessing/forceCoeffs/*/coefficient.dat"
+column = "Cl"
+reduction = "last"
+
+# Pitching moment about the quarter chord, nose-up positive.
+[[qoi]]
+name = "Cm"
+file = "postProcessing/forceCoeffs/*/coefficient.dat"
+column = "CmPitch"
+reduction = "last"

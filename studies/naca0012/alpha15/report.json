@@ -1,0 +1,866 @@
+{
+  "tool": "foam-verify",
+  "version": "0.1.0",
+  "schema": 1,
+  "study": "naca0012-alpha15",
+  "clean_pass": false,
+  "summary": "2 of 3 quantities of interest are clean passes",
+  "layer_cells": null,
+  "criteria": {
+    "formal_order": 2.0,
+    "fs_three_grid": 1.25,
+    "fs_fallback": 3.0,
+    "min_refinement_ratio": 1.3,
+    "asymptotic_band": [
+      0.9,
+      1.1
+    ],
+    "p_min": 0.5,
+    "p_max_factor": 2.0,
+    "round_off_rel": 1e-10,
+    "p_tol": 1e-12,
+    "p_max_iter": 500,
+    "spread_factor": 3.0,
+    "cap_order": true
+  },
+  "blocking": [],
+  "qois": [
+    {
+      "name": "Cd",
+      "clean_pass": true,
+      "value": 0.0212610726157,
+      "uncertainty": 0.0008604041672607825,
+      "band": [
+        0.020400668448439217,
+        0.022121476782960784
+      ],
+      "relative_uncertainty": 0.04046852117072526,
+      "grid_verdict": "monotonic_convergence",
+      "method": "gci",
+      "checks": [
+        {
+          "name": "Grid convergence",
+          "status": "pass",
+          "detail": "grids 1-3: convergence ratio R = 0.5105: monotonic convergence (0 < R < 1.06)"
+        },
+        {
+          "name": "Refinement ratio",
+          "status": "pass",
+          "detail": "r21 = 1.429, r32 = 1.400; at least 1.3 (Celik et al. 2008, step 2)"
+        },
+        {
+          "name": "Observed order",
+          "status": "pass",
+          "detail": "p = 2.116 (fixed-point iteration, 9 steps), within [0.5, 4] for a formal order of 2; Fs = 1.25; U uses p = 2, the formal order (ASME V&V 20, Appendix C-4)"
+        },
+        {
+          "name": "Asymptotic range",
+          "status": "pass",
+          "detail": "GCI_32 / (r21^p GCI_21) = 0.9674, within [0.9, 1.1]"
+        },
+        {
+          "name": "Coarser triplets",
+          "status": "n/a",
+          "detail": "3 grids: no coarser triplet"
+        },
+        {
+          "name": "Iterative convergence",
+          "status": "pass",
+          "detail": "converged on every level (tol 0.001)"
+        },
+        {
+          "name": "Iterative error",
+          "status": "pass",
+          "detail": "largest u_it / U = 0.00029 (fine), within 1/100 (ASME V&V 20, para. 2-4)"
+        },
+        {
+          "name": "Settings consistency",
+          "status": "pass",
+          "detail": "no difference blocks (9 files compared); noted: system/controlDict endTime, system/controlDict writeInterval, system/controlDict functions/forces/writeInterval"
+        },
+        {
+          "name": "Refined directions",
+          "status": "pass",
+          "detail": "dim = 2, with empty or wedge patches on every level: frontAndBack"
+        },
+        {
+          "name": "Refinement scope",
+          "status": "assumed",
+          "detail": "scope mesh: assumes every cell, near-wall layers included, was refined by the same ratio (Celik et al. 2008, step 2: systematic refinement, geometrically similar cells)"
+        },
+        {
+          "name": "Grid sequence",
+          "status": "assumed",
+          "detail": "grid sequence structured: the levels refine one base grid systematically (the base grid may itself be unstructured), so Fs = 1.25 with three or more grids (ASME V&V 20, para. 2-4.1)"
+        }
+      ],
+      "blocking": [],
+      "definition": {
+        "name": "Cd",
+        "file": "postProcessing/forceCoeffs/*/coefficient.dat",
+        "column": "Cd",
+        "component": null,
+        "reduction": "last",
+        "window": 0.1,
+        "min_samples": 50,
+        "scale": 1.0,
+        "profile": null,
+        "axis": null
+      }
+    },
+    {
+      "name": "Cl",
+      "clean_pass": true,
+      "value": 1.533257651455,
+      "uncertainty": 0.0034048123006127046,
+      "band": [
+        1.5298528391543873,
+        1.5366624637556128
+      ],
+      "relative_uncertainty": 0.0022206393670246316,
+      "grid_verdict": "monotonic_convergence",
+      "method": "gci",
+      "checks": [
+        {
+          "name": "Grid convergence",
+          "status": "pass",
+          "detail": "grids 1-3: convergence ratio R = 0.5007: monotonic convergence (0 < R < 1.06)"
+        },
+        {
+          "name": "Refinement ratio",
+          "status": "pass",
+          "detail": "r21 = 1.429, r32 = 1.400; at least 1.3 (Celik et al. 2008, step 2)"
+        },
+        {
+          "name": "Observed order",
+          "status": "pass",
+          "detail": "p = 2.172 (fixed-point iteration, 9 steps), within [0.5, 4] for a formal order of 2; Fs = 1.25; U uses p = 2, the formal order (ASME V&V 20, Appendix C-4)"
+        },
+        {
+          "name": "Asymptotic range",
+          "status": "pass",
+          "detail": "GCI_32 / (r21^p GCI_21) = 1.002, within [0.9, 1.1]"
+        },
+        {
+          "name": "Coarser triplets",
+          "status": "n/a",
+          "detail": "3 grids: no coarser triplet"
+        },
+        {
+          "name": "Iterative convergence",
+          "status": "pass",
+          "detail": "converged on every level (tol 0.001)"
+        },
+        {
+          "name": "Iterative error",
+          "status": "pass",
+          "detail": "largest u_it / U = 0.0021 (fine), within 1/100 (ASME V&V 20, para. 2-4)"
+        },
+        {
+          "name": "Settings consistency",
+          "status": "pass",
+          "detail": "no difference blocks (9 files compared); noted: system/controlDict endTime, system/controlDict writeInterval, system/controlDict functions/forces/writeInterval"
+        },
+        {
+          "name": "Refined directions",
+          "status": "pass",
+          "detail": "dim = 2, with empty or wedge patches on every level: frontAndBack"
+        },
+        {
+          "name": "Refinement scope",
+          "status": "assumed",
+          "detail": "scope mesh: assumes every cell, near-wall layers included, was refined by the same ratio (Celik et al. 2008, step 2: systematic refinement, geometrically similar cells)"
+        },
+        {
+          "name": "Grid sequence",
+          "status": "assumed",
+          "detail": "grid sequence structured: the levels refine one base grid systematically (the base grid may itself be unstructured), so Fs = 1.25 with three or more grids (ASME V&V 20, para. 2-4.1)"
+        }
+      ],
+      "blocking": [],
+      "definition": {
+        "name": "Cl",
+        "file": "postProcessing/forceCoeffs/*/coefficient.dat",
+        "column": "Cl",
+        "component": null,
+        "reduction": "last",
+        "window": 0.1,
+        "min_samples": 50,
+        "scale": 1.0,
+        "profile": null,
+        "axis": null
+      }
+    },
+    {
+      "name": "Cm",
+      "clean_pass": false,
+      "value": 0.01413329272744,
+      "uncertainty": 2.25306124935284e-05,
+      "band": [
+        0.014110762114946471,
+        0.014155823339933527
+      ],
+      "relative_uncertainty": 0.00159415169048221,
+      "grid_verdict": "monotonic_convergence",
+      "method": "gci",
+      "checks": [
+        {
+          "name": "Grid convergence",
+          "status": "pass",
+          "detail": "grids 1-3: convergence ratio R = 0.199: monotonic convergence (0 < R < 1.06)"
+        },
+        {
+          "name": "Refinement ratio",
+          "status": "pass",
+          "detail": "r21 = 1.429, r32 = 1.400; at least 1.3 (Celik et al. 2008, step 2)"
+        },
+        {
+          "name": "Observed order",
+          "status": "fail",
+          "detail": "p = 4.865 (fixed-point iteration, 9 steps), outside [0.5, 4] for a formal order of 2; Fs = 3; U uses p = 2, the formal order (ASME V&V 20, Appendix C-4)"
+        },
+        {
+          "name": "Asymptotic range",
+          "status": "pass",
+          "detail": "GCI_32 / (r21^p GCI_21) = 1.001, within [0.9, 1.1]"
+        },
+        {
+          "name": "Coarser triplets",
+          "status": "n/a",
+          "detail": "3 grids: no coarser triplet"
+        },
+        {
+          "name": "Iterative convergence",
+          "status": "pass",
+          "detail": "converged on every level (tol 0.001)"
+        },
+        {
+          "name": "Iterative error",
+          "status": "fail",
+          "detail": "largest u_it / U = 0.052 (fine), above 1/100 (ASME V&V 20, para. 2-4)"
+        },
+        {
+          "name": "Settings consistency",
+          "status": "pass",
+          "detail": "no difference blocks (9 files compared); noted: system/controlDict endTime, system/controlDict writeInterval, system/controlDict functions/forces/writeInterval"
+        },
+        {
+          "name": "Refined directions",
+          "status": "pass",
+          "detail": "dim = 2, with empty or wedge patches on every level: frontAndBack"
+        },
+        {
+          "name": "Refinement scope",
+          "status": "assumed",
+          "detail": "scope mesh: assumes every cell, near-wall layers included, was refined by the same ratio (Celik et al. 2008, step 2: systematic refinement, geometrically similar cells)"
+        },
+        {
+          "name": "Grid sequence",
+          "status": "assumed",
+          "detail": "grid sequence structured: the levels refine one base grid systematically (the base grid may itself be unstructured), so Fs = 1.25 with three or more grids (ASME V&V 20, para. 2-4.1)"
+        }
+      ],
+      "blocking": [
+        "observed order p = 4.865 is outside [0.5, 4] for a formal order of 2, so Fs = 3 is used",
+        "level fine: u_it = 1.17e-06 is 0.0521 of the discretisation uncertainty U = 2.25e-05, more than 1/100 (ASME V&V 20, para. 2-4): iterative error may contaminate the grid study",
+        "level medium: u_it = 3.48e-07 is 0.0154 of the discretisation uncertainty U = 2.25e-05, more than 1/100 (ASME V&V 20, para. 2-4): iterative error may contaminate the grid study",
+        "level coarse: u_it = 5.29e-07 is 0.0235 of the discretisation uncertainty U = 2.25e-05, more than 1/100 (ASME V&V 20, para. 2-4): iterative error may contaminate the grid study"
+      ],
+      "definition": {
+        "name": "Cm",
+        "file": "postProcessing/forceCoeffs/*/coefficient.dat",
+        "column": "CmPitch",
+        "component": null,
+        "reduction": "last",
+        "window": 0.1,
+        "min_samples": 50,
+        "scale": 1.0,
+        "profile": null,
+        "axis": null
+      }
+    }
+  ],
+  "comparisons": [],
+  "result": {
+    "name": "naca0012-alpha15",
+    "dim": 2,
+    "scope": "mesh",
+    "grid_sequence": "structured",
+    "levels": [
+      {
+        "name": "fine",
+        "path": "fine",
+        "cells": 249600,
+        "two_d_patches": [
+          "frontAndBack"
+        ],
+        "first_layer_height": null
+      },
+      {
+        "name": "medium",
+        "path": "medium",
+        "cells": 122304,
+        "two_d_patches": [
+          "frontAndBack"
+        ],
+        "first_layer_height": null
+      },
+      {
+        "name": "coarse",
+        "path": "coarse",
+        "cells": 62400,
+        "two_d_patches": [
+          "frontAndBack"
+        ],
+        "first_layer_height": null
+      }
+    ],
+    "qois": [
+      {
+        "name": "Cd",
+        "values": [
+          0.0212610726157,
+          0.02197749077946,
+          0.02338087470954
+        ],
+        "samples": [
+          1,
+          1,
+          1
+        ],
+        "notes": [],
+        "gci": {
+          "verdict": "monotonic_convergence",
+          "clean_pass": true,
+          "method": "gci",
+          "phi": [
+            0.0212610726157,
+            0.02197749077946,
+            0.02338087470954
+          ],
+          "h": [
+            1.0,
+            1.4285714285714286,
+            2.0
+          ],
+          "r21": 1.4285714285714286,
+          "r32": 1.4,
+          "convergence_ratio": 0.5104933499695689,
+          "richardson": {
+            "p": 2.1157864591873716,
+            "p_solver": "fixed_point",
+            "p_iterations": 9,
+            "safety_factor": 1.25,
+            "phi_ext": 0.020625309165249572,
+            "e_a": 0.033696238036032465,
+            "e_ext": 0.03082443251428154,
+            "gci_fine": 0.03737837349166454,
+            "gci_coarse": 0.07690718811916047,
+            "asymptotic_ratio": 0.9674021856749261
+          },
+          "richardson_used": true,
+          "uncertainty": 0.0008604041672607825,
+          "band": [
+            0.020400668448439217,
+            0.022121476782960784
+          ],
+          "reasons": [
+            "convergence ratio R = 0.5105: monotonic convergence (0 < R < 1.06)"
+          ],
+          "warnings": [],
+          "notes": [
+            "scope mesh: assumes every cell, near-wall layers included, was refined by the same ratio (Celik et al. 2008, step 2: systematic refinement, geometrically similar cells)",
+            "grid sequence structured: the levels refine one base grid systematically (the base grid may itself be unstructured), so Fs = 1.25 with three or more grids (ASME V&V 20, para. 2-4.1)",
+            "observed order p = 2.116 is above the formal order 2, so the uncertainty uses p = 2 (ASME V&V 20, Appendix C-4); the Richardson numbers and the asymptotic-range check use the observed p"
+          ],
+          "triplets": [],
+          "scope": "mesh",
+          "grid_sequence": "structured",
+          "order_used": 2.0
+        },
+        "iterative": [
+          {
+            "verdict": "converged",
+            "clean_pass": true,
+            "samples": 3000,
+            "window": 300,
+            "window_x": [
+              2701.0,
+              3000.0
+            ],
+            "mean": 0.021261300662954067,
+            "last": 0.0212610726157,
+            "minimum": 0.0212610726157,
+            "maximum": 0.02126156541038,
+            "scale": 0.021261300662954067,
+            "relative_range": 2.3178011910568645e-05,
+            "drift": -4.726144742140411e-07,
+            "relative_drift": -2.222885992283294e-05,
+            "drift_method": "least_squares",
+            "drift_noise": null,
+            "half_range": 2.463973400000652e-07,
+            "cycles": 0,
+            "uncertainty": 2.463973400000652e-07,
+            "reasons": [
+              "over the last 300 samples (x = 2701 to 3000): relative range 2.32e-05, relative drift -2.22e-05; both at or below tol = 0.001"
+            ],
+            "warnings": [],
+            "notes": []
+          },
+          {
+            "verdict": "converged",
+            "clean_pass": true,
+            "samples": 3000,
+            "window": 300,
+            "window_x": [
+              2701.0,
+              3000.0
+            ],
+            "mean": 0.0219774819854986,
+            "last": 0.02197749077946,
+            "minimum": 0.02197745208125,
+            "maximum": 0.02197750190213,
+            "scale": 0.0219774819854986,
+            "relative_range": 2.2669057370066054e-06,
+            "drift": -3.185372489534702e-08,
+            "relative_drift": -1.4493800935141278e-06,
+            "drift_method": "cycle_means",
+            "drift_noise": 5.782113607356773e-09,
+            "half_range": 2.4910439998943046e-08,
+            "cycles": 6,
+            "uncertainty": 2.4910439998943046e-08,
+            "reasons": [
+              "over the last 300 samples (x = 2701 to 3000): relative range 2.27e-06, relative drift -1.45e-06 (trend of 6 cycle means); both at or below tol = 0.001"
+            ],
+            "warnings": [],
+            "notes": []
+          },
+          {
+            "verdict": "converged",
+            "clean_pass": true,
+            "samples": 4000,
+            "window": 400,
+            "window_x": [
+              3601.0,
+              4000.0
+            ],
+            "mean": 0.023380854989582124,
+            "last": 0.02338087470954,
+            "minimum": 0.02338081939655,
+            "maximum": 0.02338087708935,
+            "scale": 0.023380854989582124,
+            "relative_range": 2.467523109327017e-06,
+            "drift": 5.066793824927928e-08,
+            "relative_drift": 2.1670695221306296e-06,
+            "drift_method": "least_squares",
+            "drift_noise": null,
+            "half_range": 2.8846400001308892e-08,
+            "cycles": 0,
+            "uncertainty": 2.8846400001308892e-08,
+            "reasons": [
+              "over the last 400 samples (x = 3601 to 4000): relative range 2.47e-06, relative drift 2.17e-06; both at or below tol = 0.001"
+            ],
+            "warnings": [],
+            "notes": []
+          }
+        ],
+        "contamination": {
+          "clean_pass": true,
+          "u_num": 0.0008604041672607825,
+          "worst_ratio": 0.0002863739500292121,
+          "worst_level": "fine",
+          "warnings": [],
+          "notes": [
+            "largest u_it / U on the headline levels: 0.000286 (level fine), limit 1/100"
+          ],
+          "ratio": 100.0
+        }
+      },
+      {
+        "name": "Cl",
+        "values": [
+          1.533257651455,
+          1.53042262407,
+          1.524760693523
+        ],
+        "samples": [
+          1,
+          1,
+          1
+        ],
+        "notes": [],
+        "gci": {
+          "verdict": "monotonic_convergence",
+          "clean_pass": true,
+          "method": "gci",
+          "phi": [
+            1.533257651455,
+            1.53042262407,
+            1.524760693523
+          ],
+          "h": [
+            1.0,
+            1.4285714285714286,
+            2.0
+          ],
+          "r21": 1.4285714285714286,
+          "r32": 1.4,
+          "convergence_ratio": 0.5007174428344232,
+          "richardson": {
+            "p": 2.1719756535972023,
+            "p_solver": "fixed_point",
+            "p_iterations": 9,
+            "safety_factor": 1.25,
+            "phi_ext": 1.5356809219991479,
+            "e_a": 0.001849022166828673,
+            "e_ext": 0.0015779778920436182,
+            "gci_fine": 0.001975589802086018,
+            "gci_coarse": 0.00429480870712365,
+            "asymptotic_ratio": 1.00185244738311
+          },
+          "richardson_used": true,
+          "uncertainty": 0.0034048123006127046,
+          "band": [
+            1.5298528391543873,
+            1.5366624637556128
+          ],
+          "reasons": [
+            "convergence ratio R = 0.5007: monotonic convergence (0 < R < 1.06)"
+          ],
+          "warnings": [],
+          "notes": [
+            "scope mesh: assumes every cell, near-wall layers included, was refined by the same ratio (Celik et al. 2008, step 2: systematic refinement, geometrically similar cells)",
+            "grid sequence structured: the levels refine one base grid systematically (the base grid may itself be unstructured), so Fs = 1.25 with three or more grids (ASME V&V 20, para. 2-4.1)",
+            "observed order p = 2.172 is above the formal order 2, so the uncertainty uses p = 2 (ASME V&V 20, Appendix C-4); the Richardson numbers and the asymptotic-range check use the observed p"
+          ],
+          "triplets": [],
+          "scope": "mesh",
+          "grid_sequence": "structured",
+          "order_used": 2.0
+        },
+        "iterative": [
+          {
+            "verdict": "converged",
+            "clean_pass": true,
+            "samples": 3000,
+            "window": 300,
+            "window_x": [
+              2701.0,
+              3000.0
+            ],
+            "mean": 1.5332650322735033,
+            "last": 1.533257651455,
+            "minimum": 1.533257651455,
+            "maximum": 1.533271789512,
+            "scale": 1.5332650322735033,
+            "relative_range": 9.220882693091217e-06,
+            "drift": -1.4386549268777955e-05,
+            "relative_drift": -9.38295008753039e-06,
+            "drift_method": "least_squares",
+            "drift_noise": null,
+            "half_range": 7.069028500006347e-06,
+            "cycles": 0,
+            "uncertainty": 7.069028500006347e-06,
+            "reasons": [
+              "over the last 300 samples (x = 2701 to 3000): relative range 9.22e-06, relative drift -9.38e-06; both at or below tol = 0.001"
+            ],
+            "warnings": [],
+            "notes": []
+          },
+          {
+            "verdict": "converged",
+            "clean_pass": true,
+            "samples": 3000,
+            "window": 300,
+            "window_x": [
+              2701.0,
+              3000.0
+            ],
+            "mean": 1.53042467869641,
+            "last": 1.53042262407,
+            "minimum": 1.53042262407,
+            "maximum": 1.530427077784,
+            "scale": 1.53042467869641,
+            "relative_range": 2.91011642834503e-06,
+            "drift": -4.472208458783938e-06,
+            "relative_drift": -2.9222009557460153e-06,
+            "drift_method": "least_squares",
+            "drift_noise": null,
+            "half_range": 2.2268569999095433e-06,
+            "cycles": 0,
+            "uncertainty": 2.2268569999095433e-06,
+            "reasons": [
+              "over the last 300 samples (x = 2701 to 3000): relative range 2.91e-06, relative drift -2.92e-06; both at or below tol = 0.001"
+            ],
+            "warnings": [],
+            "notes": []
+          },
+          {
+            "verdict": "converged",
+            "clean_pass": true,
+            "samples": 4000,
+            "window": 400,
+            "window_x": [
+              3601.0,
+              4000.0
+            ],
+            "mean": 1.524758184113395,
+            "last": 1.524760693523,
+            "minimum": 1.524755002888,
+            "maximum": 1.524760693523,
+            "scale": 1.524758184113395,
+            "relative_range": 3.7321557342022966e-06,
+            "drift": 5.639785583204062e-06,
+            "relative_drift": 3.6988065661595e-06,
+            "drift_method": "least_squares",
+            "drift_noise": null,
+            "half_range": 2.8453175000553443e-06,
+            "cycles": 0,
+            "uncertainty": 2.8453175000553443e-06,
+            "reasons": [
+              "over the last 400 samples (x = 3601 to 4000): relative range 3.73e-06, relative drift 3.7e-06; both at or below tol = 0.001"
+            ],
+            "warnings": [],
+            "notes": []
+          }
+        ],
+        "contamination": {
+          "clean_pass": true,
+          "u_num": 0.0034048123006127046,
+          "worst_ratio": 0.0020761874299896816,
+          "worst_level": "fine",
+          "warnings": [],
+          "notes": [
+            "largest u_it / U on the headline levels: 0.00208 (level fine), limit 1/100"
+          ],
+          "ratio": 100.0
+        }
+      },
+      {
+        "name": "Cm",
+        "values": [
+          0.01413329272744,
+          0.01412547598433,
+          0.01408619477991
+        ],
+        "samples": [
+          1,
+          1,
+          1
+        ],
+        "notes": [],
+        "gci": {
+          "verdict": "monotonic_convergence",
+          "clean_pass": false,
+          "method": "gci",
+          "phi": [
+            0.01413329272744,
+            0.01412547598433,
+            0.01408619477991
+          ],
+          "h": [
+            1.0,
+            1.4285714285714286,
+            2.0
+          ],
+          "r21": 1.4285714285714286,
+          "r32": 1.4,
+          "convergence_ratio": 0.19899448668686132,
+          "richardson": {
+            "p": 4.86471672630771,
+            "p_solver": "fixed_point",
+            "p_iterations": 9,
+            "safety_factor": 3.0,
+            "phi_ext": 0.014134966683490754,
+            "e_a": 0.0005530730354734198,
+            "e_ext": 0.00011842660037607085,
+            "gci_fine": 0.00035532188069103835,
+            "gci_coarse": 0.0020156557919787507,
+            "asymptotic_ratio": 1.0005533790945855
+          },
+          "richardson_used": true,
+          "uncertainty": 2.25306124935284e-05,
+          "band": [
+            0.014110762114946471,
+            0.014155823339933527
+          ],
+          "reasons": [
+            "convergence ratio R = 0.199: monotonic convergence (0 < R < 1.06)"
+          ],
+          "warnings": [
+            "observed order p = 4.865 is outside [0.5, 4] for a formal order of 2, so Fs = 3 is used"
+          ],
+          "notes": [
+            "scope mesh: assumes every cell, near-wall layers included, was refined by the same ratio (Celik et al. 2008, step 2: systematic refinement, geometrically similar cells)",
+            "grid sequence structured: the levels refine one base grid systematically (the base grid may itself be unstructured), so Fs = 1.25 with three or more grids (ASME V&V 20, para. 2-4.1)",
+            "observed order p = 4.865 is above the formal order 2, so the uncertainty uses p = 2 (ASME V&V 20, Appendix C-4); the Richardson numbers and the asymptotic-range check use the observed p"
+          ],
+          "triplets": [],
+          "scope": "mesh",
+          "grid_sequence": "structured",
+          "order_used": 2.0
+        },
+        "iterative": [
+          {
+            "verdict": "converged",
+            "clean_pass": true,
+            "samples": 3000,
+            "window": 300,
+            "window_x": [
+              2701.0,
+              3000.0
+            ],
+            "mean": 0.014132077752315867,
+            "last": 0.01413329272744,
+            "minimum": 0.01413094503448,
+            "maximum": 0.01413329272744,
+            "scale": 0.014132077752315867,
+            "relative_range": 0.00016612510921228037,
+            "drift": 2.3610371489848562e-06,
+            "relative_drift": 0.00016706935741263846,
+            "drift_method": "least_squares",
+            "drift_noise": null,
+            "half_range": 1.1738464799999557e-06,
+            "cycles": 0,
+            "uncertainty": 1.1738464799999557e-06,
+            "reasons": [
+              "over the last 300 samples (x = 2701 to 3000): relative range 0.000166, relative drift 0.000167; both at or below tol = 0.001"
+            ],
+            "warnings": [],
+            "notes": []
+          },
+          {
+            "verdict": "converged",
+            "clean_pass": true,
+            "samples": 3000,
+            "window": 300,
+            "window_x": [
+              2701.0,
+              3000.0
+            ],
+            "mean": 0.014125162492442167,
+            "last": 0.01412547598433,
+            "minimum": 0.01412478031409,
+            "maximum": 0.01412547598433,
+            "scale": 0.014125162492442167,
+            "relative_range": 4.925042387097165e-05,
+            "drift": 7.164569096777351e-07,
+            "relative_drift": 5.072202957389579e-05,
+            "drift_method": "least_squares",
+            "drift_noise": null,
+            "half_range": 3.4783511999956357e-07,
+            "cycles": 0,
+            "uncertainty": 3.4783511999956357e-07,
+            "reasons": [
+              "over the last 300 samples (x = 2701 to 3000): relative range 4.93e-05, relative drift 5.07e-05; both at or below tol = 0.001"
+            ],
+            "warnings": [],
+            "notes": []
+          },
+          {
+            "verdict": "converged",
+            "clean_pass": true,
+            "samples": 4000,
+            "window": 400,
+            "window_x": [
+              3601.0,
+              4000.0
+            ],
+            "mean": 0.014086664326671,
+            "last": 0.01408619477991,
+            "minimum": 0.01408619477991,
+            "maximum": 0.01408725303941,
+            "scale": 0.014086664326671,
+            "relative_range": 7.51249178272569e-05,
+            "drift": -1.0471105892940895e-06,
+            "relative_drift": -7.433346639143957e-05,
+            "drift_method": "least_squares",
+            "drift_noise": null,
+            "half_range": 5.29129750000655e-07,
+            "cycles": 0,
+            "uncertainty": 5.29129750000655e-07,
+            "reasons": [
+              "over the last 400 samples (x = 3601 to 4000): relative range 7.51e-05, relative drift -7.43e-05; both at or below tol = 0.001"
+            ],
+            "warnings": [],
+            "notes": []
+          }
+        ],
+        "contamination": {
+          "clean_pass": false,
+          "u_num": 2.25306124935284e-05,
+          "worst_ratio": 0.0521000696424532,
+          "worst_level": "fine",
+          "warnings": [
+            "level fine: u_it = 1.17e-06 is 0.0521 of the discretisation uncertainty U = 2.25e-05, more than 1/100 (ASME V&V 20, para. 2-4): iterative error may contaminate the grid study",
+            "level medium: u_it = 3.48e-07 is 0.0154 of the discretisation uncertainty U = 2.25e-05, more than 1/100 (ASME V&V 20, para. 2-4): iterative error may contaminate the grid study",
+            "level coarse: u_it = 5.29e-07 is 0.0235 of the discretisation uncertainty U = 2.25e-05, more than 1/100 (ASME V&V 20, para. 2-4): iterative error may contaminate the grid study"
+          ],
+          "notes": [
+            "largest u_it / U on the headline levels: 0.0521 (level fine), limit 1/100"
+          ],
+          "ratio": 100.0
+        }
+      }
+    ],
+    "warnings": [],
+    "consistency": {
+      "clean_pass": true,
+      "levels": [
+        "fine",
+        "medium",
+        "coarse"
+      ],
+      "files": [
+        "system/fvSchemes",
+        "system/fvSolution",
+        "constant/transportProperties",
+        "constant/turbulenceProperties",
+        "0/U",
+        "0/nuTilda",
+        "0/nut",
+        "0/p",
+        "system/controlDict"
+      ],
+      "differences": [
+        {
+          "file": "system/controlDict",
+          "key": "endTime",
+          "values": [
+            "3000",
+            "3000",
+            "4000"
+          ],
+          "blocking": false
+        },
+        {
+          "file": "system/controlDict",
+          "key": "writeInterval",
+          "values": [
+            "3000",
+            "3000",
+            "4000"
+          ],
+          "blocking": false
+        },
+        {
+          "file": "system/controlDict",
+          "key": "functions/forces/writeInterval",
+          "values": [
+            "3000",
+            "3000",
+            "4000"
+          ],
+          "blocking": false
+        }
+      ],
+      "warnings": [],
+      "notes": [
+        "system/controlDict: endTime: '3000' on fine, medium; '4000' on coarse",
+        "system/controlDict: writeInterval: '3000' on fine, medium; '4000' on coarse",
+        "system/controlDict: functions/forces/writeInterval: '3000' on fine, medium; '4000' on coarse"
+      ]
+    },
+    "notes": []
+  }
+}
