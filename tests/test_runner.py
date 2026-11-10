@@ -1,4 +1,4 @@
-"""The container runner: the script of a job, and the record of a run that was resumed."""
+"""The container runner: the script of a job and the record of a run, resumed or not."""
 
 from __future__ import annotations
 
@@ -87,3 +87,14 @@ def test_only_a_finished_run_with_the_same_solver_and_image_is_resumed(tmp_path:
     (fresh / "run.json").write_text(json.dumps(record()))
     with pytest.raises(ValueError, match="no finished run"):
         runner.resumable(fresh, runner.Job("fresh", resume=True))
+
+
+def test_a_run_record_names_the_cpu_and_no_host():
+    assert runner.cpu_model()
+    studies = Path(__file__).resolve().parent.parent / "studies"
+    committed = [p for p in sorted(studies.glob("**/run.json")) if "build" not in p.parts]
+    assert committed
+    for path in committed:
+        record: runner.Record = json.loads(path.read_text())
+        assert "host" not in record, path
+        assert record["cpu"], path
