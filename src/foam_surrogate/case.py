@@ -486,6 +486,13 @@ def compressible_files(flow: Flow, gas: Gas) -> dict[str, str]:
     )
     solution = fv_solution()
     solution = solution.replace('"(U|nuTilda)"', '"(U|h|nuTilda)"')
+    # Pressure in pascals reaches a round-off floor near 3e-11 once the flow has converged, just
+    # above what relTol asks for; without a limit GAMG then spends 1000 iterations a step on it.
+    solution = solution.replace(
+        "        tolerance       1e-12;\n        relTol          0.05;\n",
+        "        tolerance       1e-12;\n        relTol          0.05;\n"
+        "        maxIter         20;\n",
+    )
     solution = solution.replace(
         "    consistent      yes;\n",
         "    consistent      yes;\n    pMinFactor      0.5;\n    pMaxFactor      1.5;\n",

@@ -212,6 +212,8 @@ def test_compressible_case_matches_the_reynolds_and_mach_numbers(tmp_path):
     assert "div((nuEff*dev2(T(grad(U)))))" not in schemes
     solution = (tmp_path / "system/fvSolution").read_text()
     assert '"(U|h|nuTilda)"' in solution and "rho             0.05;" in solution
+    # The pressure solver is limited (it stalls at round-off in pascals); simpleFoam's is not.
+    assert "maxIter         20;" in solution and "maxIter" not in case.fv_solution()
     # Freestream nuTilda is still three times the kinematic viscosity.
     nu = gas.viscosity(6e6) / gas.density
     assert (
