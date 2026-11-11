@@ -6,6 +6,9 @@ may start from another case's converged fields (a coarser level of the same fami
 depend on it. Each run leaves the solver logs and a ``run.json`` with the timings beside the
 case. A finished case can be run on from its own latest time (``Job.resume``); its ``run.json``
 then holds the totals and one entry per segment.
+
+Return codes besides the container's own: 12, the mesh has inverted cells or wrongly oriented
+faces and the solver was not started; 13, the solver failed.
 """
 
 from __future__ import annotations
@@ -78,8 +81,13 @@ def script(job: Job, log: str | None = None) -> str:
     """The bash script that checks the mesh of one case and solves it in the container."""
     lines = [f"source {BASHRC}", "set -uo pipefail", f"cd /work/{job.case}"]
     if not job.resume:
-        # The aspect-ratio check fails by design; keep going.
+        # The aspect-ratio check fails by design; keep going. Inverted cells or wrongly
+        # oriented faces would stop the solver at its first iteration: stop here instead.
         lines.append("checkMesh > log.checkMesh 2>&1")
+        lines.append(
+            "if grep -q -e 'Zero or negative cell volume' -e 'incorrectly oriented' "
+            "log.checkMesh; then exit 12; fi"
+        )
     lines.append(f"{job.solver} > {log or log_name(job)} 2>&1 || exit 13")
     return "\n".join(lines) + "\n"
 

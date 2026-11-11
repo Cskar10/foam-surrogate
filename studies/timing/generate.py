@@ -4,6 +4,9 @@
     uv run python studies/timing/generate.py run       # in the pinned container, five at a time
     uv run python studies/timing/generate.py summary   # writes timings.json beside this file
 
+``setup`` and ``run`` take case names to act on those cases only (``setup 6218-a8-re4``); without
+names they act on every case, and ``setup`` deletes the runs already made.
+
 The cases span the planned in-distribution design space (camber 0 to 6%, its position 0.2 to
 0.6, thickness 8 to 18%, angle of attack -4 to 10 degrees, Reynolds number 2 to 6 million) at
 its corners and middle, the hard corners included: high camber with high angle, thin with high
@@ -40,8 +43,9 @@ CASES = {
 }
 
 
-def setup() -> None:
-    for name, (m, p, t, alpha, reynolds) in CASES.items():
+def setup(names: list[str]) -> None:
+    for name in names:
+        m, p, t, alpha, reynolds = CASES[name]
         for level, multiplier in LEVELS.items():
             target = BUILD / name / level
             if target.exists():
@@ -52,9 +56,9 @@ def setup() -> None:
         print(f"{name}: written")
 
 
-def run() -> None:
+def run(names: list[str]) -> None:
     chains: list[list[runner.Job]] = []
-    for name in CASES:
+    for name in names:
         chain: list[runner.Job] = []
         previous: str | None = None
         for level in LEVELS:
@@ -66,7 +70,9 @@ def run() -> None:
         print(f"{record['case']}: {record['iterations']} iterations, {record['solver_seconds']} s")
 
 
-def summary() -> None:
+def summary(names: list[str]) -> None:
+    if names != list(CASES):
+        sys.exit("summary covers every case; give no case names")
     rows: list[dict[str, Any]] = []
     for name, (m, p, t, alpha, reynolds) in CASES.items():
         row: dict[str, Any] = {
@@ -113,6 +119,9 @@ def summary() -> None:
 
 if __name__ == "__main__":
     commands = {"setup": setup, "run": run, "summary": summary}
-    if len(sys.argv) != 2 or sys.argv[1] not in commands:
-        sys.exit(f"usage: python {Path(__file__).name} setup|run|summary")
-    commands[sys.argv[1]]()
+    if len(sys.argv) < 2 or sys.argv[1] not in commands:
+        sys.exit(f"usage: python {Path(__file__).name} setup|run|summary [case ...]")
+    unknown = [name for name in sys.argv[2:] if name not in CASES]
+    if unknown:
+        sys.exit(f"unknown cases: {', '.join(unknown)}; known: {', '.join(CASES)}")
+    commands[sys.argv[1]](sys.argv[2:] or list(CASES))

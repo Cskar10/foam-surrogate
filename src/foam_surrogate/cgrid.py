@@ -15,8 +15,9 @@ The mapping has three steps:
    square-root shape of the leading edge becomes nearly flat in ``w``.
 3. Straightened plane to the physical plane: the real axis is bent onto the extended mean line
    and the offset is applied at right angles to it, which is exactly how a NACA 4-digit section
-   is built. The bend fades out between ``blend_inner`` and ``blend_outer`` chords from the mean
-   line. For a symmetric section this step is the identity.
+   is built. The bend applies in full up to ``blend_inner`` chords from the mean line and fades
+   out by ``blend_outer``, or sooner where the mean line is strongly curved (see
+   ``GridFamily.bend_extent``). For a symmetric section this step is the identity.
 
 The outer boundary is the parabola ``eta = sqrt(farfield)`` and the outflow boundaries are the
 parabolas ``xi = +-sqrt(farfield)``: the domain reaches ``farfield`` chords upstream and
@@ -27,7 +28,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 from numpy.typing import NDArray
@@ -60,8 +61,10 @@ class GridFamily:
     te_spacing: float = 1.0e-4  # streamwise cell size at the trailing edge, in chords
     wall_spacing: float = 1.5e-6  # first cell height on the section, in chords
     wall_blend: float = 0.5  # index fraction over which the wall rows return to the conformal grid
-    blend_inner: float = 0.15
-    blend_outer: float = 1.0
+    blend_inner: float = 0.15  # the bend applies in full up to here from the mean line
+    blend_outer: float = 1.0  # and is gone by here, or sooner (bend_extent)
+    band_per_radius: float = 0.9  # see bend_extent()
+    decay_per_radius: float = 0.45
 
     def le_spacing(self, radius: float) -> float:
         """Streamwise cell size at a leading edge of the given radius.
@@ -72,6 +75,25 @@ class GridFamily:
         L = sqrt(8 le_sliver R h). It doubles on a level with half the cells.
         """
         return math.sqrt(8.0 * self.le_sliver * radius * self.wall_spacing)
+
+    def bend_extent(self, airfoil: Naca4) -> tuple[float, float]:
+        """Where the bend has faded out, and the decay length of the extended mean line.
+
+        Lines parallel to a curved mean line converge on its concave side and cross at its
+        centre of curvature, so the bend must fade out well inside the mean line's smallest
+        radius of curvature R: by ``blend_inner + band_per_radius * R``. As the bend fades, it
+        also takes back the extended mean line's offset from the chord line, which squeezes
+        the cells when that offset is large against the width of the fade; the extensions
+        ahead of and behind the section are therefore shortened to ``decay_per_radius * R``.
+
+        Neither applies unless R is below about one chord: the moderately cambered sections
+        keep ``blend_outer`` and the airfoil's own ``decay``. With the defaults, the smallest
+        Jacobian of the bend over the planned design space (camber up to 6% at 0.2 to 0.6
+        chord) is about 0.47, at the 6218 corner.
+        """
+        radius = airfoil.curvature_radius()
+        outer = min(self.blend_outer, self.blend_inner + self.band_per_radius * radius)
+        return outer, min(airfoil.decay, self.decay_per_radius * radius)
 
     def counts(self, multiplier: int) -> tuple[int, int, int]:
         """Cells along one side of the section, along the wake cut, and wall-normal."""
@@ -181,14 +203,19 @@ def _smoothstep3(s: Array) -> Array:
     return s * s * (3.0 - 2.0 * s)
 
 
-def _bend(zeta: ComplexArray, airfoil: Naca4, family: GridFamily) -> ComplexArray:
-    """Straightened plane to physical plane: wrap the real axis onto the extended mean line."""
+def bend(zeta: ComplexArray, airfoil: Naca4, family: GridFamily) -> ComplexArray:
+    """Straightened plane to physical plane: wrap the real axis onto the extended mean line.
+
+    A point at distance ``n`` from the real axis lands at distance ``n`` from the mean line, at
+    right angles to it, while ``|n|`` is below ``blend_inner``; the bend then fades out over the
+    band of ``GridFamily.bend_extent``.
+    """
     if airfoil.symmetric:
         return zeta
+    outer, decay = family.bend_extent(airfoil)
     x, n = zeta.real, zeta.imag
-    yc, dyc = airfoil.camber(x)
-    span = family.blend_outer - family.blend_inner
-    beta = 1.0 - _smoothstep((np.abs(n) - family.blend_inner) / span)
+    yc, dyc = replace(airfoil, decay=decay).camber(x)
+    beta = 1.0 - _smoothstep((np.abs(n) - family.blend_inner) / (outer - family.blend_inner))
     return x + 1j * yc * beta + 1j * n * np.exp(1j * np.arctan(dyc) * beta)
 
 
@@ -256,8 +283,14 @@ def generate(airfoil: Naca4, family: GridFamily, multiplier: int) -> CGrid:
     zeta[n_half:, 0] = upper
     zeta[: n_half + 1, 0] = lower[::-1]
 
-    z = _bend(zeta, airfoil, family)
-    return CGrid(np.ascontiguousarray(z.real), np.ascontiguousarray(z.imag), nw)
+    z = bend(zeta, airfoil, family)
+    grid = CGrid(np.ascontiguousarray(z.real), np.ascontiguousarray(z.imag), nw)
+
+    # A folded grid fails in the solver, at best at its first iteration; refuse to make one.
+    bad = int(np.count_nonzero(corner_areas(grid) <= 0.0))
+    if bad:
+        raise ValueError(f"the grid folds: {bad} cells are inverted or not convex")
+    return grid
 
 
 def cell_areas(grid: CGrid) -> Array:
@@ -266,6 +299,27 @@ def cell_areas(grid: CGrid) -> Array:
     dx1, dy1 = x[1:, 1:] - x[:-1, :-1], y[1:, 1:] - y[:-1, :-1]
     dx2, dy2 = x[:-1, 1:] - x[1:, :-1], y[:-1, 1:] - y[1:, :-1]
     return 0.5 * (dx1 * dy2 - dx2 * dy1)
+
+
+def corner_areas(grid: CGrid) -> Array:
+    """Smallest of the four corner triangles of every cell, signed (twice its area).
+
+    Positive for a convex cell with its corners in the grid's order. A negative cell area or a
+    concave cell makes it zero or negative; OpenFOAM's ``checkMesh`` reports the same cells as
+    negative volumes or wrongly oriented face pyramids.
+    """
+    corners = [
+        (grid.x[:-1, :-1], grid.y[:-1, :-1]),  # (i, j)
+        (grid.x[1:, :-1], grid.y[1:, :-1]),  # (i + 1, j)
+        (grid.x[1:, 1:], grid.y[1:, 1:]),  # (i + 1, j + 1)
+        (grid.x[:-1, 1:], grid.y[:-1, 1:]),  # (i, j + 1)
+    ]
+    smallest = np.full(grid.shape, np.inf)
+    for k in range(4):
+        (xp, yp), (xc, yc), (xn, yn) = corners[k - 1], corners[k], corners[(k + 1) % 4]
+        cross = (xn - xc) * (yp - yc) - (yn - yc) * (xp - xc)
+        smallest = np.minimum(smallest, cross)
+    return smallest
 
 
 def wall_spacing(grid: CGrid) -> Array:

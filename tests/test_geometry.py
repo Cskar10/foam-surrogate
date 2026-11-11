@@ -85,6 +85,16 @@ def test_camber_extension_is_smooth_and_decays(name: str):
     assert np.all(np.abs(far) < 1e-20)
 
 
+@pytest.mark.parametrize("name", ["2412", "4412", "6218", "6610", "2718"])
+def test_curvature_radius_is_the_smallest_on_the_mean_line(name: str):
+    af = Naca4.from_designation(name)
+    x = np.linspace(0.0, 1.0, 200001)
+    _, dyc = af.camber(x)
+    curvature = np.abs(np.gradient(dyc, x)) / (1.0 + dyc**2) ** 1.5
+    assert 1.0 / curvature.max() == pytest.approx(af.curvature_radius(), rel=1e-3)
+    assert Naca4.from_designation("0012").curvature_radius() == math.inf
+
+
 def test_camber_slope_is_the_derivative():
     af = Naca4.from_designation("4412")
     x = np.array([-1.3, -0.2, 0.1, 0.39, 0.41, 0.8, 1.2, 3.0])

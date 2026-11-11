@@ -13,6 +13,7 @@ uses that extension as the spine of the grid and as the wake cut.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
@@ -49,7 +50,8 @@ class Naca4:
     """A NACA 4-digit section on unit chord: maximum camber ``m`` at ``p``, thickness ``t``.
 
     ``Naca4(0.02, 0.4, 0.12)`` is the NACA 2412. ``decay`` is the length, in chords, over which
-    the extended mean line returns to the chord line outside the section.
+    the extended mean line returns to the chord line outside the section; the mesh generator
+    shortens it for a strongly curved mean line (``cgrid.GridFamily.bend_extent``).
     """
 
     m: float
@@ -80,6 +82,17 @@ class Naca4:
     @property
     def symmetric(self) -> bool:
         return self.m == 0.0
+
+    def curvature_radius(self) -> float:
+        """Smallest radius of curvature of the mean line on the section, in chords.
+
+        The mean line is two parabolas, with second derivatives -2m/p^2 ahead of ``p`` and
+        -2m/(1-p)^2 behind it. The curvature of each is largest where its slope is zero, at
+        x = p, so the smallest radius is min(p, 1-p)^2 / (2m). Infinite for a symmetric section.
+        """
+        if self.symmetric:
+            return math.inf
+        return min(self.p, 1.0 - self.p) ** 2 / (2.0 * self.m)
 
     def camber(self, x: ArrayLike) -> tuple[Array, Array]:
         """Mean line ``yc`` and its slope at any real ``x``, on and beyond the section."""

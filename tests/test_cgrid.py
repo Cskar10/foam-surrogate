@@ -12,6 +12,24 @@ from foam_surrogate.geometry import Naca4, half_thickness, leading_edge_radius
 SMALL = GridFamily(unit_surface=6, unit_wake=4, unit_normal=6, reference=10)
 SECTIONS = ["0012", "0008", "0024", "2412", "4412", "6218", "6612"]
 
+#: Camber and its position at the corners of the planned design space (camber 0 to 6% at 0.2 to
+#: 0.6 chord), each at the thinnest and thickest section planned (8%, 18%) and at the thick
+#: out-of-distribution set's limit (24%).
+CORNERS = [(m, p, t) for m, p in ((0.0, 0.4), (0.06, 0.2), (0.06, 0.6)) for t in (0.08, 0.18, 0.24)]
+
+
+def bend_jacobian(airfoil: Naca4, family: GridFamily) -> np.ndarray:
+    """Jacobian of the bend over the region it acts on, by central differences."""
+    s, n = np.meshgrid(np.linspace(-2.0, 3.0, 801), np.linspace(-1.05, 1.05, 421), indexing="ij")
+    h = 1e-6
+
+    def z(ds: float, dn: float) -> np.ndarray:
+        return cgrid.bend((s + ds) + 1j * (n + dn), airfoil, family)
+
+    zs = (z(h, 0.0) - z(-h, 0.0)) / (2 * h)
+    zn = (z(0.0, h) - z(0.0, -h)) / (2 * h)
+    return (np.conj(zs) * zn).imag
+
 
 def test_levels_refine_by_about_root_two():
     assert LEVELS == {"coarse": 5, "medium": 7, "fine": 10}
@@ -34,6 +52,45 @@ def test_cells_are_valid(name: str, multiplier: int):
     grid = generate(Naca4.from_designation(name), SMALL, multiplier)
     assert np.all(cgrid.cell_areas(grid) > 0.0)
     assert np.all(np.isfinite(grid.x)) and np.all(np.isfinite(grid.y))
+
+
+@pytest.mark.parametrize("level", LEVELS)
+@pytest.mark.parametrize("m, p, t", CORNERS, ids=[f"m{m}-p{p}-t{t}" for m, p, t in CORNERS])
+def test_design_space_corners_give_valid_meshes_on_every_level(
+    m: float, p: float, t: float, level: str
+):
+    grid = generate(Naca4(m, p, t), GridFamily(), LEVELS[level])
+    assert cgrid.corner_areas(grid).min() > 0.0  # every cell convex, none inverted
+    report = polymesh.check(polymesh.build(grid))
+    assert report["min_volume"] > 0.0
+    assert report["wrong_normals"] == 0
+
+
+@pytest.mark.parametrize("m", [0.02, 0.04, 0.06])
+@pytest.mark.parametrize("p", [0.2, 0.25, 0.3, 0.4, 0.6])
+def test_bend_keeps_its_jacobian_well_above_zero_across_the_design_space(m: float, p: float):
+    # Lines parallel to the mean line cross at its centre of curvature, 0.33 chords below the
+    # 6218's at its maximum camber; the band and the extensions shrink with that radius.
+    assert bend_jacobian(Naca4(m, p, 0.12), GridFamily()).min() > 0.4
+
+
+def test_bend_extent_shrinks_only_for_strongly_curved_mean_lines():
+    family = GridFamily()
+    for name in ("0012", "2412", "4412", "6409", "6610"):
+        assert family.bend_extent(Naca4.from_designation(name)) == (family.blend_outer, 0.5)
+    radius = 0.2**2 / (2 * 0.06)
+    outer, decay = family.bend_extent(Naca4.from_designation("6218"))
+    assert outer == pytest.approx(family.blend_inner + 0.9 * radius)
+    assert decay == pytest.approx(0.45 * radius)
+
+
+def test_a_folded_grid_is_refused():
+    # Without the limits of bend_extent, the bend of the 6218 reaches past the mean line's
+    # centre of curvature, about 0.4 chords below the section at its maximum camber.
+    unlimited = GridFamily(band_per_radius=math.inf, decay_per_radius=math.inf)
+    assert bend_jacobian(Naca4.from_designation("6218"), unlimited).min() < 0.0
+    with pytest.raises(ValueError, match="folds"):
+        generate(Naca4.from_designation("6218"), unlimited, LEVELS["medium"])
 
 
 @pytest.mark.parametrize("name", SECTIONS)

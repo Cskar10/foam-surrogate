@@ -41,6 +41,16 @@ def test_a_resumed_job_keeps_the_first_log_and_skips_the_mesh_check():
         runner.Job("alpha00/medium", start_from="alpha00/coarse", resume=True)
 
 
+def test_a_mesh_with_inverted_cells_stops_the_job_before_the_solver():
+    lines = runner.script(runner.Job("case")).splitlines()
+    check = lines.index("checkMesh > log.checkMesh 2>&1")
+    guard = lines[check + 1]
+    # checkMesh's words for negative cell volumes and for wrongly oriented face pyramids.
+    assert "'Zero or negative cell volume'" in guard and "'incorrectly oriented'" in guard
+    assert guard.endswith("then exit 12; fi")
+    assert lines[check + 2].startswith("simpleFoam ")
+
+
 def test_record_of_a_resumed_run_holds_totals_and_segments():
     first = record()
     second = record(
