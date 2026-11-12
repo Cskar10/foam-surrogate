@@ -123,61 +123,11 @@ def extend(which: str) -> None:
         )
 
 
-def _owner_header(src: Path, dst: Path) -> None:
-    """The header of the owner file, which carries the cell count foam-verify reads."""
-    with src.open() as f:
-        head: list[str] = []
-        for line in f:
-            head.append(line)
-            if line.startswith("// * *"):
-                break
-    note = "\n// The list is omitted: generate.py setup rebuilds the mesh.\n"
-    dst.write_text("".join(head) + note)
-
-
-def _thin(path: Path, every: int = 10) -> None:
-    """Keep the header, every ``every``-th iteration and the last one of a history file."""
-    lines = path.read_text().splitlines(keepends=True)
-    data = [k for k, line in enumerate(lines) if not line.startswith("#")]
-    keep = {k for k in data if int(lines[k].split()[0]) % every == 0} | set(data[-1:])
-    path.write_text("".join(line for k, line in enumerate(lines) if k in keep or k not in data))
-
-
-def collect_case(src: Path, dst: Path) -> None:
-    """Copy what is committed of one solved case: its set-up, histories, logs and run record.
-
-    The force coefficients are kept at every iteration. The solver's residuals are kept at
-    every tenth iteration, and the long solver logs at their first 80 and last 120 lines.
-    """
-    if dst.exists():
-        shutil.rmtree(dst)
-    dst.mkdir(parents=True)
-    shutil.copytree(src / "system", dst / "system")
-    initial = src / "0.orig" if (src / "0.orig").exists() else src / "0"
-    shutil.copytree(initial, dst / "0")
-    (dst / "constant" / "polyMesh").mkdir(parents=True)
-    for name in ("transportProperties", "thermophysicalProperties", "turbulenceProperties"):
-        if (src / "constant" / name).exists():
-            shutil.copy2(src / "constant" / name, dst / "constant" / name)
-    shutil.copy2(src / "constant/polyMesh/boundary", dst / "constant/polyMesh/boundary")
-    _owner_header(src / "constant/polyMesh/owner", dst / "constant/polyMesh/owner")
-    shutil.copytree(src / "postProcessing", dst / "postProcessing")
-    for residuals in dst.glob("postProcessing/residuals/*/solverInfo.dat"):
-        _thin(residuals)
-    for name in ("run.json", "grid.json"):
-        shutil.copy2(src / name, dst / name)
-    for log in sorted(src.glob("log.*")):
-        text = log.read_text(errors="replace").splitlines(keepends=True)
-        if len(text) > 400:  # keep the header and the end of the long solver log
-            text = text[:80] + ["...\n"] + text[-120:]
-        (dst / log.name).write_text("".join(text))
-
-
 def collect(which: str) -> None:
     build, committed, levels = plan(which)
     for alpha in ALPHAS:
         for level in levels:
-            collect_case(build / folder(alpha) / level, committed / folder(alpha) / level)
+            runner.collect(build / folder(alpha) / level, committed / folder(alpha) / level)
     print(f"collected {len(ALPHAS) * len(levels)} cases into {committed}")
 
 

@@ -1,0 +1,37 @@
+# Timing case 6218-a8-re4: camber 6% at 0.2 chords, thickness 18%, 8 degrees,
+# Re = 4 million. See README.md.
+name = "timing-6218-a8-re4"
+dim = 2                        # one cell thick, empty front and back
+formal_order = 2
+refined = "mesh"               # every cell, near-wall rows included
+grid_sequence = "structured"   # the three levels sample one continuous grid
+
+[[levels]]
+name = "fine"
+path = "fine"
+
+[[levels]]
+name = "medium"
+path = "medium"
+
+[[levels]]
+name = "coarse"
+path = "coarse"
+
+[[qoi]]
+name = "Cd"
+file = "postProcessing/forceCoeffs/*/coefficient.dat"
+column = "Cd"
+reduction = "last"
+
+[[qoi]]
+name = "Cl"
+file = "postProcessing/forceCoeffs/*/coefficient.dat"
+column = "Cl"
+reduction = "last"
+
+[[qoi]]
+name = "Cm"
+file = "postProcessing/forceCoeffs/*/coefficient.dat"
+column = "CmPitch"
+reduction = "last"

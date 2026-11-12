@@ -1,4 +1,4 @@
-.PHONY: setup setup-ml test lint fmt typecheck ci gpu-check naca0012
+.PHONY: setup setup-ml test lint fmt typecheck ci gpu-check naca0012 timing
 
 setup:
 	uv sync
@@ -41,3 +41,8 @@ naca0012:
 	uv run python studies/naca0012/compressibility.py summary
 	uv run python studies/naca0012/check.py
 	uv run --group plots python studies/naca0012/plot.py
+
+# The timing study from the committed runs (no solver): the stop rule's figures for five cases,
+# the throughput test and the dataset size, into studies/timing/timings.{json,md} and its README.
+timing:
+	uv run python studies/timing/generate.py summary

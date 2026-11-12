@@ -28,7 +28,6 @@ from typing import Any
 
 import numpy as np
 from foam_verify.iterative import iterative_convergence
-from generate import collect_case
 
 from foam_surrogate import case, extract, fields, runner
 
@@ -87,7 +86,7 @@ def run() -> None:
 
 def collect() -> None:
     for alpha in ALPHAS:
-        collect_case(compressible(alpha), compressible(alpha, HERE))
+        runner.collect(compressible(alpha), compressible(alpha, HERE))
     print(f"collected {len(ALPHAS)} cases into {HERE / 'compressible'}")
 
 

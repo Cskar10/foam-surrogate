@@ -6,7 +6,6 @@ import hashlib
 import importlib.util
 import json
 import math
-import sys
 import tomllib
 from pathlib import Path
 from types import ModuleType
@@ -71,17 +70,12 @@ def same(a: Any, b: Any) -> bool:
 
 
 def script(name: str) -> ModuleType:
-    """A script of the study as a module. The scripts import each other by file name."""
-    sys.path.insert(0, str(STUDY))
-    try:
-        spec = importlib.util.spec_from_file_location(f"naca0012_{name}", STUDY / f"{name}.py")
-        assert spec is not None and spec.loader is not None
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        return module
-    finally:
-        sys.path.remove(str(STUDY))
-        sys.modules.pop("generate", None)
+    """A script of the study, loaded as a module."""
+    spec = importlib.util.spec_from_file_location(f"naca0012_{name}", STUDY / f"{name}.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def ids(path: Path) -> str:

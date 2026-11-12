@@ -7,8 +7,9 @@ ensemble and an NVIDIA PhysicsNeMo Transolver) and judges them the way a CFD res
 **Status: in development.** One result so far, the check of the data generator against NASA's
 NACA 0012 case ([studies/naca0012](studies/naca0012/README.md)): at 10 degrees the extrapolated
 lift is 0.2% below NASA's grid-converged value (after a measured factor for Mach 0.15) and the
-extrapolated drag 0.6% above it, inside tolerances committed before any solver run. There is no
-dataset and no surrogate result yet. Numbers appear in this README only once they are committed
+extrapolated drag 0.6% above it, inside tolerances committed before any solver run. The rule for
+stopping each run and the size of the dataset, 580 cases, are set from five timed cases in
+[studies/timing](studies/timing/README.md). There is no dataset and no surrogate result yet. Numbers appear in this README only once they are committed
 with the build, settings and machine behind them.
 
 ## Questions
@@ -33,6 +34,7 @@ with the build, settings and machine behind them.
 uv sync          # core: numpy and foam-verify
 make ci          # ruff and pytest
 make naca0012    # the NACA 0012 check again, from the committed runs (no solver)
+make timing      # the stop rule and the dataset size, from the committed runs (no solver)
 make setup-ml    # optional: PyTorch, PhysicsNeMo and scikit-learn (several GB)
 make gpu-check   # one Transolver forward and backward pass on the GPU
 ```

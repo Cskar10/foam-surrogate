@@ -1,0 +1,15 @@
+{
+  "case": "t08-am4-re2/fine",
+  "start_from": "t08-am4-re2/medium",
+  "solver": "simpleFoam",
+  "returncode": 0,
+  "started_unix": 1794263381.8,
+  "wall_seconds": 2196.7,
+  "solver_seconds": 2193.89,
+  "iterations": 3000,
+  "last_time": "3000",
+  "converged": false,
+  "image": "docker.io/opencfd/openfoam-default@sha256:33fb575aa9980d2bc42fd58c75ae698c489293ba30c991380fe3f899c622f319",
+  "cpu": "Intel(R) Core(TM) Ultra 9 290HX Plus",
+  "cpu_count": 24
+}
