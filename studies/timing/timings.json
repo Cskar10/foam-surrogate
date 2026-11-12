@@ -751,7 +751,7 @@
       },
       "case_seconds": 1798.3770148291428,
       "cases_per_hour": 8.007219777198994,
-      "cases_in_budget": 480.43318663193963
+      "cases_in_budget": 592.5342635127256
     },
     {
       "repeat": 1,
@@ -773,7 +773,7 @@
       },
       "case_seconds": 3664.887534923705,
       "cases_per_hour": 9.82294808693207,
-      "cases_in_budget": 589.3768852159243
+      "cases_in_budget": 726.8981584329732
     },
     {
       "repeat": 2,
@@ -795,7 +795,7 @@
       },
       "case_seconds": 6809.809262841178,
       "cases_per_hour": 8.458386685557214,
-      "cases_in_budget": 507.5032011334328
+      "cases_in_budget": 625.9206147312339
     },
     {
       "repeat": 3,
@@ -817,7 +817,7 @@
       },
       "case_seconds": 7698.390876853643,
       "cases_per_hour": 9.352603830039172,
-      "cases_in_budget": 561.1562298023503
+      "cases_in_budget": 692.0926834228987
     },
     {
       "repeat": 4,
@@ -839,7 +839,7 @@
       },
       "case_seconds": 3683.9480012894905,
       "cases_per_hour": 9.772124901708422,
-      "cases_in_budget": 586.3274941025053
+      "cases_in_budget": 723.1372427264232
     },
     {
       "repeat": 5,
@@ -861,7 +861,7 @@
       },
       "case_seconds": 2468.525485349953,
       "cases_per_hour": 8.750162851544493,
-      "cases_in_budget": 525.0097710926696
+      "cases_in_budget": 647.5120510142925
     },
     {
       "repeat": 6,
@@ -883,7 +883,7 @@
       },
       "case_seconds": 3088.0273345153664,
       "cases_per_hour": 9.32634231507535,
-      "cases_in_budget": 559.580538904521
+      "cases_in_budget": 690.1493313155759
     },
     {
       "repeat": 7,
@@ -905,7 +905,7 @@
       },
       "case_seconds": 4044.5381474317646,
       "cases_per_hour": 10.681071218831624,
-      "cases_in_budget": 640.8642731298975
+      "cases_in_budget": 790.3992701935401
     },
     {
       "repeat": 8,
@@ -927,7 +927,7 @@
       },
       "case_seconds": 4057.916299520023,
       "cases_per_hour": 10.645857827355819,
-      "cases_in_budget": 638.7514696413491
+      "cases_in_budget": 787.7934792243306
     }
   ],
   "cost": {
@@ -936,16 +936,16 @@
     "test_scale": 1.1025494320868865
   },
   "dataset": {
-    "hours": 60.0,
+    "hours": 74.0,
     "concurrency": 12,
     "margin": 1.1,
     "case_seconds": 3678.3998374149364,
     "cases_per_hour": 11.74423714371399,
-    "affordable": 640,
+    "affordable": 790,
     "target": 790,
-    "cases": 640,
+    "cases": 790,
     "splits": {
-      "train": 350,
+      "train": 500,
       "validation": 50,
       "test": 150,
       "ood": 90
@@ -954,16 +954,16 @@
     "hours_for_target": 73.99373747022176
   },
   "dataset_at_test_rate": {
-    "hours": 60.0,
+    "hours": 74.0,
     "concurrency": 12,
     "margin": 1.1,
     "case_seconds": 4051.227223475894,
     "cases_per_hour": 10.663435452266494,
-    "affordable": 580,
+    "affordable": 710,
     "target": 790,
-    "cases": 580,
+    "cases": 710,
     "splits": {
-      "train": 290,
+      "train": 420,
       "validation": 50,
       "test": 150,
       "ood": 90

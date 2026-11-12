@@ -38,24 +38,24 @@ Core-seconds of each level at its cap (one core per run), and the number of solv
 
 ## Throughput
 
-Seconds per iteration with K copies of one level running at once (mean over the copies), what a case costs at the caps, and how many cases the laptop finishes per hour and in 60 hours. Test is the order the tests ran in.
+Seconds per iteration with K copies of one level running at once (mean over the copies), what a case costs at the caps, and how many cases the laptop finishes per hour and in 74 hours. Test is the order the tests ran in.
 
-| K | Test | Coarse | Medium | Fine | Seconds per case | Cases per hour | Cases in 60 h |
+| K | Test | Coarse | Medium | Fine | Seconds per case | Cases per hour | Cases in 74 h |
 |---|---|---|---|---|---|---|---|
-| 4 | 1 | 0.061 | 0.146 | 0.372 | 1,798 | 8.01 | 480 |
-| 6 | 6 | 0.075 | 0.196 | 0.526 | 2,469 | 8.75 | 525 |
-| 8 | 7 | 0.092 | 0.243 | 0.664 | 3,088 | 9.33 | 560 |
-| 10 | 2 | 0.115 | 0.299 | 0.769 | 3,665 | 9.82 | 589 |
-| 10 | 5 | 0.115 | 0.303 | 0.772 | 3,684 | 9.77 | 586 |
-| 12 | 8 | 0.127 | 0.329 | 0.850 | 4,045 | 10.68 | 641 |
-| 12 | 9 | 0.126 | 0.330 | 0.854 | 4,058 | 10.65 | 639 |
-| 16 | 3 | 0.220 | 0.555 | 1.421 | 6,810 | 8.46 | 508 |
-| 20 | 4 | 0.243 | 0.587 | 1.655 | 7,698 | 9.35 | 561 |
+| 4 | 1 | 0.061 | 0.146 | 0.372 | 1,798 | 8.01 | 593 |
+| 6 | 6 | 0.075 | 0.196 | 0.526 | 2,469 | 8.75 | 648 |
+| 8 | 7 | 0.092 | 0.243 | 0.664 | 3,088 | 9.33 | 690 |
+| 10 | 2 | 0.115 | 0.299 | 0.769 | 3,665 | 9.82 | 727 |
+| 10 | 5 | 0.115 | 0.303 | 0.772 | 3,684 | 9.77 | 723 |
+| 12 | 8 | 0.127 | 0.329 | 0.850 | 4,045 | 10.68 | 790 |
+| 12 | 9 | 0.126 | 0.330 | 0.854 | 4,058 | 10.65 | 788 |
+| 16 | 3 | 0.220 | 0.555 | 1.421 | 6,810 | 8.46 | 626 |
+| 20 | 4 | 0.243 | 0.587 | 1.655 | 7,698 | 9.35 | 692 |
 
 ## Dataset size
 
-A case costs 3,336 core-seconds at its caps with about 10 runs at once: the mean of the 4 cases run for their full length on 10 November. The throughput test puts a case +10.3% dearer at 12 at once than at 10, so at 12 it is taken to cost 3,678. At 12 at once the laptop finishes 11.74 cases an hour. In 60 hours, less a margin of 10%: 640 cases (rounded down to tens), against a target of 790, which would need 74 hours.
+A case costs 3,336 core-seconds at its caps with about 10 runs at once: the mean of the 4 cases run for their full length on 10 November. The throughput test puts a case +10.3% dearer at 12 at once than at 10, so at 12 it is taken to cost 3,678. At 12 at once the laptop finishes 11.74 cases an hour. In 74 hours, less a margin of 10%: 790 cases (rounded down to tens), against a target of 790, which would need 74 hours.
 
-**N = 640**: training 350, validation 50, test 150, out of distribution 90.
+**N = 790**: training 500, validation 50, test 150, out of distribution 90.
 
-At the throughput test's cost for 12 at once (4,051 core-seconds a case, 10.66 cases an hour), the same budget holds 580.
+At the throughput test's cost for 12 at once (4,051 core-seconds a case, 10.66 cases an hour), the same budget holds 710.

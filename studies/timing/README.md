@@ -12,10 +12,11 @@ can afford.
    have moved by at most 1/10 of U_num over the last third of the run. A level that misses is
    run on once, to twice its cap, and the case is flagged if it still misses. All five cases
    pass at the caps.
-2. **N = 640 cases**: training 350, validation 50, test 150, out of distribution 90. With 12 runs
-   at once a case costs about 3,680 core-seconds at its caps and the laptop finishes 11.7 cases an
-   hour; the budget is 60 hours less a 10% margin. The 790 cases planned would need about 74
-   hours.
+2. **N = 790 cases**, the plan's target: training 500, validation 50, test 150, out of
+   distribution 90. With 12 runs at once a case costs about 3,680 core-seconds at its caps and the
+   laptop finishes 11.7 cases an hour, so the 790 need 74 hours of laptop time with a 10% margin.
+   The plan's 60 hours would hold 640; the budget was raised on 13 November so that the training
+   set is not cut.
 3. **Twelve runs at once, not twenty.** Of the numbers of runs at once tested (4 to 20), 12
    finishes the most cases an hour: 9% more than 10, and 14% more than 20. Both tests at 12 agree
    to 0.3%.
@@ -128,7 +129,7 @@ these sets the limit was not measured; the throughput was.
 
 **So twelve at once.** It is the best of those tested, twice over, and leaves half the cores free.
 The dataset's own runs, a far larger sample, record their seconds too; if they show a different
-rate, the number of training cases moves (see the proposal under The size of the dataset).
+rate, the number of training cases moves (see the run order under The size of the dataset).
 
 **Which cost sets N.** At K = 10 the test puts a case at 3,675 core-seconds, 10% more than the
 3,336 of the four full-length runs at about the same concurrency. The test's runs are short, and
@@ -137,7 +138,7 @@ iterations 30-250 than over iterations 30 to the end, on every level (read from 
 log, which is not committed). That accounts for most of the difference. So the full-length runs
 set the cost, and the test only carries it from 10 runs at once to 12, by its own ratio between
 the two (+10.3%): 3,678 core-seconds a case at 12. At the test's own cost for 12 at once, the same
-budget would hold 580 cases.
+budget would hold 710 cases.
 
 ## The size of the dataset
 
@@ -146,21 +147,24 @@ The plan's rule: about 60 hours of laptop time (nights and a weekend); the targe
 fix Re at 3 million and cut the out-of-distribution sets to 20 each. The 400 counts every case,
 as the plan's N does; read as in-distribution cases only, it gives the same answer here. A margin
 of 10% is held back for run-ons, reruns, set-up and the laptop's other use: a choice, not a
-measurement. That leaves 640 cases.
+measurement. In 60 hours that leaves 640 cases.
 
-The validation and test sets keep their sizes, because the questions are scored on them (a test
-set of 150 puts a pass rate near 50% within about ±8 points at 95%), and so do the
-out-of-distribution sets; the training set takes the cut, to 350 cases. AirfRANS's "scarce"
-regime trains on 200 (Bonnet et al. 2022). If more laptop time is available in week 2, `HOURS`
-in `generate.py` is the one number to change: the 790 planned need about 74 hours.
+When the budget falls short, the validation and test sets keep their sizes, because the questions
+are scored on them (a test set of 150 puts a pass rate near 50% within about ±8 points at 95%),
+and so do the out-of-distribution sets; the training set takes the cut, which in 60 hours would
+leave it 350 cases. AirfRANS's "scarce" regime trains on 200 (Bonnet et al. 2022). So the budget
+was raised on 13 November to the 74 hours that the 790 planned need, and the dataset keeps its
+target. `HOURS` in `generate.py` is the budget.
 
-A proposal for week 2, not decided here: run the test, validation and out-of-distribution cases
-first and the training cases in Sobol order, so a laptop slower or faster than this estimate only
+**Run order** (decided on 13 November): the test, validation and out-of-distribution cases first,
+then the training cases in Sobol order, so a laptop slower or faster than this estimate only
 moves where the training set ends.
 
 ## Deviations from the plan
 
 - The plan assumed about 20 runs at once; the dataset runs 12 (How many runs at once).
+- The plan's budget was about 60 hours of laptop time; it is 74, so the 790 planned fit (The size
+  of the dataset).
 - The throughput test, the 10% margin, and the rule that the training set takes the cut are not
   in the plan.
 - The plan's stop rule was foam-verify's iterative check alone; the last-third test and the
@@ -230,26 +234,26 @@ Core-seconds of each level at its cap (one core per run), and the number of solv
 
 ### Throughput
 
-Seconds per iteration with K copies of one level running at once (mean over the copies), what a case costs at the caps, and how many cases the laptop finishes per hour and in 60 hours. Test is the order the tests ran in.
+Seconds per iteration with K copies of one level running at once (mean over the copies), what a case costs at the caps, and how many cases the laptop finishes per hour and in 74 hours. Test is the order the tests ran in.
 
-| K | Test | Coarse | Medium | Fine | Seconds per case | Cases per hour | Cases in 60 h |
+| K | Test | Coarse | Medium | Fine | Seconds per case | Cases per hour | Cases in 74 h |
 |---|---|---|---|---|---|---|---|
-| 4 | 1 | 0.061 | 0.146 | 0.372 | 1,798 | 8.01 | 480 |
-| 6 | 6 | 0.075 | 0.196 | 0.526 | 2,469 | 8.75 | 525 |
-| 8 | 7 | 0.092 | 0.243 | 0.664 | 3,088 | 9.33 | 560 |
-| 10 | 2 | 0.115 | 0.299 | 0.769 | 3,665 | 9.82 | 589 |
-| 10 | 5 | 0.115 | 0.303 | 0.772 | 3,684 | 9.77 | 586 |
-| 12 | 8 | 0.127 | 0.329 | 0.850 | 4,045 | 10.68 | 641 |
-| 12 | 9 | 0.126 | 0.330 | 0.854 | 4,058 | 10.65 | 639 |
-| 16 | 3 | 0.220 | 0.555 | 1.421 | 6,810 | 8.46 | 508 |
-| 20 | 4 | 0.243 | 0.587 | 1.655 | 7,698 | 9.35 | 561 |
+| 4 | 1 | 0.061 | 0.146 | 0.372 | 1,798 | 8.01 | 593 |
+| 6 | 6 | 0.075 | 0.196 | 0.526 | 2,469 | 8.75 | 648 |
+| 8 | 7 | 0.092 | 0.243 | 0.664 | 3,088 | 9.33 | 690 |
+| 10 | 2 | 0.115 | 0.299 | 0.769 | 3,665 | 9.82 | 727 |
+| 10 | 5 | 0.115 | 0.303 | 0.772 | 3,684 | 9.77 | 723 |
+| 12 | 8 | 0.127 | 0.329 | 0.850 | 4,045 | 10.68 | 790 |
+| 12 | 9 | 0.126 | 0.330 | 0.854 | 4,058 | 10.65 | 788 |
+| 16 | 3 | 0.220 | 0.555 | 1.421 | 6,810 | 8.46 | 626 |
+| 20 | 4 | 0.243 | 0.587 | 1.655 | 7,698 | 9.35 | 692 |
 
 ### Dataset size
 
-A case costs 3,336 core-seconds at its caps with about 10 runs at once: the mean of the 4 cases run for their full length on 10 November. The throughput test puts a case +10.3% dearer at 12 at once than at 10, so at 12 it is taken to cost 3,678. At 12 at once the laptop finishes 11.74 cases an hour. In 60 hours, less a margin of 10%: 640 cases (rounded down to tens), against a target of 790, which would need 74 hours.
+A case costs 3,336 core-seconds at its caps with about 10 runs at once: the mean of the 4 cases run for their full length on 10 November. The throughput test puts a case +10.3% dearer at 12 at once than at 10, so at 12 it is taken to cost 3,678. At 12 at once the laptop finishes 11.74 cases an hour. In 74 hours, less a margin of 10%: 790 cases (rounded down to tens), against a target of 790, which would need 74 hours.
 
-**N = 640**: training 350, validation 50, test 150, out of distribution 90.
+**N = 790**: training 500, validation 50, test 150, out of distribution 90.
 
-At the throughput test's cost for 12 at once (4,051 core-seconds a case, 10.66 cases an hour), the same budget holds 580.
+At the throughput test's cost for 12 at once (4,051 core-seconds a case, 10.66 cases an hour), the same budget holds 710.
 
 <!-- timings.md: end -->

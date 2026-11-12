@@ -69,6 +69,13 @@ def test_committed_summary_is_the_summary_of_the_committed_runs() -> None:
     assert committed["rule"]["verdicts"] == {"pass": 2 * len(CASES)}
 
 
+def test_the_budget_covers_the_planned_dataset() -> None:
+    # The size the README states: the plan's 790 cases in full, the training set not cut.
+    dataset = json.loads((STUDY / "timings.json").read_text())["dataset"]
+    assert dataset["splits"] == {"train": 500, "validation": 50, "test": 150, "ood": 90}
+    assert dataset["cases"] == 790
+
+
 def test_readme_carries_the_text_of_the_summary() -> None:
     generate = script()
     readme = (STUDY / "README.md").read_text()
@@ -123,7 +130,7 @@ def test_rate_starts_at_the_first_iteration_after_start_up() -> None:
 def test_dataset_size_follows_the_budget_rule(
     case_seconds: float, concurrency: int, splits: dict[str, int], reynolds_fixed: bool
 ) -> None:
-    size = script().dataset_size(case_seconds, concurrency)
+    size = script().dataset_size(case_seconds, concurrency, hours=60.0)
     assert size["splits"] == splits
     assert size["cases"] == sum(splits.values())
     assert size["reynolds_fixed"] is reynolds_fixed
@@ -132,4 +139,4 @@ def test_dataset_size_follows_the_budget_rule(
 def test_dataset_size_refuses_a_budget_with_no_room_for_training() -> None:
     # 4 cases an hour: 218, rounded down to 210, less than the 260 of the other sets.
     with pytest.raises(ValueError, match="no training set"):
-        script().dataset_size(3600.0, 4)
+        script().dataset_size(3600.0, 4, hours=60.0)
