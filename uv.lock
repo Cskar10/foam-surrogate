@@ -793,6 +793,10 @@ ml = [
 ]
 
 [package.dev-dependencies]
+design = [
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+]
 dev = [
     { name = "hypothesis" },
     { name = "pytest" },
@@ -813,6 +817,7 @@ requires-dist = [
 provides-extras = ["ml"]
 
 [package.metadata.requires-dev]
+design = [{ name = "scipy", specifier = ">=1.15" }]
 dev = [
     { name = "hypothesis", specifier = ">=6.100" },
     { name = "pytest", specifier = ">=8.0" },

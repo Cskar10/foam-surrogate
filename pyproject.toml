@@ -41,6 +41,11 @@ dev = [
 plots = [
     "matplotlib>=3.9",
 ]
+# The dataset's design (studies/dataset/generate.py design): scipy's scrambled Sobol sequence.
+# Everything downstream reads the committed table, so nothing else needs it.
+design = [
+    "scipy>=1.15",
+]
 
 [tool.uv]
 # torch.compile (Triton) builds a C helper against Python.h on first use. uv's managed CPython ships

@@ -9,7 +9,9 @@ NACA 0012 case ([studies/naca0012](studies/naca0012/README.md)): at 10 degrees t
 lift is 0.2% below NASA's grid-converged value (after a measured factor for Mach 0.15) and the
 extrapolated drag 0.6% above it, inside tolerances committed before any solver run. The rule for
 stopping each run and the size of the dataset, 790 cases, are set from five timed cases in
-[studies/timing](studies/timing/README.md). There is no dataset and no surrogate result yet.
+[studies/timing](studies/timing/README.md). The 790 cases are drawn in
+[studies/dataset](studies/dataset/README.md); none is assessed yet, and there is no surrogate
+result yet.
 Numbers appear in this README only once they are committed with the build, settings and machine
 behind them.
 

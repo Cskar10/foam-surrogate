@@ -19,8 +19,8 @@ fmt:
 	uv run ruff format .
 
 # Strict type check of the package, tests, studies and scripts ([tool.pyright] in pyproject.toml).
-# scripts/gpu_check.py imports torch and the plot scripts matplotlib, so this needs
-# `uv sync --extra ml --group plots` first; CI does not run it.
+# scripts/gpu_check.py imports torch, the plot scripts matplotlib and the dataset's design scipy, so
+# this needs `uv sync --extra ml --group plots --group design` first; CI does not run it.
 typecheck:
 	uvx pyright@1.1.414
 

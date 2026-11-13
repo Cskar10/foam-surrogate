@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -49,6 +51,30 @@ def test_a_mesh_with_inverted_cells_stops_the_job_before_the_solver():
     assert "'Zero or negative cell volume'" in guard and "'incorrectly oriented'" in guard
     assert guard.endswith("then exit 12; fi")
     assert lines[check + 2].startswith("simpleFoam ")
+
+
+@pytest.mark.parametrize(
+    "ending, code",
+    [("exit 0", 0), ("exit 1", 13), ("kill -FPE $$", 13), ("kill -KILL $$", 137)],
+    ids=["solved", "fatal-error", "floating-point-exception", "killed"],
+)
+def test_a_solver_killed_from_outside_is_not_recorded_as_a_failed_solver(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ending: str, code: int
+):
+    # The job's own script, run by bash with a stand-in solver: a solver that fails (an error, a
+    # floating-point exception) ends the job with 13; one killed with SIGKILL (the out-of-memory
+    # killer) keeps 137, the code of a container the queue killed, so the level is done again.
+    if Path(runner.BASHRC).exists():
+        pytest.skip("OpenFOAM's own solver would come first on the PATH")
+    stand_in = tmp_path / "bin" / "simpleFoam"
+    stand_in.parent.mkdir()
+    stand_in.write_text(f"#!/bin/sh\n{ending}\n")
+    stand_in.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{stand_in.parent}:{os.environ['PATH']}")
+    text = runner.script(runner.Job("case", resume=True), "log.simpleFoam")
+    done = subprocess.run(["bash", "-c", text], cwd=tmp_path, capture_output=True, check=False)
+    assert done.returncode == code
+    assert (code in runner.FINAL) == (code != 137)
 
 
 def test_record_of_a_resumed_run_holds_totals_and_segments():
