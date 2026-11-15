@@ -31,7 +31,7 @@ from typing import Any, NamedTuple
 
 from foam_surrogate import case, polymesh, runner
 from foam_surrogate.cgrid import LEVELS, GridFamily, generate
-from foam_surrogate.geometry import Naca4
+from foam_surrogate.geometry import Naca4, Naca5, Section
 
 HERE = Path(__file__).resolve().parent
 DESIGN = HERE / "design.csv"
@@ -80,9 +80,10 @@ COLUMNS = ("name", "set", "seed", "family", "m", "p", "t", "alpha_deg", "reynold
 
 #: The order the sets run in (README.md): the out-of-distribution, test and validation cases
 #: before the training cases (decided 13 Nov), the two sets no timing run has tried first, so that
-#: trouble with them shows early. The training cases run last, in sequence order, so that
-#: wherever they stop the ones run fill the space. The 230xx set has no section class yet.
-RUN_ORDER = ("thick", "high-alpha", "test", "validation", "train")
+#: trouble with them shows early. The 230xx set, which had no section class when the run started,
+#: runs ahead of the training cases. The training cases run last, in sequence order, so that
+#: wherever they stop the ones run fill the space.
+RUN_ORDER = ("thick", "high-alpha", "test", "validation", "230xx", "train")
 
 
 class Case(NamedTuple):
@@ -164,12 +165,19 @@ def read_design(path: Path = DESIGN) -> list[Case]:
     return rows
 
 
+def section(row: Case) -> Section:
+    """The section of a case: the 230 series for the 230xx set, else a 4-digit section."""
+    if row.family == "230xx":
+        return Naca5(row.t)
+    if row.m is None or row.p is None:
+        raise ValueError(f"{row.name}: a {row.family} section needs its camber and position")
+    return Naca4(row.m, row.p, row.t)
+
+
 def setup(row: Case, level: str, folder: Path, iterations: int, version: dict[str, Any]) -> None:
     """Write one level of a case into ``folder``: its grid, the case files, and ``case.json``,
     the row with the level, its cap and the version of the code that set it up."""
-    if row.m is None or row.p is None:
-        raise ValueError(f"{row.name}: no section class for the {row.family} family yet")
-    grid = generate(Naca4(row.m, row.p, row.t), FAMILY, LEVELS[level])
+    grid = generate(section(row), FAMILY, LEVELS[level])
     polymesh.write(polymesh.build(grid), folder)
     case.write(folder, case.Flow(row.reynolds, row.alpha_deg, iterations=iterations))
     inputs = {**row._asdict(), "level": level, "iterations": iterations, **version}

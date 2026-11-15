@@ -55,15 +55,22 @@ def test_a_mesh_with_inverted_cells_stops_the_job_before_the_solver():
 
 @pytest.mark.parametrize(
     "ending, code",
-    [("exit 0", 0), ("exit 1", 13), ("kill -FPE $$", 13), ("kill -KILL $$", 137)],
-    ids=["solved", "fatal-error", "floating-point-exception", "killed"],
+    [
+        ("exit 0", 0),
+        ("exit 1", 13),
+        ("kill -FPE $$", 13),
+        ("kill -KILL $$", 137),
+        ("kill -TERM $$", 143),
+    ],
+    ids=["solved", "fatal-error", "floating-point-exception", "killed", "terminated"],
 )
 def test_a_solver_killed_from_outside_is_not_recorded_as_a_failed_solver(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ending: str, code: int
 ):
     # The job's own script, run by bash with a stand-in solver: a solver that fails (an error, a
     # floating-point exception) ends the job with 13; one killed with SIGKILL (the out-of-memory
-    # killer) keeps 137, the code of a container the queue killed, so the level is done again.
+    # killer) keeps 137, the code of a container the queue killed, and one sent SIGTERM (a
+    # shutdown stops every process of a container so) keeps 143: the level is done again.
     if Path(runner.BASHRC).exists():
         pytest.skip("OpenFOAM's own solver would come first on the PATH")
     stand_in = tmp_path / "bin" / "simpleFoam"
@@ -74,7 +81,7 @@ def test_a_solver_killed_from_outside_is_not_recorded_as_a_failed_solver(
     text = runner.script(runner.Job("case", resume=True), "log.simpleFoam")
     done = subprocess.run(["bash", "-c", text], cwd=tmp_path, capture_output=True, check=False)
     assert done.returncode == code
-    assert (code in runner.FINAL) == (code != 137)
+    assert (code in runner.FINAL) == (code not in (137, 143))
 
 
 def test_record_of_a_resumed_run_holds_totals_and_segments():

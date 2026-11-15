@@ -1,20 +1,22 @@
-"""NACA 4-digit airfoils with a sharp, closed trailing edge.
+"""NACA 4-digit and 230-series airfoils with a sharp, closed trailing edge.
 
 The thickness distribution is closed the way NASA's Turbulence Modeling Resource (TMR) closes
 its NACA 0012: the standard polynomial is evaluated out to x = 1.008930411365, where it reaches
 zero, and the result is scaled back to unit chord. A "12% thick" section is then 11.894% thick,
 exactly as TMR's is, so the NACA 0012 check and the dataset share one definition.
 
-Camber is the standard 4-digit mean line, with the thickness applied at right angles to it. The
-mean line is also defined ahead of the leading edge and behind the trailing edge, where it leaves
-with the section's slope and curvature and decays back to the chord line. The mesh generator
-uses that extension as the spine of the grid and as the wake cut.
+Camber is the standard 4-digit mean line (``Naca4``) or the 230 mean line of the 5-digit
+sections (``Naca5``), with the thickness applied at right angles to it. The mean line is also
+defined ahead of the leading edge and behind the trailing edge, where it leaves with the
+section's slope and curvature and decays back to the chord line. The mesh generator uses that
+extension as the spine of the grid and as the wake cut.
 """
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import NamedTuple
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -101,7 +103,7 @@ class Naca4:
         dyc = np.zeros_like(x)
         if self.symmetric:
             return yc, dyc
-        m, p, lam = self.m, self.p, self.decay
+        m, p = self.m, self.p
 
         fore = (x >= 0.0) & (x <= p)
         yc[fore] = m / p**2 * (2.0 * p * x[fore] - x[fore] ** 2)
@@ -112,32 +114,145 @@ class Naca4:
         yc[aft] = q * ((1.0 - 2.0 * p) + 2.0 * p * x[aft] - x[aft] ** 2)
         dyc[aft] = 2.0 * q * (p - x[aft])
 
-        # Ahead of the leading edge: (a x + b x^2) exp(x / lam) matches the slope 2m/p and the
-        # second derivative -2m/p^2 at x = 0 and decays upstream.
-        ahead = x < 0.0
-        a = 2.0 * m / p
-        b = 0.5 * (-2.0 * m / p**2 - 2.0 * a / lam)
-        xa = x[ahead]
-        e = np.exp(xa / lam)
-        yc[ahead] = (a * xa + b * xa**2) * e
-        dyc[ahead] = (a + 2.0 * b * xa) * e + (a * xa + b * xa**2) * e / lam
-
-        # Behind the trailing edge, in u = x - 1: (a u + b u^2) exp(-u / lam), matching the slope
-        # -2m/(1-p) and the second derivative -2m/(1-p)^2 at the trailing edge.
-        behind = x > 1.0
-        a = -2.0 * m / (1.0 - p)
-        b = 0.5 * (-2.0 * q + 2.0 * a / lam)
-        u = x[behind] - 1.0
-        e = np.exp(-u / lam)
-        yc[behind] = (a * u + b * u**2) * e
-        dyc[behind] = (a + 2.0 * b * u) * e - (a * u + b * u**2) * e / lam
+        nose = _MeanLineEnd(slope=2.0 * m / p, second_derivative=-2.0 * m / p**2)
+        tail = _MeanLineEnd(slope=-2.0 * m / (1.0 - p), second_derivative=-2.0 * q)
+        _extend(x, yc, dyc, nose, tail, self.decay)
         return yc, dyc
 
     def surface(self, x: ArrayLike, upper: bool = True) -> tuple[Array, Array]:
         """Surface point for the mean-line station ``x`` (0 to 1) on the upper or lower side."""
         x = np.asarray(x, dtype=float)
-        yt = half_thickness(x, self.t)
-        yc, dyc = self.camber(x)
-        theta = np.arctan(dyc)
-        sign = 1.0 if upper else -1.0
-        return x - sign * yt * np.sin(theta), yc + sign * yt * np.cos(theta)
+        return _offset(x, self.t, self.camber(x), upper)
+
+
+#: The 230 mean line: a cubic ahead of x = R230 and a straight line behind it, scaled by K1_230
+#: so that the design lift coefficient is 0.3; its maximum camber, 1.84% of the chord, lies at 15%
+#: of it. With these standard constants it is NACA's table of the 230 mean line (NACA Report 824,
+#: 1945) to the table's last digit, as a test checks.
+R230 = 0.2025
+K1_230 = 15.957
+
+
+@dataclass(frozen=True)
+class Naca5:
+    """A NACA 230-series section on unit chord, thickness ``t``: ``Naca5(0.12)`` is the NACA 23012.
+
+    Of the 5-digit sections only the 230 series is defined, the dataset's out-of-distribution
+    family. Its thickness is the 4-digit one, closed as TMR closes it, at right angles to the mean
+    line; ``decay`` is as for ``Naca4``.
+    """
+
+    t: float
+    decay: float = 0.5
+
+    def __post_init__(self) -> None:
+        if not 0.02 <= self.t <= 0.4:
+            raise ValueError(f"thickness t = {self.t} is outside [0.02, 0.4]")
+        if self.decay <= 0.0:
+            raise ValueError("decay must be positive")
+
+    @classmethod
+    def from_designation(cls, digits: str) -> Naca5:
+        """``"23012"`` gives the 230 mean line, 12% thick."""
+        if len(digits) != 5 or not digits.isdigit() or not digits.startswith("230"):
+            raise ValueError(f"not a NACA 230-series designation: {digits!r}")
+        return cls(int(digits[3:]) / 100.0)
+
+    @property
+    def symmetric(self) -> bool:
+        return False
+
+    def curvature_radius(self) -> float:
+        """Smallest radius of curvature of the mean line on the section, in chords: at x = 0.
+
+        Ahead of x = r the radius is (1 + slope^2)^1.5 / (k1 (r - x)). Its denominator falls to
+        zero at r, behind which the mean line is straight. The slope falls too, which alone would
+        shrink the radius, but more slowly: 3 |slope| k1 (r - x)^2 is at most 0.6, below
+        1 + slope^2, so the radius grows all the way from the leading edge.
+        """
+        slope = K1_230 / 6.0 * R230**2 * (3.0 - R230)
+        return float((1.0 + slope**2) ** 1.5 / (K1_230 * R230))
+
+    def camber(self, x: ArrayLike) -> tuple[Array, Array]:
+        """Mean line ``yc`` and its slope at any real ``x``, on and beyond the section."""
+        x = np.asarray(x, dtype=float)
+        yc = np.zeros_like(x)
+        dyc = np.zeros_like(x)
+        r, k = R230, K1_230 / 6.0
+
+        fore = (x >= 0.0) & (x < r)
+        xf = x[fore]
+        yc[fore] = k * (xf**3 - 3.0 * r * xf**2 + r**2 * (3.0 - r) * xf)
+        dyc[fore] = k * (3.0 * xf**2 - 6.0 * r * xf + r**2 * (3.0 - r))
+
+        aft = (x >= r) & (x <= 1.0)
+        yc[aft] = k * r**3 * (1.0 - x[aft])
+        dyc[aft] = -k * r**3
+
+        nose = _MeanLineEnd(slope=k * r**2 * (3.0 - r), second_derivative=-6.0 * k * r)
+        tail = _MeanLineEnd(slope=-k * r**3, second_derivative=0.0)
+        _extend(x, yc, dyc, nose, tail, self.decay)
+        return yc, dyc
+
+    def surface(self, x: ArrayLike, upper: bool = True) -> tuple[Array, Array]:
+        """Surface point for the mean-line station ``x`` (0 to 1) on the upper or lower side."""
+        x = np.asarray(x, dtype=float)
+        return _offset(x, self.t, self.camber(x), upper)
+
+
+#: A section the grid generator takes: one of the 4-digit family or of the 230 series.
+Section = Naca4 | Naca5
+
+
+def from_designation(digits: str) -> Section:
+    """A section by its NACA designation: four digits, or five for the 230 series."""
+    if len(digits) == 5:
+        return Naca5.from_designation(digits)
+    return Naca4.from_designation(digits)
+
+
+class _MeanLineEnd(NamedTuple):
+    """The slope and the second derivative of a mean line at one end of its section."""
+
+    slope: float
+    second_derivative: float
+
+
+def _offset(x: Array, t: float, camber: tuple[Array, Array], upper: bool) -> tuple[Array, Array]:
+    """The surface points of the stations ``x``: the half thickness at right angles to the mean
+    line, whose height and slope there are ``camber``."""
+    yt = half_thickness(x, t)
+    yc, dyc = camber
+    theta = np.arctan(dyc)
+    sign = 1.0 if upper else -1.0
+    return x - sign * yt * np.sin(theta), yc + sign * yt * np.cos(theta)
+
+
+def _extend(
+    x: Array, yc: Array, dyc: Array, nose: _MeanLineEnd, tail: _MeanLineEnd, decay: float
+) -> None:
+    """Extend a mean line ahead of the leading edge and behind the trailing edge, in place.
+
+    Each extension leaves with the mean line's slope and second derivative at its end of the
+    section, ``nose`` at x = 0 and ``tail`` at x = 1, and decays back to the chord line over
+    ``decay`` chords.
+    """
+    # Ahead of the leading edge: (a x + b x^2) exp(x / decay) matches the slope a and the second
+    # derivative at x = 0 and decays upstream.
+    ahead = x < 0.0
+    a = nose.slope
+    b = 0.5 * (nose.second_derivative - 2.0 * a / decay)
+    xa = x[ahead]
+    e = np.exp(xa / decay)
+    yc[ahead] = (a * xa + b * xa**2) * e
+    dyc[ahead] = (a + 2.0 * b * xa) * e + (a * xa + b * xa**2) * e / decay
+
+    # Behind the trailing edge, in u = x - 1: (a u + b u^2) exp(-u / decay), matching the slope a
+    # and the second derivative at the trailing edge.
+    behind = x > 1.0
+    a = tail.slope
+    b = 0.5 * (tail.second_derivative + 2.0 * a / decay)
+    u = x[behind] - 1.0
+    e = np.exp(-u / decay)
+    yc[behind] = (a * u + b * u**2) * e
+    dyc[behind] = (a + 2.0 * b * u) * e - (a * u + b * u**2) * e / decay

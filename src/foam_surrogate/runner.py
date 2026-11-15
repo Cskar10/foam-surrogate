@@ -16,7 +16,9 @@ naming its root, so that the containers of a queue can be found and killed.
 Return codes besides the container's own: 12 (``MESH_REFUSED``), the mesh has inverted cells or
 wrongly oriented faces and the solver was not started; 13 (``SOLVER_FAILED``), the solver failed.
 A job killed with SIGKILL gives 137 (``KILLED``), whether the queue killed its container or the
-out-of-memory killer its solver: that is not a result, and the job is done again.
+out-of-memory killer its solver, and one whose solver was sent SIGTERM gives 143
+(``TERMINATED``), as a shutdown stops every process of a container: neither is a result, and the
+job is done again.
 """
 
 from __future__ import annotations
@@ -59,10 +61,13 @@ BASHRC = "/usr/lib/openfoam/openfoam2512/etc/bashrc"
 LABEL = "foam-surrogate.root"
 #: Return codes of a job besides the solver's own: the mesh has inverted cells or wrongly
 #: oriented faces and the solver was not started; the solver failed; the job was killed (SIGKILL,
-#: from the queue or the out-of-memory killer: the container's code, or the solver's own).
+#: from the queue or the out-of-memory killer: the container's code, or the solver's own); the
+#: solver was sent SIGTERM (a shutdown sends it to every process of a container; bash, the
+#: container's first process, ignores it and goes on to report the solver's code).
 MESH_REFUSED = 12
 SOLVER_FAILED = 13
 KILLED = 137
+TERMINATED = 143
 #: The codes that end a job for good: a result, even a failed one. Any other code (a killed job,
 #: an engine that could not start a container) leaves the job to be done again.
 FINAL = (0, MESH_REFUSED, SOLVER_FAILED)
@@ -123,10 +128,11 @@ def script(job: Job, log: str | None = None) -> str:
             "if grep -q -e 'Zero or negative cell volume' -e 'incorrectly oriented' "
             f"log.checkMesh; then exit {MESH_REFUSED}; fi"
         )
-    # A solver killed with SIGKILL (the out-of-memory killer) did not fail: keep its code.
+    # A solver killed with SIGKILL (the out-of-memory killer) or sent SIGTERM (a shutdown) did
+    # not fail: keep its code.
     lines.append(
         f"{job.solver} > {log or log_name(job)} 2>&1 || "
-        f"{{ s=$?; [ $s -eq {KILLED} ] && exit {KILLED}; exit {SOLVER_FAILED}; }}"
+        f"{{ s=$?; case $s in {KILLED}|{TERMINATED}) exit $s;; esac; exit {SOLVER_FAILED}; }}"
     )
     return "\n".join(lines) + "\n"
 

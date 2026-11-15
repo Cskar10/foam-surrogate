@@ -1,4 +1,4 @@
-"""Structured C-grids around NACA 4-digit airfoils, as exact refinement families.
+"""Structured C-grids around NACA 4-digit and 230-series sections, as exact refinement families.
 
 The grid is a closed-form mapping from the unit square to the flow domain, so every level of a
 family samples one continuous grid and the levels are geometrically similar by construction.
@@ -14,9 +14,9 @@ The mapping has three steps:
    ``eta`` wrap the section as a C, lines of constant ``xi`` cross them at right angles, and the
    square-root shape of the leading edge becomes nearly flat in ``w``.
 3. Straightened plane to the physical plane: the real axis is bent onto the extended mean line
-   and the offset is applied at right angles to it, which is exactly how a NACA 4-digit section
-   is built. The bend applies in full up to ``blend_inner`` chords from the mean line and fades
-   out by ``blend_outer``, or sooner where the mean line is strongly curved (see
+   and the offset is applied at right angles to it, which is exactly how a NACA 4-digit or
+   230-series section is built. The bend applies in full up to ``blend_inner`` chords from the mean line
+   and fades out by ``blend_outer``, or sooner where the mean line is strongly curved (see
    ``GridFamily.bend_extent``). For a symmetric section this step is the identity.
 
 The outer boundary is the parabola ``eta = sqrt(farfield)`` and the outflow boundaries are the
@@ -33,7 +33,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 from numpy.typing import NDArray
 
-from foam_surrogate.geometry import Naca4, half_thickness, leading_edge_radius
+from foam_surrogate.geometry import Section, half_thickness, leading_edge_radius
 
 Array = NDArray[np.float64]
 ComplexArray = NDArray[np.complex128]
@@ -76,7 +76,7 @@ class GridFamily:
         """
         return math.sqrt(8.0 * self.le_sliver * radius * self.wall_spacing)
 
-    def bend_extent(self, airfoil: Naca4) -> tuple[float, float]:
+    def bend_extent(self, airfoil: Section) -> tuple[float, float]:
         """Where the bend has faded out, and the decay length of the extended mean line.
 
         Lines parallel to a curved mean line converge on its concave side and cross at its
@@ -89,7 +89,8 @@ class GridFamily:
         Neither applies unless R is below about one chord: the moderately cambered sections
         keep ``blend_outer`` and the airfoil's own ``decay``. With the defaults, the smallest
         Jacobian of the bend over the planned design space (camber up to 6% at 0.2 to 0.6
-        chord) is about 0.47, at the 6218 corner.
+        chord) is about 0.47, at the 6218 corner; for the 230 series, most curved at its
+        leading edge (R = 0.354), it is about 0.42, just below the nose.
         """
         radius = airfoil.curvature_radius()
         outer = min(self.blend_outer, self.blend_inner + self.band_per_radius * radius)
@@ -203,7 +204,7 @@ def _smoothstep3(s: Array) -> Array:
     return s * s * (3.0 - 2.0 * s)
 
 
-def bend(zeta: ComplexArray, airfoil: Naca4, family: GridFamily) -> ComplexArray:
+def bend(zeta: ComplexArray, airfoil: Section, family: GridFamily) -> ComplexArray:
     """Straightened plane to physical plane: wrap the real axis onto the extended mean line.
 
     A point at distance ``n`` from the real axis lands at distance ``n`` from the mean line, at
@@ -219,7 +220,7 @@ def bend(zeta: ComplexArray, airfoil: Naca4, family: GridFamily) -> ComplexArray
     return x + 1j * yc * beta + 1j * n * np.exp(1j * np.arctan(dyc) * beta)
 
 
-def generate(airfoil: Naca4, family: GridFamily, multiplier: int) -> CGrid:
+def generate(airfoil: Section, family: GridFamily, multiplier: int) -> CGrid:
     """The C-grid of ``family`` around ``airfoil`` at one refinement level."""
     ns, nw, nn = family.counts(multiplier)
     ns_ref, nw_ref, nn_ref = family.counts(family.reference)

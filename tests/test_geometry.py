@@ -1,4 +1,4 @@
-"""The airfoil definition: NASA TMR's closed NACA 0012, and the 4-digit mean line."""
+"""The airfoil definition: NASA TMR's closed NACA 0012, and the 4-digit and 230 mean lines."""
 
 import math
 
@@ -6,7 +6,27 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 
-from foam_surrogate.geometry import CLOSURE, Naca4, half_thickness, leading_edge_radius
+from foam_surrogate.geometry import (
+    CLOSURE,
+    Naca4,
+    Naca5,
+    from_designation,
+    half_thickness,
+    leading_edge_radius,
+)
+
+#: NACA's table of the 230 mean line (NACA Report 824, Abbott, von Doenhoff and Stivers, 1945,
+#: "NACA mean line 230"; NTRS 19930090976): heights in percent of the chord at stations in
+#: percent of the chord, and its slopes, at the stations where the scan reads clearly and behind
+#: x = r, where the mean line is straight.
+MEAN_LINE_230 = {
+    0.0: 0.0, 1.25: 0.357, 2.5: 0.666, 5.0: 1.155, 7.5: 1.492, 10.0: 1.701, 15.0: 1.838,
+    20.0: 1.767, 25.0: 1.656, 30.0: 1.546, 40.0: 1.325, 50.0: 1.104, 60.0: 0.883, 70.0: 0.662,
+    80.0: 0.442, 90.0: 0.221, 100.0: 0.0,
+}  # fmt: skip
+SLOPE_230 = {
+    0.0: 0.30508, 1.25: 0.26594, 2.5: 0.22929, 5.0: 0.16347, 30.0: -0.02208, 70.0: -0.02208,
+}  # fmt: skip
 
 
 def tmr_naca0012(x: NDArray[np.float64]) -> NDArray[np.float64]:
@@ -61,6 +81,28 @@ def test_designations():
     for bad in ("012", "24120", "abcd", "2012", "0412"):
         with pytest.raises(ValueError):
             Naca4.from_designation(bad)
+    assert Naca5.from_designation("23012") == Naca5(0.12) and not Naca5(0.12).symmetric
+    for bad in ("2301", "230123", "abcde", "23112", "24012", "13012"):
+        with pytest.raises(ValueError):
+            Naca5.from_designation(bad)
+    # Either family by its designation: four digits, or five for the 230 series.
+    assert from_designation("2412") == Naca4(0.02, 0.4, 0.12)
+    assert from_designation("23018") == Naca5(0.18)
+    with pytest.raises(ValueError):
+        from_designation("24012")
+
+
+def test_the_230_mean_line_is_naca_s_table():
+    af = Naca5(0.12)
+    x = np.array(list(MEAN_LINE_230)) / 100.0
+    yc, _ = af.camber(x)
+    # The table gives heights to 0.001% of the chord and slopes to 0.00001.
+    assert np.allclose(100.0 * yc, list(MEAN_LINE_230.values()), rtol=0, atol=0.001)
+    _, dyc = af.camber(np.array(list(SLOPE_230)) / 100.0)
+    assert np.allclose(dyc, list(SLOPE_230.values()), rtol=0, atol=1e-5)
+    # The maximum camber lies at 15% of the chord, where the designation's second digit puts it.
+    x = np.linspace(0.0, 1.0, 100001)
+    assert x[af.camber(x)[0].argmax()] == pytest.approx(0.15, abs=2e-4)
 
 
 def test_camber_line_of_the_2412():
@@ -70,9 +112,9 @@ def test_camber_line_of_the_2412():
     assert np.allclose(dyc, [0.1, 0.0, -2 * 0.02 / 0.6], atol=1e-15)
 
 
-@pytest.mark.parametrize("name", ["2412", "4412", "6309", "2718"])
+@pytest.mark.parametrize("name", ["2412", "4412", "6309", "2718", "23012", "23018"])
 def test_camber_extension_is_smooth_and_decays(name: str):
-    af = Naca4.from_designation(name)
+    af = from_designation(name)
     h = 1e-5
     for x0 in (0.0, 1.0):
         x = np.array([x0 - 2 * h, x0 - h, x0, x0 + h, x0 + 2 * h])
@@ -85,14 +127,28 @@ def test_camber_extension_is_smooth_and_decays(name: str):
     assert np.all(np.abs(far) < 1e-20)
 
 
-@pytest.mark.parametrize("name", ["2412", "4412", "6218", "6610", "2718"])
+@pytest.mark.parametrize("name", ["2412", "4412", "6218", "6610", "2718", "23012"])
 def test_curvature_radius_is_the_smallest_on_the_mean_line(name: str):
-    af = Naca4.from_designation(name)
+    af = from_designation(name)
     x = np.linspace(0.0, 1.0, 200001)
     _, dyc = af.camber(x)
     curvature = np.abs(np.gradient(dyc, x)) / (1.0 + dyc**2) ** 1.5
     assert 1.0 / curvature.max() == pytest.approx(af.curvature_radius(), rel=1e-3)
     assert Naca4.from_designation("0012").curvature_radius() == math.inf
+
+
+def test_the_230_mean_line_is_most_curved_at_the_leading_edge():
+    # Its slope there is 0.30508 (NACA's table) and its second derivative -k1 r = -3.2313, so the
+    # radius is (1 + 0.30508^2)^1.5 / 3.2313 = 0.3537 chords, a little more than the 6218's 0.333
+    # at its maximum camber. Along the chord the radius only grows, worked the same way: 0.3744
+    # at x = 0.02 and 0.4275 at 0.05, and without bound towards x = r, where the line is straight.
+    af = Naca5(0.12)
+    assert af.curvature_radius() == pytest.approx(0.353671, abs=1e-6)
+    h = 1e-5
+    for x, radius in ((0.02, 0.374416), (0.05, 0.427521)):
+        _, dyc = af.camber(np.array([x - h, x, x + h]))
+        second = (dyc[2] - dyc[0]) / (2.0 * h)
+        assert (1.0 + dyc[1] ** 2) ** 1.5 / abs(second) == pytest.approx(radius, abs=1e-5)
 
 
 def test_camber_slope_is_the_derivative():
@@ -103,8 +159,9 @@ def test_camber_slope_is_the_derivative():
     assert np.allclose(af.camber(x)[1], numerical, atol=1e-8)
 
 
-def test_surface_is_offset_at_right_angles_to_the_mean_line():
-    af = Naca4.from_designation("4412")
+@pytest.mark.parametrize("name", ["4412", "23012"])
+def test_surface_is_offset_at_right_angles_to_the_mean_line(name: str):
+    af = from_designation(name)
     x = np.linspace(0.05, 0.95, 19)
     xu, yu = af.surface(x, upper=True)
     xl, yl = af.surface(x, upper=False)

@@ -31,7 +31,11 @@ The in-distribution design space: maximum camber m 0-6% of the chord at p 0.2-0.
 thickness t 8-18%, angle of attack α -4° to 10°, Reynolds number Re 2-6 million. Each
 out-of-distribution set takes one thing out of that space and keeps every other input inside it.
 The 230xx set's mean line is fixed by its designation (design lift coefficient 0.3, maximum camber
-at 15% of the chord), so its rows leave `m` and `p` empty.
+at 15% of the chord), so its rows leave `m` and `p` empty. Its sections (`geometry.Naca5`) take
+the 230 mean line, which a test checks against NACA's table of it (NACA Report 824), and the
+4-digit thickness, closed as NASA TMR closes its NACA 0012. Their mean line is most curved at
+the leading edge (radius 0.354 chords, against the 6218's 0.333), and the grid generator's bend
+shrinks with that radius as for the 4-digit sections.
 
 - **Any prefix of the training set fills the space.** A Sobol sequence's first 2^k points put one
   value of each input into each of 2^k equal bins; the 500 training cases are the first 500 of a
@@ -39,19 +43,20 @@ at 15% of the chord), so its rows leave `m` and `p` empty.
   this order, so wherever they stop, the ones that ran cover the space.
 - **The test and validation sets sample the space evenly and without bias**: each point of a
   scrambled Sobol set is uniformly distributed over the ranges.
-- **Every 4-digit section meshes.** The three grids of all 760 four-digit sections generate without
-  an inverted or non-convex cell (a test).
+- **Every section meshes.** The three grids of all 790 sections, the 230xx set's included,
+  generate without an inverted or non-convex cell (a test).
 - Values are written exactly (the shortest form that reads back as the same double). scipy 1.15.3,
   1.17.1 and 1.18.1 draw the same table; `generate.py design` checks the table against a new draw
   and never writes over it, since another scipy may scramble differently.
 
 ## The run
 
-- **Order**: thick, high-alpha, test, validation, then the training cases in sequence order. The
-  out-of-distribution, test and validation cases come before the training cases (decided 13 Nov),
-  so a laptop slower or faster than the estimate only moves where the training set ends. The two
-  sets no timing run has tried go first, so a problem with them shows in the first five hours. The
-  230xx set has no section class yet; it is queued ahead of the training cases once it has one.
+- **Order**: thick, high-alpha, test, validation, 230xx, then the training cases in sequence
+  order. The out-of-distribution, test and validation cases come before the training cases
+  (decided 13 Nov), so a laptop slower or faster than the estimate only moves where the training
+  set ends. The two sets no timing run has tried go first, so a problem with them shows in the
+  first five hours. The 230xx set got its section class after the run had started (16 Nov) and
+  runs ahead of the training cases.
 - **Each case is one chain**, coarse, medium and fine, each level starting from the solution of
   the one below, 12 cases at once and each level to the timing study's cap (coarse 4,000, medium
   3,000, fine 3,000 iterations; [studies/timing](../timing/README.md)). Each level is written just
@@ -61,7 +66,8 @@ at 15% of the chord), so its rows leave `m` and `p` empty.
 - **The run survives being stopped** (`runner.run_queue`). A level whose `run.json` records a run
   that ended with a result (solved, mesh refused, solver failed) is not run again; any other level
   is deleted and written again before it runs. That includes a level whose solver was killed from
-  outside (by the out-of-memory killer, say), which is not a solver failure. On SIGTERM the driver
+  outside, by the out-of-memory killer or by a shutdown, which sends every process of a container
+  SIGTERM: neither is a solver failure. On SIGTERM the driver
   starts nothing new and kills its running containers; started again, it removes any containers an
   earlier driver left behind (one killed outright leaves them solving). Only one driver runs on a
   root at a time: a second one refuses to start. A root holds levels of one set-up only: the
@@ -83,6 +89,18 @@ systemd-run --user --unit=foam-surrogate-dataset --property=KillMode=mixed \
     "$PWD/.venv/bin/python" studies/dataset/generate.py run
 systemctl --user stop foam-surrogate-dataset   # loses only the levels in flight
 ```
+
+A transient unit does not come back after a reboot: started again with the same command, the
+driver goes on where it stopped.
+
+### Interruptions
+
+- **13 Nov, 23:09**: a shutdown stopped the run during the high-alpha set. The code then
+  (`2f19d93`) recorded the levels solving at the time as failed solvers (return code 13,
+  `Terminated` in `log.container`, no solver error in the log), which a restart would have kept;
+  they were moved aside by hand and redone. A solver sent SIGTERM now records 143, which is
+  redone. Restarted 16 Nov at 09:03 on `2f19d93` (760 cases, no 230xx set), and again on the
+  commit that adds this entry, with the 230xx set ahead of the training cases.
 
 ### Smoke run (13 Nov)
 

@@ -12,7 +12,7 @@ import pytest
 
 from foam_surrogate import runner
 from foam_surrogate.cgrid import LEVELS, GridFamily, generate
-from foam_surrogate.geometry import Naca4
+from foam_surrogate.geometry import Naca4, Naca5
 
 STUDY = Path(__file__).resolve().parent.parent / "studies" / "dataset"
 #: The plan's sets and sizes (Week 2, decided 13 Nov): 500 + 50 + 150 + 3 x 30 = 790.
@@ -76,27 +76,36 @@ def test_the_sets_are_separate_draws_with_no_case_in_common():
     assert len(set(inputs)) == len(rows)
 
 
-def test_every_four_digit_section_meshes_on_every_level_without_a_fold():
+def test_each_row_s_section_is_of_its_family():
+    module = script()
+    rows = {row.name: row for row in module.read_design()}
+    thick = rows["thick-001"]
+    assert thick.m is not None and thick.p is not None
+    assert module.section(thick) == Naca4(thick.m, thick.p, thick.t)
+    assert module.section(rows["230xx-001"]) == Naca5(rows["230xx-001"].t)
+
+
+def test_every_section_meshes_on_every_level_without_a_fold():
     # generate() refuses a grid with an inverted or non-convex cell; check every section the
     # dataset runs before any of it runs (about half a minute).
-    for row in script().read_design():
-        if row.family == "4-digit":
-            assert row.m is not None and row.p is not None
-            for multiplier in LEVELS.values():
-                generate(Naca4(row.m, row.p, row.t), GridFamily(), multiplier)
+    module = script()
+    for row in module.read_design():
+        for multiplier in LEVELS.values():
+            generate(module.section(row), GridFamily(), multiplier)
 
 
 def test_the_run_order_puts_the_untimed_sets_first_and_training_last_in_sequence_order():
     module = script()
     rows = module.read_design()
     order = [row.name for row in module.run_order(rows)]
+    # The 230xx set, which had no section class when the run started, runs ahead of the
+    # training cases, which take any cut.
     expected = [
         f"{name}-{k:03d}"
-        for name in ("thick", "high-alpha", "test", "validation", "train")
+        for name in ("thick", "high-alpha", "test", "validation", "230xx", "train")
         for k in range(1, SIZES[name] + 1)
     ]
-    # The 230xx set waits for its section class (session 2).
-    assert order == expected and len(order) == 760
+    assert order == expected and len(order) == 790
 
 
 def test_the_committed_table_is_the_draw_and_is_never_redrawn_over(tmp_path: Path):
@@ -166,6 +175,16 @@ def test_a_level_is_set_up_from_its_row_with_the_inputs_and_the_code_beside_it(t
         "commit": "abc1234",
         "modified": False,
     }
+
+
+def test_a_230xx_level_is_set_up_without_camber_inputs(tmp_path: Path):
+    module = script()
+    row = next(row for row in module.read_design() if row.name == "230xx-001")
+    folder = tmp_path / "230xx-001" / "fine"
+    module.setup(row, "fine", folder, 3000, {"commit": "abc1234", "modified": False})
+    assert json.loads((folder / "grid.json").read_text())["ni"] == 960  # the fine level
+    written = json.loads((folder / "case.json").read_text())
+    assert written["family"] == "230xx" and written["m"] is None and written["p"] is None
 
 
 def test_a_case_runs_as_one_chain_each_level_starting_from_the_one_below():
