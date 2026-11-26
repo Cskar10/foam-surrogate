@@ -1,0 +1,64 @@
+{
+  "cases": 790,
+  "flagged": 346,
+  "rule": {
+    "Cd": {
+      "miss": 146,
+      "no U_num": 1,
+      "pass": 643
+    },
+    "Cl": {
+      "miss": 307,
+      "no U_num": 27,
+      "pass": 456
+    }
+  },
+  "sets": {
+    "230xx": {
+      "cases": 30,
+      "flagged": 11
+    },
+    "high-alpha": {
+      "cases": 30,
+      "flagged": 1
+    },
+    "test": {
+      "cases": 150,
+      "flagged": 65
+    },
+    "thick": {
+      "cases": 30,
+      "flagged": 28
+    },
+    "train": {
+      "cases": 500,
+      "flagged": 217
+    },
+    "validation": {
+      "cases": 50,
+      "flagged": 24
+    }
+  },
+  "ran_on": {
+    "coarse": 0,
+    "medium": 0,
+    "fine": 0
+  },
+  "run_on_failed": {
+    "coarse": 0,
+    "medium": 0,
+    "fine": 0
+  },
+  "check": [
+    "train-124",
+    "train-144",
+    "train-204",
+    "train-418",
+    "train-428",
+    "train-433",
+    "validation-032",
+    "test-009",
+    "test-020",
+    "test-134"
+  ]
+}

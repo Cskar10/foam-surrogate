@@ -40,10 +40,8 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 import numpy as np
-from foam_verify.report import build_report
-from foam_verify.study import assess_study, load_study
 
-from foam_surrogate import case, extract, polymesh, runner
+from foam_surrogate import assess, case, polymesh, runner
 from foam_surrogate.cgrid import LEVELS, GridFamily, generate
 from foam_surrogate.geometry import Naca4
 
@@ -71,19 +69,7 @@ CASES = {
     "6610-a10-re2": Case(0.06, 0.6, 0.10, 10.0, 2.0e6),
 }
 
-#: Each force coefficient: its column in the history ``extract.force_coefficients`` returns,
-#: and the column foam-verify reads from the forceCoeffs file.
-QUANTITIES = {"Cd": (1, "Cd"), "Cl": (2, "Cl"), "Cm": (3, "CmPitch")}
-#: The quantities the stop rule judges. No question of the project uses the pitching moment,
-#: and its grid studies are often oscillatory: it is reported, not judged.
-JUDGED = ("Cd", "Cl")
-#: The stop rule (README.md). On every level, foam-verify's iterative uncertainty u_it (half
-#: the range over the last tenth of the run) at most 1/100 of the fine level's U_num, its V&V 20
-#: default; and the change over the last third of the run at most 1/10 of U_num, the one order
-#: Celik et al. (2008, Appendix A) ask for. The second catches a slow creep the first misses.
-TAIL = 1.0 / 3.0
-U_IT_LIMIT = 1.0 / 100.0
-TAIL_LIMIT = 1.0 / 10.0
+# The stop rule (README.md) is the package's: ``foam_surrogate.assess``.
 
 #: The throughput test: copies at once, in order, and iterations per copy of each level.
 BENCH_COPIES = (4, 10, 16, 20, 10, 6, 8, 12, 12)
@@ -112,15 +98,10 @@ BEGIN, END = "<!-- timings.md: begin -->", "<!-- timings.md: end -->"
 
 Json = dict[str, Any]
 
-STUDY_TOML = """\
+STUDY_COMMENT = """\
 # Timing case {name}: camber {m:g}% at {p:g} chords, thickness {t:g}%, {alpha:g} degrees,
 # Re = {reynolds:g} million. See README.md.
-name = "timing-{name}"
-dim = 2                        # one cell thick, empty front and back
-formal_order = 2
-refined = "mesh"               # every cell, near-wall rows included
-grid_sequence = "structured"   # the three levels sample one continuous grid
-{levels}{qois}"""
+"""
 
 
 def setup(names: list[str]) -> None:
@@ -154,24 +135,15 @@ def run(names: list[str]) -> None:
 def study_toml(name: str) -> str:
     """foam-verify's description of one case's grid study."""
     spec = CASES[name]
-    levels = "".join(
-        f'\n[[levels]]\nname = "{level}"\npath = "{level}"\n' for level in reversed(LEVELS)
-    )
-    qois = "".join(
-        f'\n[[qoi]]\nname = "{q}"\nfile = "postProcessing/forceCoeffs/*/coefficient.dat"\n'
-        f'column = "{column}"\nreduction = "last"\n'
-        for q, (_, column) in QUANTITIES.items()
-    )
-    return STUDY_TOML.format(
+    comment = STUDY_COMMENT.format(
         name=name,
         m=round(100 * spec.m, 6),
         p=spec.p,
         t=round(100 * spec.t, 6),
         alpha=spec.alpha_deg,
         reynolds=spec.reynolds / 1e6,
-        levels=levels,
-        qois=qois,
     )
+    return assess.study_toml(f"timing-{name}", comment)
 
 
 def collect(names: list[str]) -> None:
@@ -331,70 +303,13 @@ def committed_spans() -> list[tuple[float, float]]:
     return spans
 
 
-def _rule(quantity: str, u_num: float | None, levels: Json) -> str:
-    """The stop rule's verdict on one quantity of one case (README.md)."""
-    if quantity not in JUDGED:
-        return "not judged"
-    if u_num is None:
-        return "no U_num"  # a flag like a miss: the rule has nothing to measure against
-    within = all(
-        level["u_it_ratio"] is not None
-        and level["u_it_ratio"] <= U_IT_LIMIT
-        and level["tail_ratio"] <= TAIL_LIMIT
-        for level in levels.values()
-    )
-    return "pass" if within else "miss"
-
-
 def assess_case(name: str, spans: list[tuple[float, float]]) -> Json:
     """foam-verify's grid study of one case, the stop rule on each level, and its timings."""
-    study = HERE / name
-    definition = load_study(study)
-    result = assess_study(definition)
-    verdicts = {v.name: v for v in build_report(definition, result).qois}
-    order = [level.name for level in result.levels]  # finest first, as foam-verify lists them
-    out: Json = {"case": name, **CASES[name]._asdict(), "levels": {}, "qoi": {}}
-    histories: dict[str, np.ndarray] = {}
-    for level in reversed(result.levels):
-        record = json.loads((study / level.path / "run.json").read_text())
-        histories[level.name] = extract.force_coefficients(study / level.path)
+    out: Json = {"case": name, **CASES[name]._asdict(), **assess.assess(HERE / name)}
+    for level, timing in out["levels"].items():
+        record = json.loads((HERE / name / level / "run.json").read_text())
         start = record["started_unix"]
-        out["levels"][level.name] = {
-            "cells": level.cells,
-            "iterations": record["iterations"],
-            "solver_seconds": record["solver_seconds"],
-            "seconds_per_iteration": record["solver_seconds"] / record["iterations"],
-            "runs_at_once": _runs_at_once(start, start + record["wall_seconds"], spans),
-        }
-    for qoi in result.qois:
-        gci = qoi.gci
-        rich = gci.richardson
-        u_num = gci.uncertainty
-        column = QUANTITIES[qoi.name][0]
-        levels: Json = {}
-        for level_name, iterative in zip(order, qoi.iterative, strict=True):
-            history = histories[level_name]
-            tail = round(TAIL * history.shape[0])
-            change = float(history[-1, column] - history[-1 - tail, column])
-            u_it = iterative.uncertainty
-            levels[level_name] = {
-                "u_it": u_it,
-                "tail_change": change,
-                "u_it_ratio": None if u_num is None or u_it is None else u_it / u_num,
-                "tail_ratio": None if u_num is None else abs(change) / u_num,
-            }
-        out["qoi"][qoi.name] = {
-            "values": dict(zip(order, qoi.values, strict=True)),
-            "verdict": str(gci.verdict),
-            "observed_order": None if rich is None else rich.p,
-            "phi_ext": rich.phi_ext if rich is not None and gci.richardson_used else None,
-            "u_num": u_num,
-            "u_num_relative": None if u_num is None else u_num / abs(qoi.values[0]),
-            "clean_pass": verdicts[qoi.name].clean_pass,
-            "blocking": list(verdicts[qoi.name].blocking),
-            "levels": {lv: levels[lv] for lv in LEVELS},
-            "rule": _rule(qoi.name, u_num, levels),
-        }
+        timing["runs_at_once"] = _runs_at_once(start, start + record["wall_seconds"], spans)
     return out
 
 
@@ -425,10 +340,10 @@ def evaluate() -> tuple[Json, str]:
         "cpu": raw["cpu"],
         "iterations": ITERATIONS,
         "rule": {
-            "judged": list(JUDGED),
-            "u_it_limit": U_IT_LIMIT,
-            "tail": TAIL,
-            "tail_limit": TAIL_LIMIT,
+            "judged": list(assess.JUDGED),
+            "u_it_limit": assess.U_IT_LIMIT,
+            "tail": assess.TAIL,
+            "tail_limit": assess.TAIL_LIMIT,
             "verdicts": {verdict: rules.count(verdict) for verdict in sorted(set(rules))},
         },
         "cases": cases,

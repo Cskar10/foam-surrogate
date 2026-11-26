@@ -2,13 +2,15 @@
 
 790 airfoil cases, each solved on the three levels of the mesh family, so that every case carries
 its own grid study: the data the surrogates learn from and are judged on. This folder holds the
-design (`design.csv`) and the driver that runs it (`generate.py`). The manifest, with each case's
-grid study and the stop rule's verdicts, follows once the cases are assessed.
+design (`design.csv`), the driver that runs it (`generate.py`), and the manifest (`manifest.csv`,
+one row per case with its grid study and the stop rule's verdicts; the counts in `summary.json`).
 
 ```bash
 uv run --group design python studies/dataset/generate.py design   # check design.csv against a new draw
 uv run python studies/dataset/generate.py run                     # every case that runs, 12 at once
+uv run python studies/dataset/generate.py run --run-on coarse,medium,fine   # fine misses too
 uv run python studies/dataset/generate.py run --root /tmp/smoke --iterations 50 test-001 test-002
+uv run python studies/dataset/generate.py manifest                # manifest.csv and summary.json, here
 ```
 
 ## The design
@@ -61,8 +63,8 @@ shrinks with that radius as for the 4-digit sections.
   the one below, 12 cases at once and each level to the timing study's cap (coarse 4,000, medium
   3,000, fine 3,000 iterations; [studies/timing](../timing/README.md)). Each level is written just
   before it runs, with `case.json` beside it: the row, the level, its cap, the commit the driver
-  ran from and whether tracked files differed from it. Until the stop rule is in the driver, every
-  level stops at its cap.
+  ran from and whether tracked files differed from it. Every level stops at its cap; the stop rule
+  is applied after the solves.
 - **The run survives being stopped** (`runner.run_queue`). A level whose `run.json` records a run
   that ended with a result (solved, mesh refused, solver failed) is not run again; any other level
   is deleted and written again before it runs. That includes a level whose solver was killed from
@@ -74,12 +76,33 @@ shrinks with that radius as for the 4-digit sections.
   driver refuses a root holding levels set up with other inputs or caps, such as a smoke run's,
   which would otherwise pass for finished. Progress goes to the unit's journal and to `queue.log`
   beside the cases.
+- **Then the stop rule** (`foam_surrogate.assess`, the timing study's rule:
+  [studies/timing](../timing/README.md)). Once every case's chain has ended (each level solved, or
+  the case failed for good; a level stopped or left without a result makes it wait for the next
+  start), the driver assesses each solved case at its caps (`study-caps.toml` in the case folder)
+  and runs levels on to twice their caps: first every level of the ten cases nearest zero lift
+  (the stop-rule check, below), then each level that missed the rule, all coarse levels before
+  the medium ones and those before the fine ones, so a run stopped part-way has the cheapest
+  run-ons done. `--run-on` says which levels' misses run on: coarse and medium unless it says
+  otherwise (decided 27 Nov, below); the check runs on every level. A level runs on once, in a
+  copy beside it (`<case>/runon/<level>`, resumed from its last iteration), so the level at its
+  cap stays as it was; a copy that never ended its run-on is set up again at the next start, and
+  one whose run-on failed stays failed and leaves the level at its cap. Then the driver assesses
+  every case again at its levels of record (`study.toml`: each level's run-on copy once it ran
+  on, else the level) and writes `manifest.csv` and `summary.json` beside the cases. A case is
+  flagged when lift or drag still misses, or has no U_num. The driver holds the root from its
+  first solve to the manifest, and a stop during the run-ons starts nothing after them.
+- **The stop-rule check**: every level of the ten solved cases nearest zero lift (the fine
+  level's lift at its cap), where the NACA 0012's drag crept, runs on to twice its cap whatever
+  the rule found. The manifest committed before the run-ons holds their values at the caps, so
+  how far φ_ext and U_num moved can be read against it.
 - **What is committed per case: its row of the manifest.** The manifest (one row per case: the
   inputs, the values on each level, the grid study, the stop rule's verdicts, core-seconds, CPU,
-  image and commit) is built from each level's `case.json`, `run.json` and force history, and it
-  is committed with every summary. The case folders themselves, those files included, stay in
-  `build/` (ignored by git) and go out with the dataset at release: the timing study's committed
-  subset, about 0.5 MB a run, would put over 1 GB into git for the 2,370 runs.
+  image and commit) is built from each level's `case.json`, `run.json` and force history by
+  `generate.py manifest`, and it is committed with its counts. The case folders themselves, those
+  files included, stay in `build/` (ignored by git) and go out with the dataset at release: the
+  timing study's committed subset, about 0.5 MB a run, would put over 1 GB into git for the
+  2,370 runs.
 
 It runs as one systemd user unit, so it outlives the terminal it was started from:
 
@@ -91,7 +114,8 @@ systemctl --user stop foam-surrogate-dataset   # loses only the levels in flight
 ```
 
 A transient unit does not come back after a reboot: started again with the same command, the
-driver goes on where it stopped.
+driver goes on where it stopped. To run the fine misses on as well, add
+`--run-on coarse,medium,fine` to the command.
 
 ### Interruptions
 
@@ -101,6 +125,27 @@ driver goes on where it stopped.
   they were moved aside by hand and redone. A solver sent SIGTERM now records 143, which is
   redone. Restarted 16 Nov at 09:03 on `2f19d93` (760 cases, no 230xx set), and again on the
   commit that adds this entry, with the 230xx set ahead of the training cases.
+
+### The stop rule at the caps (27 Nov)
+
+From `summary.json` as first committed, with every level at its cap and nothing run on yet:
+
+| Quantity | pass | miss | no U_num |
+|---|---|---|---|
+| Cd | 643 | 146 | 1 |
+| Cl | 456 | 307 | 27 |
+
+346 of the 790 cases are flagged: 335 miss on lift or drag, and 11 more have no U_num for lift.
+By set: thick 28 of 30, train 217 of 500, test 65 of 150, validation 24 of 50, 230xx 11 of 30 and
+high-alpha 1 of 30. The levels that miss: 237 coarse, 141 medium and 238 fine. The timing study's
+five cases all passed at these caps with room to spare; the dataset spans more of the space.
+
+Running a level on to twice its cap costs about its solver seconds again. For every missed level
+that is 22.7 hours of laptop time at 12 at once (coarse 3.2, medium 3.9, fine 15.6, from the
+levels' solver seconds in `manifest.csv`), against the three or so the plan allowed. So the
+run-ons are the check cases' 30 levels (1.1 hours) and the other coarse and medium misses (6.7
+hours): 394 levels, about 7.8 hours (decided 27 Nov). The fine misses wait for what the check
+cases show.
 
 ### Smoke run (13 Nov)
 

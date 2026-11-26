@@ -5,8 +5,11 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
+import sys
+import threading
 from pathlib import Path
 from types import ModuleType
+from typing import Any, NamedTuple
 
 import pytest
 
@@ -217,3 +220,265 @@ def test_each_out_of_distribution_set_takes_one_input_out_of_range():
             assert row.set == "230xx" and row.family == "230xx", row
             assert row.m is None and row.p is None, row
             assert all(inside(row, n, SPACE[n]) for n in ("t", "alpha_deg", "reynolds")), row
+
+
+class Engine(NamedTuple):
+    """The runner's stand-in for podman (``fake_engine.py``): its command and its state folder."""
+
+    command: str
+    state: Path
+
+    def runs(self) -> list[str]:
+        log = self.state / "calls.log"
+        lines = log.read_text().splitlines() if log.exists() else []
+        return [line.split()[1] for line in lines if line.startswith("run ")]
+
+
+@pytest.fixture
+def engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Engine:
+    state = tmp_path / "state"
+    state.mkdir()
+    monkeypatch.setenv("FAKE_ENGINE_STATE", str(state))
+    command = tmp_path / "fake-podman"
+    fake = Path(__file__).resolve().parent / "fake_engine.py"
+    command.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{fake}" "$@"\n')
+    command.chmod(0o755)
+    return Engine(str(command), state)
+
+
+def test_the_check_cases_are_those_nearest_zero_lift_ties_by_name():
+    lift = {"a": 0.3, "b": -0.01, "c": 0.01, "d": 0.002, "e": -0.5}
+    assert script().check_cases(lift, 3) == ["d", "b", "c"]
+
+
+def test_the_run_ons_take_the_check_cases_first_then_each_missed_level_from_the_coarse():
+    module = script()
+    names = ("thick-001", "test-002", "train-001")
+    order = [row for row in module.run_order(module.read_design()) if row.name in names]
+    missed = {"thick-001": ["coarse", "fine"], "test-002": ["medium"], "train-001": list(LEVELS)}
+    assert module.run_on_plan(order, missed, ["train-001"], ("coarse", "medium")) == [
+        "train-001/coarse",  # the check case: every level, whatever it missed
+        "train-001/medium",
+        "train-001/fine",
+        "thick-001/coarse",  # then the chosen levels, the cheapest first, in the run order
+        "test-002/medium",
+    ]
+    every = module.run_on_plan(order, missed, [], tuple(LEVELS))
+    assert every[-2:] == ["thick-001/fine", "train-001/fine"]
+    assert len(every) == len(set(every)) == 6
+
+
+def test_a_run_on_is_set_up_as_a_copy_of_the_level_ending_at_twice_its_cap(tmp_path: Path):
+    module = script()
+    row = next(row for row in module.read_design() if row.name == "test-001")
+    level = tmp_path / "test-001" / "medium"
+    module.setup(row, "medium", level, 3000, {"commit": "abc1234", "modified": False})
+    module.setup_run_on(row, "medium", tmp_path, 3000, {"commit": "def5678", "modified": True})
+    copy = tmp_path / "test-001" / "runon" / "medium"
+    assert re.search(r"^endTime\s+6000;", (copy / "system" / "controlDict").read_text(), re.M)
+    assert re.search(r"^endTime\s+3000;", (level / "system" / "controlDict").read_text(), re.M)
+    assert (copy / "constant" / "polyMesh" / "points").read_bytes() == (
+        level / "constant" / "polyMesh" / "points"
+    ).read_bytes()
+    written = json.loads((copy / "case.json").read_text())
+    assert written["iterations"] == 3000 and written["commit"] == "abc1234"  # the level's own
+    assert written["run_on"] == {"iterations": 6000, "commit": "def5678", "modified": True}
+
+
+def test_a_run_on_redoes_a_copy_that_never_ended_and_keeps_one_that_did(
+    tmp_path: Path, engine: Engine
+):
+    module = script()
+    row = next(row for row in module.read_design() if row.name == "test-001")
+    root, version = tmp_path / "build", {"commit": "abc1234", "modified": False}
+
+    def prepare(job: runner.Job) -> None:
+        module.setup(row, "coarse", root / job.case, 20, version)
+
+    runner.run_queue(root, [[runner.Job("test-001/coarse")]], prepare, 1, engine.command)
+    # A copy set up but never solved (its driver killed outright) holds the level's own record,
+    # which ended: it must not pass for a run-on that ended.
+    module.setup_run_on(row, "coarse", root, 20, version)
+    copy = root / "test-001" / "runon" / "coarse"
+    assert module.run_on_record(copy) is None
+
+    caps = {level: 20 for level in LEVELS}
+    driver = module.Driver(
+        root, {"test-001": row}, caps, version, 1, engine.command, threading.Event()
+    )
+    module.run_levels_on(driver, ["test-001/coarse"])
+    record = module.run_on_record(copy)
+    assert record is not None and record["returncode"] == 0 and record["iterations"] == 40
+    assert [segment["from_time"] for segment in record["segments"]] == ["0", "20"]
+    assert json.loads((root / "test-001" / "coarse" / "run.json").read_text())["iterations"] == 20
+    assert module.level_paths(root / "test-001") == {
+        "coarse": "runon/coarse",
+        "medium": "medium",
+        "fine": "fine",
+    }
+    assert module.failed_run_ons(root / "test-001") == []
+    before = engine.runs()
+    module.run_levels_on(driver, ["test-001/coarse"])
+    assert engine.runs() == before == ["test-001/coarse", "test-001/runon/coarse"]
+
+
+def test_a_run_on_that_failed_is_kept_as_failed_and_the_level_stays_at_its_cap(tmp_path: Path):
+    folder = tmp_path / "test-001"
+    records: list[tuple[str, dict[str, Any]]] = [
+        ("coarse", {"returncode": 0}),
+        ("runon/coarse", {"returncode": 13, "segments": [{}, {}]}),  # diverged while running on
+        ("runon/medium", {"returncode": 0, "segments": [{}, {}]}),
+        ("runon/fine", {"returncode": 0}),  # copied, never run on
+    ]
+    for path, record in records:
+        (folder / path).mkdir(parents=True, exist_ok=True)
+        (folder / path / "run.json").write_text(json.dumps(record))
+    module = script()
+    assert module.level_paths(folder) == {
+        "coarse": "coarse",
+        "medium": "runon/medium",
+        "fine": "fine",
+    }
+    assert module.failed_run_ons(folder) == ["coarse"]
+
+
+def test_the_stop_rule_waits_for_every_chain_to_end(tmp_path: Path):
+    module = script()
+    rows = [row for row in module.read_design() if row.name in ("test-001", "test-002", "test-003")]
+    records = {
+        "test-001": (0, 0, 0),  # solved
+        "test-002": (0, 13),  # failed for good at medium: its fine level never runs
+        "test-003": (0, 137),  # stopped at medium: no result yet
+    }
+    for name, codes in records.items():
+        for level, code in zip(LEVELS, codes, strict=False):
+            (tmp_path / name / level).mkdir(parents=True)
+            (tmp_path / name / level / "run.json").write_text(json.dumps({"returncode": code}))
+    assert module.unended(tmp_path, rows) == ["test-003"]
+    assert [row.name for row in rows if module.solved(tmp_path, row.name)] == ["test-001"]
+
+
+def test_a_second_driver_on_the_same_root_refuses_to_start(tmp_path: Path):
+    module = script()
+    busy = pytest.raises(module.DriverBusy, match="another driver")
+    with module.sole_driver(tmp_path), busy, module.sole_driver(tmp_path):
+        pass
+    with module.sole_driver(tmp_path):  # free again once the first let go
+        pass
+
+
+def test_the_manifest_refuses_a_root_with_no_solved_case(tmp_path: Path):
+    target = tmp_path / "here"
+    target.mkdir()
+    (target / "summary.json").write_text("committed")
+    with pytest.raises(ValueError, match="no solved case"):
+        script().write_manifest(tmp_path / "empty", target)
+    assert (target / "summary.json").read_text() == "committed"
+
+
+def an_assessment(cl_rule: str = "miss") -> dict[str, Any]:
+    """What ``assess.assess`` gives for a case: lift misses on the coarse level (a creep)."""
+
+    def qoi(fine: float, medium: float, coarse: float, rule: str) -> dict[str, Any]:
+        ratios = {"u_it": 1e-7, "tail_change": 1e-6, "u_it_ratio": 0.005, "tail_ratio": 0.05}
+        return {
+            "values": {"fine": fine, "medium": medium, "coarse": coarse},
+            "verdict": "monotonic",
+            "observed_order": 2.1,
+            "phi_ext": fine - 1e-4,
+            "u_num": None if rule == "no U_num" else 2e-4,
+            "u_num_relative": None,
+            "clean_pass": True,
+            "blocking": [],
+            "levels": {level: dict(ratios) for level in LEVELS},
+            "rule": rule,
+        }
+
+    found: dict[str, Any] = {
+        "levels": {
+            level: {"cells": 1, "iterations": it, "solver_seconds": s, "seconds_per_iteration": 0}
+            for level, it, s in (
+                ("coarse", 8000, 1100.0),
+                ("medium", 3000, 1150.0),
+                ("fine", 3000, 2800.0),
+            )
+        },
+        "qoi": {
+            "Cd": qoi(0.0101, 0.0103, 0.0108, "pass"),
+            "Cl": qoi(0.52, 0.521, 0.525, cl_rule),
+            "Cm": qoi(-0.1, -0.1, -0.1, "not judged"),
+        },
+    }
+    found["qoi"]["Cl"]["levels"]["coarse"]["tail_ratio"] = 0.4
+    return found
+
+
+def files(commits: dict[str, str]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Each level's run record and set-up record, with the commit each level was set up at."""
+    image = "docker.io/opencfd/openfoam-default@sha256:33fb"
+    records = {
+        level: {"cpu": "Intel(R) Core(TM) Ultra 9 290HX Plus", "image": image} for level in LEVELS
+    }
+    inputs = {level: {"commit": commit, "modified": False} for level, commit in commits.items()}
+    return records, inputs
+
+
+def test_a_manifest_row_holds_the_inputs_the_values_the_grid_study_and_the_rule():
+    module = script()
+    row = next(row for row in module.read_design() if row.name == "test-001")
+    paths = {"coarse": "runon/coarse", "medium": "medium", "fine": "fine"}
+    records, inputs = files({"coarse": "bbb", "medium": "aaa", "fine": "aaa"})
+    inputs["coarse"]["run_on"] = {"iterations": 8000, "commit": "ccc", "modified": False}
+    found = module.manifest_row(row, an_assessment(), paths, records, inputs, True, ["fine"])
+    assert {key: found[key] for key in ("name", "set", "m", "alpha_deg", "reynolds")} == {
+        "name": "test-001",
+        "set": "test",
+        "m": row.m,
+        "alpha_deg": row.alpha_deg,
+        "reynolds": row.reynolds,
+    }
+    assert found["check"] is True and found["ran_on"] == "coarse"
+    assert found["run_on_failed"] == "fine"
+    assert found["coarse_iterations"] == 8000 and found["fine_solver_seconds"] == 2800.0
+    assert (found["Cl_coarse"], found["Cl_medium"], found["Cl_fine"]) == (0.525, 0.521, 0.52)
+    assert found["Cl_phi_ext"] == pytest.approx(0.5199) and found["Cl_u_num"] == 2e-4
+    assert found["Cl_observed_order"] == 2.1 and found["Cl_verdict"] == "monotonic"
+    assert (found["Cd_rule"], found["Cl_rule"], found["Cm_rule"]) == ("pass", "miss", "not judged")
+    assert found["Cl_coarse_tail_ratio"] == 0.4 and found["Cd_fine_u_it_ratio"] == 0.005
+    assert "Cm_coarse_tail_ratio" not in found  # not judged, so not part of the rule's numbers
+    assert found["flagged"] is True
+    assert found["core_seconds"] == 1100.0 + 1150.0 + 2800.0
+    assert found["commit"] == "aaa bbb ccc" and found["modified"] is False
+    assert found["image"].endswith("sha256:33fb") and found["cpu"].startswith("Intel")
+
+
+def test_the_summary_counts_the_rule_s_verdicts_the_flags_and_the_run_ons():
+    module = script()
+    design = {row.name: row for row in module.read_design()}
+    plain = {level: level for level in LEVELS}
+    records, inputs = files({level: "aaa" for level in LEVELS})
+    rows = [
+        module.manifest_row(
+            design["test-001"], an_assessment("pass"), plain, records, inputs, False
+        ),
+        module.manifest_row(
+            design["test-002"],
+            an_assessment("miss"),
+            plain | {"fine": "runon/fine"},
+            records,
+            inputs,
+            True,
+        ),
+        module.manifest_row(
+            design["train-001"], an_assessment("no U_num"), plain, records, inputs, False
+        ),
+    ]
+    assert module.summary(rows) == {
+        "cases": 3,
+        "flagged": 2,
+        "rule": {"Cd": {"pass": 3}, "Cl": {"miss": 1, "no U_num": 1, "pass": 1}},
+        "sets": {"test": {"cases": 2, "flagged": 1}, "train": {"cases": 1, "flagged": 1}},
+        "ran_on": {"coarse": 0, "medium": 0, "fine": 1},
+        "run_on_failed": {"coarse": 0, "medium": 0, "fine": 0},
+        "check": ["test-002"],
+    }

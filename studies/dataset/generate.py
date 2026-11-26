@@ -2,7 +2,8 @@
 
     uv run --group design python studies/dataset/generate.py design
     uv run python studies/dataset/generate.py run [case ...] [--root DIR] [--workers N]
-                                                  [--iterations N]
+                                                  [--iterations N] [--run-on LEVELS]
+    uv run python studies/dataset/generate.py manifest [--root DIR]
 
 ``design`` writes ``design.csv``, or checks that the one there is the same draw; it never writes
 over it. The design table is the dataset's definition: everything downstream reads it, so scipy,
@@ -14,22 +15,35 @@ Started again, it goes on where it stopped (``runner.run_queue``). ``--iteration
 level one cap instead of the timing study's, for a smoke run; a root holds levels of one set of
 caps only, so a smoke run needs a ``--root`` of its own. Progress goes to stdout and to
 ``queue.log`` in the root.
+
+Once every case's chain has ended, ``run`` applies the stop rule (``foam_surrogate.assess``)
+to the solved cases: it assesses each at its caps, runs on to twice their caps the check cases'
+levels and the missed levels of ``--run-on`` (coarse and medium by default), each in a copy
+beside the level, and assesses again at the levels of record, writing ``manifest.csv`` and
+``summary.json`` in the root. ``manifest`` does the last step alone and writes the two files
+here, where they are committed.
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import fcntl
 import json
 import logging
 import math
 import os
+import shutil
 import subprocess
 import sys
+import threading
+from collections import Counter
+from collections.abc import Generator, Iterable, Mapping, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from foam_surrogate import case, polymesh, runner
+from foam_surrogate import assess, case, extract, polymesh, runner
 from foam_surrogate.cgrid import LEVELS, GridFamily, generate
 from foam_surrogate.geometry import Naca4, Naca5, Section
 
@@ -42,6 +56,22 @@ FAMILY = GridFamily()
 #: cap and is judged afterwards; 12 runs at once finish the most cases an hour.
 ITERATIONS = {"coarse": 4000, "medium": 3000, "fine": 3000}
 WORKERS = 12
+#: The stop rule (``foam_surrogate.assess``, README.md): a level that misses it runs on, once,
+#: to this many times its cap, in a copy beside it (``<case>/runon/<level>``), so the level at
+#: its cap stays as it was.
+RUN_ON_FACTOR = 2
+RUN_ON_FOLDER = "runon"
+#: The levels whose misses run on unless ``--run-on`` says otherwise: the fine misses wait for
+#: what the stop-rule check shows (decided 27 Nov, README.md).
+RUN_ON_LEVELS = ("coarse", "medium")
+#: The stop-rule check: this many cases nearest zero lift, where the NACA 0012's drag crept, run
+#: on every level, whatever the rule found.
+CHECK_COUNT = 10
+#: foam-verify's description of a case's grid study: at the levels of record (each level's
+#: run-on copy once it ran on, else the level), and at the caps (the levels themselves).
+STUDY, AT_CAPS = "study.toml", "study-caps.toml"
+
+Json = dict[str, Any]
 
 #: The in-distribution design space (the plan's Data generator): maximum camber and its position
 #: and thickness in chords, the angle of attack in degrees, the Reynolds number.
@@ -241,8 +271,43 @@ def code_version() -> dict[str, Any]:
     }
 
 
-def run(names: list[str], root: Path, iterations: dict[str, int], workers: int) -> None:
-    """Run the named cases, or every case that runs, in the run order, ``workers`` at once."""
+class Driver(NamedTuple):
+    """What the queues of one run share: where the cases are, their rows by name, each level's
+    cap, the code version the levels are stamped with, the runs at once, the container engine
+    and the stop signal."""
+
+    root: Path
+    rows: Mapping[str, Case]
+    caps: Mapping[str, int]
+    version: dict[str, Any]
+    workers: int
+    engine: str
+    stop: threading.Event
+
+
+class DriverBusy(RuntimeError):
+    """Another driver holds the root."""
+
+
+@contextmanager
+def sole_driver(root: Path) -> Generator[None]:
+    """Hold ``root`` for one driver, through its solves, assessments and run-ons: a second one
+    refuses before it touches anything. The lock goes with the process."""
+    root.mkdir(parents=True, exist_ok=True)
+    with (root / ".driver.lock").open("a") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise DriverBusy(f"another driver is running on {root}") from None
+        yield
+
+
+def run(
+    names: list[str], root: Path, iterations: dict[str, int], workers: int, run_on: Sequence[str]
+) -> None:
+    """Run the named cases, or every case that runs, in the run order, ``workers`` at once; then
+    apply the stop rule (``apply_stop_rule``), running on the missed levels of ``run_on``. A stop
+    signal ends the run where it is: nothing after it starts."""
     rows = {row.name: row for row in read_design()}
     order = run_order(list(rows.values()))
     if names:
@@ -261,28 +326,328 @@ def run(names: list[str], root: Path, iterations: dict[str, int], workers: int) 
             ", ..." if len(mismatched) > 3 else "",
         )
         sys.exit(1)
-    version = code_version()
+    driver = Driver(
+        root,
+        rows,
+        iterations,
+        code_version(),
+        workers,
+        os.environ.get("ENGINE", "podman"),
+        threading.Event(),
+    )
 
     def prepare(job: runner.Job) -> None:
         name, level = job.case.split("/")
-        setup(rows[name], level, root / job.case, iterations[level], version)
+        setup(rows[name], level, root / job.case, iterations[level], driver.version)
 
-    engine = os.environ.get("ENGINE", "podman")
-    logging.info(
-        "%d cases, %d at once, in %s, at commit %s%s",
-        len(order),
-        workers,
-        root,
-        version["commit"][:7],
-        " with modified files" if version["modified"] else "",
-    )
     try:
-        records = runner.run_queue(root, chains(order), prepare, workers, engine)
-    except RuntimeError as error:  # another queue is running on the root
+        with sole_driver(root):
+            logging.info(
+                "%d cases, %d at once, in %s, at commit %s%s",
+                len(order),
+                workers,
+                root,
+                driver.version["commit"][:7],
+                " with modified files" if driver.version["modified"] else "",
+            )
+            records = runner.run_queue(
+                root, chains(order), prepare, workers, driver.engine, stop=driver.stop
+            )
+            count = sum(record["returncode"] == 0 for record in records)
+            logging.info("queue ended: %d levels solved of %d", count, len(order) * len(LEVELS))
+            if not driver.stop.is_set():
+                apply_stop_rule(driver, order, run_on)
+    except DriverBusy as error:
         logging.error("not started: %s", error)
         sys.exit(1)
-    solved = sum(record["returncode"] == 0 for record in records)
-    logging.info("queue ended: %d levels solved of %d", solved, len(order) * len(LEVELS))
+
+
+def tally(verdicts: Iterable[str]) -> dict[str, int]:
+    """How many times each verdict comes, by verdict."""
+    return dict(sorted(Counter(verdicts).items()))
+
+
+def check_cases(lift: Mapping[str, float], n: int = CHECK_COUNT) -> list[str]:
+    """The ``n`` cases nearest zero lift, nearest first, from each case's lift on the fine
+    level at its cap; ties go by name."""
+    return sorted(lift, key=lambda name: (abs(lift[name]), name))[:n]
+
+
+def fine_lift(root: Path, name: str) -> float:
+    """A case's lift on the fine level at its cap: the last of its history."""
+    history = extract.force_coefficients(root / name / "fine")
+    return float(history[-1, assess.QUANTITIES["Cl"][0]])
+
+
+def check_set(root: Path) -> list[str]:
+    """The stop-rule check cases: of every solved case under ``root``, those nearest zero lift.
+    The run-ons and the manifest both take them from here, so the two always agree."""
+    names = [row.name for row in read_design() if solved(root, row.name)]
+    return check_cases({name: fine_lift(root, name) for name in names})
+
+
+def run_on_plan(
+    order: Sequence[Case],
+    missed: Mapping[str, Sequence[str]],
+    check: Sequence[str],
+    levels: Sequence[str],
+) -> list[str]:
+    """The levels to run on, as ``<case>/<level>``, in the order they run.
+
+    The check cases' three levels come first, nearest zero lift first. Then the missed levels of
+    ``levels``, one level at a time from the coarse (the cheapest) and in the run order within
+    a level, so a run stopped part-way has the cheapest run-ons done.
+    """
+    plan = [f"{name}/{level}" for name in check for level in LEVELS]
+    planned = set(plan)
+    for level in LEVELS:
+        if level not in levels:
+            continue
+        for row in order:
+            entry = f"{row.name}/{level}"
+            if level in missed.get(row.name, ()) and entry not in planned:
+                plan.append(entry)
+                planned.add(entry)
+    return plan
+
+
+def setup_run_on(row: Case, level: str, root: Path, cap: int, version: dict[str, Any]) -> None:
+    """Copy a solved level to its run-on folder, to run on from its last iteration to
+    ``RUN_ON_FACTOR`` times its cap. The copy's ``case.json`` keeps the level's own and adds the
+    run-on's."""
+    level_folder = root / row.name / level
+    copy = root / row.name / RUN_ON_FOLDER / level
+    shutil.copytree(level_folder, copy)
+    flow = case.Flow(row.reynolds, row.alpha_deg, iterations=RUN_ON_FACTOR * cap)
+    (copy / "system" / "controlDict").write_text(case.control_dict(flow))
+    inputs = json.loads((level_folder / "case.json").read_text())
+    inputs["run_on"] = {"iterations": RUN_ON_FACTOR * cap, **version}
+    (copy / "case.json").write_text(json.dumps(inputs, indent=2) + "\n")
+
+
+def run_on_record(copy: Path) -> runner.Record | None:
+    """The record of a run-on that ended with a result (solved, or failed for good), else None.
+    Until it ends, a copy holds the level's own record, copied with it, which has no segments."""
+    record = runner.final_record(copy)
+    return record if record is not None and "segments" in record else None
+
+
+def level_paths(folder: Path) -> dict[str, str]:
+    """Each level of a case at its folder of record, relative to the case: its run-on copy once
+    that ran on to the end, else the level at its cap."""
+    paths: dict[str, str] = {}
+    for level in LEVELS:
+        record = run_on_record(folder / RUN_ON_FOLDER / level)
+        solved_on = record is not None and record["returncode"] == 0
+        paths[level] = f"{RUN_ON_FOLDER}/{level}" if solved_on else level
+    return paths
+
+
+def failed_run_ons(folder: Path) -> list[str]:
+    """The levels of a case whose run-on ended without a solution; they stay at their caps."""
+    records = {level: run_on_record(folder / RUN_ON_FOLDER / level) for level in LEVELS}
+    return [level for level, record in records.items() if record and record["returncode"] != 0]
+
+
+def run_levels_on(driver: Driver, plan: Sequence[str]) -> list[runner.Record]:
+    """Run the planned levels on (``run_on_plan``) as one queue.
+
+    A copy holding no ended run-on (set up but never solved, or stopped part-way) is deleted
+    first, so the queue sets it up again; one that ended is kept. The caller holds the root
+    (``sole_driver``).
+    """
+    entries = [entry.split("/") for entry in plan]
+    for name, level in entries:
+        copy = driver.root / name / RUN_ON_FOLDER / level
+        if copy.exists() and run_on_record(copy) is None:
+            shutil.rmtree(copy)
+
+    def prepare(job: runner.Job) -> None:
+        name, _, level = job.case.split("/")
+        setup_run_on(driver.rows[name], level, driver.root, driver.caps[level], driver.version)
+
+    chains = [
+        [runner.Job(f"{name}/{RUN_ON_FOLDER}/{level}", resume=True)] for name, level in entries
+    ]
+    return runner.run_queue(
+        driver.root, chains, prepare, driver.workers, driver.engine, stop=driver.stop
+    )
+
+
+def solved(root: Path, name: str) -> bool:
+    """Whether each of a case's three levels was solved at its cap."""
+    records = [runner.final_record(root / name / level) for level in LEVELS]
+    return all(record is not None and record["returncode"] == 0 for record in records)
+
+
+def unended(root: Path, order: Sequence[Case]) -> list[str]:
+    """The cases of ``order`` whose chain has not ended: a level has no result yet (never run, or
+    stopped part-way) and no level before it failed for good."""
+    out: list[str] = []
+    for row in order:
+        for level in LEVELS:
+            record = runner.final_record(root / row.name / level)
+            if record is None:
+                out.append(row.name)
+                break
+            if record["returncode"] != 0:
+                break  # the chain ended at this level's failure
+    return out
+
+
+def assess_case(root: Path, name: str, paths: Mapping[str, str], study: str = STUDY) -> Json:
+    """foam-verify's grid study of a case and the stop rule, with its levels at ``paths``."""
+    (root / name / study).write_text(assess.study_toml(f"dataset-{name}", paths=paths))
+    return assess.assess(root / name / study)
+
+
+def manifest_row(
+    row: Case,
+    assessment: Json,
+    paths: Mapping[str, str],
+    records: Mapping[str, Json],
+    inputs: Mapping[str, Json],
+    check: bool,
+    failed: Sequence[str] = (),
+) -> dict[str, Any]:
+    """One case's row of the manifest: its inputs, which levels ran on (and whose run-on failed),
+    each level's iterations and solver seconds, each quantity's values, grid study and verdicts,
+    the rule's numbers, and where it ran. ``records`` and ``inputs`` are each level's
+    ``run.json`` and ``case.json`` at its folder of record."""
+    out: dict[str, Any] = {**row._asdict()}
+    out["check"] = check
+    out["ran_on"] = " ".join(level for level in LEVELS if paths[level] != level)
+    out["run_on_failed"] = " ".join(failed)
+    for level in LEVELS:
+        out[f"{level}_iterations"] = assessment["levels"][level]["iterations"]
+        out[f"{level}_solver_seconds"] = assessment["levels"][level]["solver_seconds"]
+    for quantity, qoi in assessment["qoi"].items():
+        for level in LEVELS:
+            out[f"{quantity}_{level}"] = qoi["values"][level]
+        out[f"{quantity}_phi_ext"] = qoi["phi_ext"]
+        out[f"{quantity}_u_num"] = qoi["u_num"]
+        out[f"{quantity}_observed_order"] = qoi["observed_order"]
+        out[f"{quantity}_verdict"] = qoi["verdict"]
+        out[f"{quantity}_rule"] = qoi["rule"]
+    for quantity in assess.JUDGED:
+        for level in LEVELS:
+            ratios = assessment["qoi"][quantity]["levels"][level]
+            out[f"{quantity}_{level}_u_it_ratio"] = ratios["u_it_ratio"]
+            out[f"{quantity}_{level}_tail_ratio"] = ratios["tail_ratio"]
+    out["flagged"] = any(assessment["qoi"][q]["rule"] != "pass" for q in assess.JUDGED)
+    out["core_seconds"] = sum(assessment["levels"][level]["solver_seconds"] for level in LEVELS)
+    commits = {inputs[level]["commit"] for level in LEVELS}
+    commits |= {inputs[level]["run_on"]["commit"] for level in LEVELS if "run_on" in inputs[level]}
+    out["commit"] = " ".join(sorted(commits))
+    out["modified"] = any(
+        inputs[level]["modified"] or inputs[level].get("run_on", {}).get("modified", False)
+        for level in LEVELS
+    )
+    out["cpu"] = " | ".join(sorted({records[level]["cpu"] for level in LEVELS}))
+    out["image"] = " ".join(sorted({records[level]["image"] for level in LEVELS}))
+    return out
+
+
+def summary(rows: Sequence[Mapping[str, Any]]) -> Json:
+    """The counts of the manifest: the rule's verdicts on each judged quantity, the flagged cases
+    in all and by set, the levels run on and those whose run-on failed, and the check cases."""
+    sets: dict[str, dict[str, int]] = {}
+    for row in rows:
+        counts = sets.setdefault(row["set"], {"cases": 0, "flagged": 0})
+        counts["cases"] += 1
+        counts["flagged"] += int(row["flagged"])
+
+    def levels(column: str) -> dict[str, int]:
+        return {level: sum(level in row[column].split() for row in rows) for level in LEVELS}
+
+    return {
+        "cases": len(rows),
+        "flagged": sum(int(row["flagged"]) for row in rows),
+        "rule": {q: tally(row[f"{q}_rule"] for row in rows) for q in assess.JUDGED},
+        "sets": dict(sorted(sets.items())),
+        "ran_on": levels("ran_on"),
+        "run_on_failed": levels("run_on_failed"),
+        "check": [row["name"] for row in rows if row["check"]],
+    }
+
+
+def write_manifest(root: Path, target: Path) -> Json:
+    """Assess every solved case at its levels of record and write ``manifest.csv`` (in the design
+    table's order) and ``summary.json`` into ``target``; return the summary. A root with no
+    solved case is refused before anything is written."""
+    rows = [row for row in read_design() if solved(root, row.name)]
+    if not rows:
+        raise ValueError(f"no solved case in {root}: nothing written")
+    check = set(check_set(root))
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        folder = root / row.name
+        paths = level_paths(folder)
+        records = {
+            level: json.loads((folder / p / "run.json").read_text()) for level, p in paths.items()
+        }
+        inputs = {
+            level: json.loads((folder / p / "case.json").read_text()) for level, p in paths.items()
+        }
+        assessment = assess_case(root, row.name, paths)
+        failed = failed_run_ons(folder)
+        out.append(manifest_row(row, assessment, paths, records, inputs, row.name in check, failed))
+    with (target / "manifest.csv").open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=list(out[0]), lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(out)
+    counts = summary(out)
+    (target / "summary.json").write_text(json.dumps(counts, indent=2) + "\n")
+    return counts
+
+
+def apply_stop_rule(driver: Driver, order: Sequence[Case], levels: Sequence[str]) -> None:
+    """The stop rule on the solved cases of ``order``, once every case's chain has ended: assess
+    each at its caps, run the check cases and the missed levels of ``levels`` on, then assess
+    again at the levels of record and write the manifest beside the cases."""
+    root = driver.root
+    waiting = unended(root, order)
+    if waiting:
+        logging.warning(
+            "the stop rule waits: %d cases have a level with no result yet (%s%s)",
+            len(waiting),
+            ", ".join(waiting[:3]),
+            ", ..." if len(waiting) > 3 else "",
+        )
+        return
+    done = [row for row in order if solved(root, row.name)]
+    if len(done) < len(order):
+        logging.warning("%d cases failed for good and are not assessed", len(order) - len(done))
+    if not done:
+        return
+    at_caps = {row.name: assess_case(root, row.name, {}, AT_CAPS) for row in done}
+    missed = {name: assess.missed_levels(found) for name, found in at_caps.items()}
+    check = [name for name in check_set(root) if name in at_caps]
+    plan = run_on_plan(done, missed, check, levels)
+    logging.info(
+        "stop rule at the caps, %d cases: %s; missed levels %s; %d levels to run on to %d times "
+        "their caps: the %d check cases' and the missed %s levels",
+        len(done),
+        {q: tally(found["qoi"][q]["rule"] for found in at_caps.values()) for q in assess.JUDGED},
+        {level: sum(level in m for m in missed.values()) for level in LEVELS},
+        len(plan),
+        RUN_ON_FACTOR,
+        len(check),
+        "/".join(levels) or "no",
+    )
+    records = run_levels_on(driver, plan)
+    ran_on = sum(record["returncode"] == 0 and "segments" in record for record in records)
+    logging.info("run-ons ended: %d levels run on of %d", ran_on, len(plan))
+    if driver.stop.is_set():
+        return
+    counts = write_manifest(root, root)
+    logging.info(
+        "stop rule at the levels of record, %d cases: %s; %d flagged; manifest.csv in %s",
+        counts["cases"],
+        counts["rule"],
+        counts["flagged"],
+        root,
+    )
 
 
 def write_design(path: Path = DESIGN) -> None:
@@ -307,10 +672,29 @@ def main(argv: list[str]) -> None:
     queue.add_argument("--root", type=Path, default=BUILD, help="where the cases are written")
     queue.add_argument("--iterations", type=int, help="one cap for every level (a smoke run)")
     queue.add_argument("--workers", type=int, default=WORKERS, help="runs at once")
+    queue.add_argument(
+        "--run-on",
+        default=",".join(RUN_ON_LEVELS),
+        help="the levels whose misses run on, comma-separated (default: coarse,medium, decided "
+        "27 Nov; the check cases run on every level)",
+    )
+    manifest = commands.add_parser(
+        "manifest", help="assess the solved cases; write manifest.csv and summary.json here"
+    )
+    manifest.add_argument("--root", type=Path, default=BUILD, help="where the cases are")
     args = parser.parse_args(argv)
     if args.command == "design":
         write_design()
+    elif args.command == "manifest":
+        try:
+            counts = write_manifest(args.root.resolve(), HERE)
+        except ValueError as error:
+            sys.exit(str(error))
+        print(json.dumps({key: counts[key] for key in ("cases", "flagged", "rule")}))
     else:
+        run_on = tuple(level for level in args.run_on.split(",") if level)
+        if not set(run_on) <= set(LEVELS):
+            parser.error(f"--run-on takes levels of {', '.join(LEVELS)}, not {args.run_on}")
         caps = dict(ITERATIONS)
         if args.iterations is not None:
             caps = {level: int(args.iterations) for level in LEVELS}
@@ -324,7 +708,7 @@ def main(argv: list[str]) -> None:
             handlers=[logging.StreamHandler(sys.stdout), logging.FileHandler(root / "queue.log")],
         )
         try:
-            run(args.names, root, caps, args.workers)
+            run(args.names, root, caps, args.workers, run_on)
         except Exception:
             logging.exception("the driver failed")
             raise

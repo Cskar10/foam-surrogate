@@ -303,6 +303,7 @@ def run_queue(
     prepare: Callable[[Job], None],
     workers: int,
     engine: str = "podman",
+    stop: threading.Event | None = None,
 ) -> list[Record]:
     """Run chains of jobs as ``run_chains`` does, so that a queue that was stopped can be
     started again and go on where it was.
@@ -318,14 +319,15 @@ def run_queue(
     - SIGTERM or SIGINT (when called from the main thread): no new job starts, a level whose
       set-up was under way is left unrun, and within about a second the running containers are
       killed, which leaves their jobs to be done again; the queue then returns the records so
-      far. The handlers in place before are restored on return.
+      far. The handlers in place before are restored on return. ``stop``, if given, is the event
+      the signal sets, so the caller can tell a stopped queue from a finished one.
 
     Each job that ends is logged, with how many of the queue's jobs have ended; a job that ends
     without a result (``FINAL``) is logged as a warning.
     """
     root = Path(root).resolve()
     with _sole_queue(root):
-        return _queue(root, chains, prepare, workers, engine)
+        return _queue(root, chains, prepare, workers, engine, stop or threading.Event())
 
 
 @contextmanager
@@ -347,12 +349,12 @@ def _queue(
     prepare: Callable[[Job], None],
     workers: int,
     engine: str,
+    stop: threading.Event,
 ) -> list[Record]:
     """The body of ``run_queue``, on a root it holds."""
     removed = remove_containers(root, engine)
     if removed:
         log.warning("removed %d containers left by an earlier run of %s", removed, root)
-    stop = threading.Event()
     signals: list[int] = []
     total = sum(len(chain) for chain in chains)
     done = [0]

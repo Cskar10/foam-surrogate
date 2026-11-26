@@ -7,11 +7,12 @@
 
 Its containers and a log of the calls (``calls.log``) live under ``$FAKE_ENGINE_STATE``; a
 container is a file holding its label and the pid of the process that plays it. The solver
-writes a log line per iteration up to the controlDict's ``endTime`` and a last time folder with
-non-uniform U, p and nuTilda, sized by ``grid.json``. A case folder holding ``FAIL`` fails like
-a diverged solver (return code 13); one holding ``HANG`` runs until it is killed, after writing
-``hanging`` in the state folder. A file ``ps-fails`` in the state folder makes the next ``ps``
-fail, as an engine that is briefly unavailable would.
+writes a log line per iteration from its latest time folder (0 for a new case) up to the
+controlDict's ``endTime``, and a last time folder with non-uniform U, p and nuTilda, sized by
+``grid.json``. A case folder holding ``FAIL`` fails like a diverged solver (return code 13); one
+holding ``HANG`` runs until it is killed, after writing ``hanging`` in the state folder. A file
+``ps-fails`` in the state folder makes the next ``ps`` fail, as an engine that is briefly
+unavailable would.
 """
 
 from __future__ import annotations
@@ -56,7 +57,10 @@ def solve(folder: Path, log: str) -> int:
     match = re.search(r"^endTime\s+(\d+);", control, re.M)
     assert match is not None
     end = int(match.group(1))
-    lines = [f"Time = {i}\n\nExecutionTime = {0.01 * i:.2f} s\n" for i in range(1, end + 1)]
+    # A resumed run (no mesh check in its script) goes on from the latest time folder.
+    times = [int(path.name) for path in folder.iterdir() if path.is_dir() and path.name.isdigit()]
+    start = max(times, default=0)
+    lines = [f"Time = {i}\n\nExecutionTime = {0.01 * i:.2f} s\n" for i in range(start + 1, end + 1)]
     (folder / log).write_text("".join(lines) + "End\n")
     grid = json.loads((folder / "grid.json").read_text())
     last = folder / str(end)

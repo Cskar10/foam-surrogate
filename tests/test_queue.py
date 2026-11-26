@@ -306,3 +306,26 @@ def test_a_stop_signal_kills_the_running_containers_and_starts_nothing_new(
     assert [r["case"] for r in records] == ["a/coarse"]
     assert records[0]["returncode"] not in runner.FINAL  # so a later queue runs it again
     assert runner.containers(root.resolve(), command) == []
+
+
+def test_a_queue_tells_its_caller_whether_a_stop_signal_came(tmp_path: Path, engine: Engine):
+    # A caller with more to run after the queue (the dataset driver's run-ons) must know that
+    # the queue was stopped rather than finished, or it would start the next part after a stop.
+    finished = threading.Event()
+    runner.run_queue(
+        tmp_path / "one", chains("a"), preparer(tmp_path / "one"), 1, engine.path, stop=finished
+    )
+    assert not finished.is_set()
+
+    root = tmp_path / "two"
+    stopped = threading.Event()
+
+    def stop_once_solving() -> None:
+        wait_for(engine.state / "hanging")
+        os.kill(os.getpid(), signal.SIGTERM)
+
+    with stand_in_for_sigterm() as caught:
+        threading.Thread(target=stop_once_solving, daemon=True).start()
+        prepare = preparer(root, {"b/coarse": "HANG"})
+        runner.run_queue(root, chains("b"), prepare, 1, engine.path, stop=stopped)
+    assert caught == [] and stopped.is_set()
