@@ -3,8 +3,9 @@
     uv run --group plots python studies/naca0012/plot.py
 
 Reads ``check.json`` (written by ``check.py``) and the files under ``reference/``, and writes
-``naca0012.png``. The experiment is Ladson's (NASA TM 4074, 1988): Re = 6 million, Mach 0.15,
-transition tripped with three grit sizes. It is on the figure for context and carries no
+``naca0012.png``, and its right-hand panel alone, square and in larger type, as
+``naca0012-post.png``. The experiment is Ladson's (NASA TM 4074, 1988): Re = 6 million, Mach
+0.15, transition tripped with three grit sizes. It is on the figure for context and carries no
 tolerance: the check is code against code.
 """
 
@@ -23,6 +24,8 @@ import matplotlib
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.lines import Line2D  # noqa: E402
+from matplotlib.patches import Patch  # noqa: E402
 
 from foam_surrogate import tecplot  # noqa: E402
 
@@ -54,6 +57,84 @@ def points(check: dict[str, Any], quantity: str) -> list[dict[str, float]]:
             }
         )
     return out
+
+
+def tolerances(ax: Any, check: dict[str, Any], scale: float = 1.0) -> None:
+    """Each compared value's difference from NASA TMR, against the tolerance set before any run:
+    the extrapolated value (a cross) and the fine-grid value with its numerical uncertainty."""
+    labels: list[str] = []
+    for quantity in ("Cl", "Cd"):
+        for r in sorted(points(check, quantity), key=lambda r: r["alpha"]):
+            if r["tolerance_percent"] != r["tolerance_percent"]:  # absolute tolerance: not here
+                continue
+            y = len(labels)
+            labels.append(f"{quantity}, {r['alpha']:g} deg")
+            tolerance, reference = r["tolerance_percent"], r["reference"]
+            ax.barh(y, 2.0 * tolerance, left=-tolerance, height=0.55, color=BAND, zorder=1)
+            ax.errorbar(
+                100.0 * (r["fine"] - reference) / reference,
+                y,
+                xerr=100.0 * r["u_num"] / reference,
+                fmt="o",
+                color=OURS,
+                markersize=4 * scale,
+                capsize=4 * scale,
+                elinewidth=1.5 * scale,
+                zorder=3,
+            )
+            ax.plot(
+                100.0 * (r["compared"] - reference) / reference,
+                y,
+                "x",
+                color=OURS,
+                markersize=8 * scale,
+                markeredgewidth=1.6 * scale,
+                zorder=4,
+            )
+    ax.axvline(0.0, color=NASA, linewidth=1.2 * scale, zorder=2)
+    ax.set_yticks(range(len(labels)), labels)
+    ax.invert_yaxis()
+    ax.set_xlim(-7.0, 7.0)
+    ax.set_xlabel("Difference from NASA TMR, per cent")
+    ax.grid(True, axis="x", color="#d5d8dc", linewidth=0.6)
+    ax.set_axisbelow(True)
+
+
+def post(check: dict[str, Any]) -> None:
+    """The tolerance panel alone, square and in larger type, to be read on a phone."""
+    with plt.rc_context({"font.size": 15}):
+        fig, ax = plt.subplots(figsize=(7.2, 7.2), constrained_layout=True)
+        tolerances(ax, check, scale=1.8)
+        fig.suptitle(
+            "NACA 0012 at Re = 6 million: this project's CFD\nagainst NASA's reference values",
+            fontsize=17,
+        )
+        ax.set_title("Spalart-Allmaras; lift after the Mach 0.15 factor", fontsize=12)
+        handles = [
+            Patch(color=BAND, label="tolerance, set before any run"),
+            Line2D(
+                [],
+                [],
+                marker="x",
+                linestyle="none",
+                color=OURS,
+                markersize=13,
+                markeredgewidth=2.6,
+                label="extrapolated value: the one compared",
+            ),
+            Line2D(
+                [],
+                [],
+                marker="o",
+                color=OURS,
+                markersize=7,
+                linewidth=1.8,
+                label="fine grid, with its numerical uncertainty",
+            ),
+        ]
+        fig.legend(handles=handles, loc="outside lower center", frameon=False, fontsize=13)
+        fig.savefig(HERE / "naca0012-post.png", dpi=150, metadata={"Software": "foam-surrogate"})
+    print(f"wrote {HERE / 'naca0012-post.png'}")
 
 
 def main() -> None:
@@ -113,43 +194,8 @@ def main() -> None:
     axes[1].set_ylim(0.006, 0.027)
     axes[1].legend(frameon=False, fontsize=8, loc="upper left")
 
-    ax = axes[2]
-    labels: list[str] = []
-    for quantity in ("Cl", "Cd"):
-        for r in sorted(points(check, quantity), key=lambda r: r["alpha"]):
-            if r["tolerance_percent"] != r["tolerance_percent"]:  # absolute tolerance: not here
-                continue
-            y = len(labels)
-            labels.append(f"{quantity}, {r['alpha']:g} deg")
-            tolerance, reference = r["tolerance_percent"], r["reference"]
-            ax.barh(y, 2.0 * tolerance, left=-tolerance, height=0.55, color=BAND, zorder=1)
-            ax.errorbar(
-                100.0 * (r["fine"] - reference) / reference,
-                y,
-                xerr=100.0 * r["u_num"] / reference,
-                fmt="o",
-                color=OURS,
-                markersize=4,
-                capsize=4,
-                zorder=3,
-            )
-            ax.plot(
-                100.0 * (r["compared"] - reference) / reference,
-                y,
-                "x",
-                color=OURS,
-                markersize=8,
-                markeredgewidth=1.6,
-                zorder=4,
-            )
-    ax.axvline(0.0, color=NASA, linewidth=1.2, zorder=2)
-    ax.set_yticks(range(len(labels)), labels)
-    ax.invert_yaxis()
-    ax.set_xlim(-7.0, 7.0)
-    ax.set_xlabel("Difference from NASA TMR, per cent")
-    ax.set_title("Shaded: the tolerance set before any run", fontsize=9)
-    ax.grid(True, axis="x", color="#d5d8dc", linewidth=0.6)
-    ax.set_axisbelow(True)
+    tolerances(axes[2], check)
+    axes[2].set_title("Shaded: the tolerance set before any run", fontsize=9)
 
     fig.suptitle(
         "NACA 0012, Re = 6 million, Spalart-Allmaras: simpleFoam on this project's grids "
@@ -158,6 +204,7 @@ def main() -> None:
     )
     fig.savefig(HERE / "naca0012.png", dpi=150, metadata={"Software": "foam-surrogate"})
     print(f"wrote {HERE / 'naca0012.png'}")
+    post(check)
 
 
 if __name__ == "__main__":

@@ -61,8 +61,6 @@
           "phi_ext": 0.009545242289458827,
           "u_num": 9.522084800889698e-05,
           "u_num_relative": 0.00990763005715683,
-          "clean_pass": true,
-          "blocking": [],
           "levels": {
             "coarse": {
               "u_it": 6.283430600047962e-08,
@@ -96,8 +94,6 @@
           "phi_ext": -0.4377576544144247,
           "u_num": 0.0006616230030309204,
           "u_num_relative": 0.0015132207093465863,
-          "clean_pass": true,
-          "blocking": [],
           "levels": {
             "coarse": {
               "u_it": 1.9076737499956753e-06,
@@ -127,18 +123,10 @@
             "coarse": -0.001215922312885
           },
           "verdict": "oscillatory_convergence",
-          "observed_order": 5.877061439941919,
+          "observed_order": null,
           "phi_ext": null,
           "u_num": 1.5616674430500143e-05,
           "u_num_relative": 0.012749222072049978,
-          "clean_pass": false,
-          "blocking": [
-            "convergence ratio R = -0.1365: oscillatory convergence (-1 < R < 0)",
-            "observed order p = 5.877 is outside [0.5, 4] for a formal order of 2, so Fs = 3 is used",
-            "oscillatory convergence: the Richardson GCI assumes monotonic behaviour, so the uncertainty is a spread bound, 3 x (max - min)/(n - 1), and the Richardson numbers are shown for reference only",
-            "level fine: u_it = 3.23e-07 is 0.0207 of the discretisation uncertainty U = 1.56e-05, more than 1/100 (ASME V&V 20, para. 2-4): iterative error may contaminate the grid study",
-            "level coarse: u_it = 4.42e-07 is 0.0283 of the discretisation uncertainty U = 1.56e-05, more than 1/100 (ASME V&V 20, para. 2-4): iterative error may contaminate the grid study"
-          ],
           "levels": {
             "coarse": {
               "u_it": 4.423150565000065e-07,
@@ -205,8 +193,6 @@
           "phi_ext": 0.010210668207120237,
           "u_num": 0.00013049134381397,
           "u_num_relative": 0.012673779224995864,
-          "clean_pass": true,
-          "blocking": [],
           "levels": {
             "coarse": {
               "u_it": 4.297325500047383e-08,
@@ -240,8 +226,6 @@
           "phi_ext": 0.6536520581427862,
           "u_num": 0.0013474158331075185,
           "u_num_relative": 0.002064770545605173,
-          "clean_pass": true,
-          "blocking": [],
           "levels": {
             "coarse": {
               "u_it": 5.985236299965724e-06,
@@ -275,11 +259,6 @@
           "phi_ext": null,
           "u_num": null,
           "u_num_relative": null,
-          "clean_pass": false,
-          "blocking": [
-            "convergence ratio R = (phi2 - phi1)/(phi3 - phi2) = 1.321: R >= ln r21 / ln r32 = 1.06, monotonic divergence (Eca and Hoekstra 2014)",
-            "the solution is not grid-converged, so no GCI is given"
-          ],
           "levels": {
             "coarse": {
               "u_it": 1.281331190001317e-06,
@@ -346,8 +325,6 @@
           "phi_ext": 0.014671039387440073,
           "u_num": 0.0005971161047421569,
           "u_num_relative": 0.0395656344997017,
-          "clean_pass": true,
-          "blocking": [],
           "levels": {
             "coarse": {
               "u_it": 1.164144199997108e-07,
@@ -381,8 +358,6 @@
           "phi_ext": 1.4828533483896003,
           "u_num": 0.0020933913380882956,
           "u_num_relative": 0.0014129213961175076,
-          "clean_pass": true,
-          "blocking": [],
           "levels": {
             "coarse": {
               "u_it": 7.458473500032703e-06,
@@ -416,11 +391,6 @@
           "phi_ext": -0.0867573866573003,
           "u_num": 4.747343999177716e-05,
           "u_num_relative": 0.0005472207152919351,
-          "clean_pass": false,
-          "blocking": [
-            "observed order p = 4.784 is outside [0.5, 4] for a formal order of 2, so Fs = 3 is used",
-            "level coarse: u_it = 1.53e-06 is 0.0323 of the discretisation uncertainty U = 4.75e-05, more than 1/100 (ASME V&V 20, para. 2-4): iterative error may contaminate the grid study"
-          ],
           "levels": {
             "coarse": {
               "u_it": 1.5318680949977237e-06,
@@ -487,8 +457,6 @@
           "phi_ext": 0.017785505274095215,
           "u_num": 0.0005055088526438724,
           "u_num_relative": 0.02807550594522694,
-          "clean_pass": true,
-          "blocking": [],
           "levels": {
             "coarse": {
               "u_it": 2.4340685499980863e-07,
@@ -522,10 +490,6 @@
           "phi_ext": 1.3660323331000852,
           "u_num": 0.002919382981940878,
           "u_num_relative": 0.00213738266465048,
-          "clean_pass": false,
-          "blocking": [
-            "observed order p = 5.523 is outside [0.5, 4] for a formal order of 2, so Fs = 3 is used"
-          ],
           "levels": {
             "coarse": {
               "u_it": 1.1909628500061942e-05,
@@ -555,16 +519,10 @@
             "coarse": -0.06644008777569
           },
           "verdict": "oscillatory_convergence",
-          "observed_order": 18.526624266775563,
+          "observed_order": null,
           "phi_ext": null,
           "u_num": 0.0007669776681600016,
           "u_num_relative": 0.011455908070841951,
-          "clean_pass": false,
-          "blocking": [
-            "convergence ratio R = -0.001961: oscillatory convergence (-1 < R < 0)",
-            "observed order p = 18.53 is outside [0.5, 4] for a formal order of 2, so Fs = 3 is used",
-            "oscillatory convergence: the Richardson GCI assumes monotonic behaviour, so the uncertainty is a spread bound, 3 x (max - min)/(n - 1), and the Richardson numbers are shown for reference only"
-          ],
           "levels": {
             "coarse": {
               "u_it": 2.2285997099968924e-06,
@@ -631,8 +589,6 @@
           "phi_ext": 0.02127712033793485,
           "u_num": 0.0006817827814446063,
           "u_num_relative": 0.031308243778084485,
-          "clean_pass": true,
-          "blocking": [],
           "levels": {
             "coarse": {
               "u_it": 6.686789500061352e-08,
@@ -666,8 +622,6 @@
           "phi_ext": 1.7045580679743888,
           "u_num": 0.002655792322132459,
           "u_num_relative": 0.0015599556418913743,
-          "clean_pass": true,
-          "blocking": [],
           "levels": {
             "coarse": {
               "u_it": 1.0162041500061392e-05,
@@ -701,10 +655,6 @@
           "phi_ext": -0.17332625950173897,
           "u_num": 0.00017264973417375088,
           "u_num_relative": 0.0009968912100936185,
-          "clean_pass": false,
-          "blocking": [
-            "level coarse: u_it = 2.07e-06 is 0.012 of the discretisation uncertainty U = 0.000173, more than 1/100 (ASME V&V 20, para. 2-4): iterative error may contaminate the grid study"
-          ],
           "levels": {
             "coarse": {
               "u_it": 2.072419949997184e-06,

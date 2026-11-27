@@ -14,6 +14,7 @@ import pytest
 from foam_verify.study import load_study
 
 from foam_surrogate import extract
+from foam_surrogate.readme import markers, readme_block, with_block
 
 STUDY = Path(__file__).resolve().parent.parent / "studies" / "timing"
 CASES = ("t08-am4-re2", "2412-a4-re3", "4412-a10-re6", "6218-a8-re4", "6610-a10-re2")
@@ -77,14 +78,14 @@ def test_the_budget_covers_the_planned_dataset() -> None:
 
 
 def test_readme_carries_the_text_of_the_summary() -> None:
-    generate = script()
     readme = (STUDY / "README.md").read_text()
-    block = generate.readme_block((STUDY / "timings.md").read_text())
-    assert f"{generate.BEGIN}\n\n{block}\n{generate.END}" in readme
+    block = readme_block((STUDY / "timings.md").read_text())
+    begin, end = markers("timings.md")
+    assert f"{begin}\n\n{block}\n{end}" in readme
     assert len([line for line in block.splitlines() if line.startswith("|")]) > 30
-    assert generate.with_block(readme, block) == readme
+    assert with_block(readme, "timings.md", block) == readme
     with pytest.raises(ValueError, match="markers"):
-        generate.with_block("no markers here", block)
+        with_block("no markers here", "timings.md", block)
 
 
 def test_the_costed_cases_ran_with_as_many_at_once_as_stated() -> None:

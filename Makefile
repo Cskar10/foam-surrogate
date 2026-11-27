@@ -1,4 +1,4 @@
-.PHONY: setup setup-ml test lint fmt typecheck ci gpu-check naca0012 timing
+.PHONY: setup setup-ml test lint fmt typecheck ci gpu-check naca0012 timing dataset-summary plots
 
 setup:
 	uv sync
@@ -46,3 +46,13 @@ naca0012:
 # the throughput test and the dataset size, into studies/timing/timings.{json,md} and its README.
 timing:
 	uv run python studies/timing/generate.py summary
+
+# The dataset's counts in words (summary.md and its README) from the committed manifests, no
+# solver output needed.
+dataset-summary:
+	uv run python studies/dataset/generate.py summary
+
+# The figures of the studies (the plots group: matplotlib), from their committed results.
+plots:
+	uv run --group plots python studies/naca0012/plot.py
+	uv run --group plots python studies/dataset/plot.py

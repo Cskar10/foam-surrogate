@@ -1,17 +1,32 @@
 {
   "cases": 790,
-  "flagged": 346,
+  "flagged": 266,
   "rule": {
     "Cd": {
-      "miss": 146,
+      "miss": 126,
       "no U_num": 1,
-      "pass": 643
+      "pass": 663
     },
     "Cl": {
-      "miss": 307,
-      "no U_num": 27,
-      "pass": 456
+      "miss": 219,
+      "no U_num": 29,
+      "pass": 542
     }
+  },
+  "missed": {
+    "coarse": 110,
+    "medium": 88,
+    "fine": 237
+  },
+  "left": {
+    "coarse": 9,
+    "medium": 4,
+    "fine": 227
+  },
+  "run_on_hours": {
+    "coarse": 0.11940833333333332,
+    "medium": 0.10871805555555555,
+    "fine": 14.897018287037037
   },
   "sets": {
     "230xx": {
@@ -20,29 +35,29 @@
     },
     "high-alpha": {
       "cases": 30,
-      "flagged": 1
+      "flagged": 0
     },
     "test": {
       "cases": 150,
-      "flagged": 65
+      "flagged": 50
     },
     "thick": {
       "cases": 30,
-      "flagged": 28
+      "flagged": 19
     },
     "train": {
       "cases": 500,
-      "flagged": 217
+      "flagged": 167
     },
     "validation": {
       "cases": 50,
-      "flagged": 24
+      "flagged": 19
     }
   },
   "ran_on": {
-    "coarse": 0,
-    "medium": 0,
-    "fine": 0
+    "coarse": 241,
+    "medium": 143,
+    "fine": 10
   },
   "run_on_failed": {
     "coarse": 0,
@@ -60,5 +75,18 @@
     "test-009",
     "test-020",
     "test-134"
-  ]
+  ],
+  "assessed_with": {
+    "foam_verify": "0.1.0",
+    "foam_verify_commit": "d9c875d9daf682ce95c46506a11c507294b88de7",
+    "judged": [
+      "Cd",
+      "Cl"
+    ],
+    "tail": 0.3333333333333333,
+    "u_it_limit": 0.01,
+    "tail_limit": 0.1,
+    "run_on_factor": 2,
+    "check_cases": 10
+  }
 }

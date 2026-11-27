@@ -10,7 +10,7 @@ Caps: coarse 4,000, medium 3,000, fine 3,000 iterations. Ratios are coarse / med
 |---|---|---|---|---|---|---|---|---|
 | t08-am4-re2 | Cd | 0.00961086 | 0.99% | 2.22 | monotonic convergence | 0.001 / 0.000 / 0.001 | 0.007 / 0.002 / 0.005 | pass |
 | t08-am4-re2 | Cl | -0.437228 | 0.15% | 1.89 | monotonic convergence | 0.003 / 0.001 / 0.002 | 0.022 / 0.005 / 0.005 | pass |
-| t08-am4-re2 | Cm | -0.00122491 | 1.27% | 5.88 | oscillatory convergence | 0.028 / 0.007 / 0.021 | 0.227 / 0.039 / 0.028 | not judged |
+| t08-am4-re2 | Cm | -0.00122491 | 1.27% | none | oscillatory convergence | 0.028 / 0.007 / 0.021 | 0.227 / 0.039 / 0.028 | not judged |
 | 2412-a4-re3 | Cd | 0.0102962 | 1.27% | 2.30 | monotonic convergence | 0.000 / 0.000 / 0.000 | 0.001 / 0.001 / 0.002 | pass |
 | 2412-a4-re3 | Cl | 0.652574 | 0.21% | 1.59 | monotonic convergence | 0.004 / 0.001 / 0.001 | 0.036 / 0.003 / 0.004 | pass |
 | 2412-a4-re3 | Cm | -0.0447761 | none | none | divergence | none / none / none | none / none / none | not judged |
@@ -19,7 +19,7 @@ Caps: coarse 4,000, medium 3,000, fine 3,000 iterations. Ratios are coarse / med
 | 4412-a10-re6 | Cm | -0.0867537 | 0.05% | 4.78 | monotonic convergence | 0.032 / 0.004 / 0.009 | 0.300 / 0.009 / 0.035 | not judged |
 | 6218-a8-re4 | Cd | 0.0180053 | 2.81% | 3.00 | monotonic convergence | 0.000 / 0.000 / 0.000 | 0.005 / 0.001 / 0.002 | pass |
 | 6218-a8-re4 | Cl | 1.36587 | 0.21% | 5.52 | monotonic convergence | 0.004 / 0.001 / 0.001 | 0.029 / 0.021 / 0.021 | pass |
-| 6218-a8-re4 | Cm | -0.0669504 | 1.15% | 18.53 | oscillatory convergence | 0.003 / 0.001 / 0.001 | 0.021 / 0.013 / 0.014 | not judged |
+| 6218-a8-re4 | Cm | -0.0669504 | 1.15% | none | oscillatory convergence | 0.003 / 0.001 / 0.001 | 0.021 / 0.013 / 0.014 | not judged |
 | 6610-a10-re2 | Cd | 0.0217765 | 3.13% | 2.13 | monotonic convergence | 0.000 / 0.000 / 0.000 | 0.001 / 0.000 / 0.005 | pass |
 | 6610-a10-re2 | Cl | 1.70248 | 0.16% | 2.03 | monotonic convergence | 0.004 / 0.000 / 0.000 | 0.034 / 0.006 / 0.017 | pass |
 | 6610-a10-re2 | Cm | -0.173188 | 0.10% | 1.36 | monotonic convergence | 0.012 / 0.000 / 0.001 | 0.107 / 0.016 / 0.033 | not judged |

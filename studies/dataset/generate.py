@@ -4,6 +4,7 @@
     uv run python studies/dataset/generate.py run [case ...] [--root DIR] [--workers N]
                                                   [--iterations N] [--run-on LEVELS]
     uv run python studies/dataset/generate.py manifest [--root DIR]
+    uv run python studies/dataset/generate.py summary
 
 ``design`` writes ``design.csv``, or checks that the one there is the same draw; it never writes
 over it. The design table is the dataset's definition: everything downstream reads it, so scipy,
@@ -20,8 +21,13 @@ Once every case's chain has ended, ``run`` applies the stop rule (``foam_surroga
 to the solved cases: it assesses each at its caps, runs on to twice their caps the check cases'
 levels and the missed levels of ``--run-on`` (coarse and medium by default), each in a copy
 beside the level, and assesses again at the levels of record, writing ``manifest.csv`` and
-``summary.json`` in the root. ``manifest`` does the last step alone and writes the two files
-here, where they are committed.
+``summary.json`` in the root.
+
+``manifest`` assesses a root holding every designed case (``build/``), at the caps and at the
+levels of record, and writes here, where they are committed: the two manifests
+(``manifest-caps.csv``, ``manifest.csv``), their counts (``summary-caps.json``,
+``summary.json``) and the counts' text (``summary.md``, and the same between the README's
+markers). ``summary`` writes the text again from the committed manifests alone.
 """
 
 from __future__ import annotations
@@ -29,6 +35,8 @@ from __future__ import annotations
 import argparse
 import csv
 import fcntl
+import importlib.metadata
+import io
 import json
 import logging
 import math
@@ -43,9 +51,12 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, NamedTuple
 
+import foam_verify
+
 from foam_surrogate import assess, case, extract, polymesh, runner
 from foam_surrogate.cgrid import LEVELS, GridFamily, generate
 from foam_surrogate.geometry import Naca4, Naca5, Section
+from foam_surrogate.readme import readme_block, with_block
 
 HERE = Path(__file__).resolve().parent
 DESIGN = HERE / "design.csv"
@@ -535,7 +546,10 @@ def manifest_row(
             out[f"{quantity}_{level}_u_it_ratio"] = ratios["u_it_ratio"]
             out[f"{quantity}_{level}_tail_ratio"] = ratios["tail_ratio"]
     out["flagged"] = any(assessment["qoi"][q]["rule"] != "pass" for q in assess.JUDGED)
-    out["core_seconds"] = sum(assessment["levels"][level]["solver_seconds"] for level in LEVELS)
+    out["missed"] = " ".join(assess.missed_levels(assessment))
+    out["flag_reason"] = assess.flag_reason(assessment)
+    # math.fsum, not sum: Python 3.12's sum() compensates float rounding and 3.11's does not
+    out["core_seconds"] = math.fsum(assessment["levels"][lv]["solver_seconds"] for lv in LEVELS)
     commits = {inputs[level]["commit"] for level in LEVELS}
     commits |= {inputs[level]["run_on"]["commit"] for level in LEVELS if "run_on" in inputs[level]}
     out["commit"] = " ".join(sorted(commits))
@@ -548,9 +562,18 @@ def manifest_row(
     return out
 
 
+def left_on(row: Mapping[str, Any], level: str) -> bool:
+    """Whether ``level`` misses in ``row`` with its run-on still to come: it has not run on, nor
+    failed to (a level runs on once)."""
+    done = f"{row['ran_on']} {row['run_on_failed']}".split()
+    return level in row["missed"].split() and level not in done
+
+
 def summary(rows: Sequence[Mapping[str, Any]]) -> Json:
-    """The counts of the manifest: the rule's verdicts on each judged quantity, the flagged cases
-    in all and by set, the levels run on and those whose run-on failed, and the check cases."""
+    """The counts of the manifest: the rule's verdicts on each judged quantity, the levels that
+    miss, those left to run on and the hours that would take (a run-on costs a level's solver
+    seconds again, 12 at once), the flagged cases in all and by set, the levels run on and those
+    whose run-on failed, and the check cases."""
     sets: dict[str, dict[str, int]] = {}
     for row in rows:
         counts = sets.setdefault(row["set"], {"cases": 0, "flagged": 0})
@@ -560,10 +583,17 @@ def summary(rows: Sequence[Mapping[str, Any]]) -> Json:
     def levels(column: str) -> dict[str, int]:
         return {level: sum(level in row[column].split() for row in rows) for level in LEVELS}
 
+    def hours(level: str) -> float:
+        left = [row[f"{level}_solver_seconds"] for row in rows if left_on(row, level)]
+        return math.fsum(left) / WORKERS / 3600  # the same on every Python, as core_seconds
+
     return {
         "cases": len(rows),
         "flagged": sum(int(row["flagged"]) for row in rows),
         "rule": {q: tally(row[f"{q}_rule"] for row in rows) for q in assess.JUDGED},
+        "missed": levels("missed"),
+        "left": {level: sum(left_on(row, level) for row in rows) for level in LEVELS},
+        "run_on_hours": {level: hours(level) for level in LEVELS},
         "sets": dict(sorted(sets.items())),
         "ran_on": levels("ran_on"),
         "run_on_failed": levels("run_on_failed"),
@@ -571,33 +601,422 @@ def summary(rows: Sequence[Mapping[str, Any]]) -> Json:
     }
 
 
-def write_manifest(root: Path, target: Path) -> Json:
-    """Assess every solved case at its levels of record and write ``manifest.csv`` (in the design
-    table's order) and ``summary.json`` into ``target``; return the summary. A root with no
-    solved case is refused before anything is written."""
+def assessed_with() -> Json:
+    """What the verdicts are worked out with: foam-verify's version and the commit it is installed
+    from, and the stop rule's parameters."""
+    origin = importlib.metadata.distribution("foam-verify").read_text("direct_url.json")
+    vcs = json.loads(origin or "{}").get("vcs_info", {})
+    return {
+        "foam_verify": foam_verify.__version__,
+        "foam_verify_commit": vcs.get("commit_id"),
+        "judged": list(assess.JUDGED),
+        "tail": assess.TAIL,
+        "u_it_limit": assess.U_IT_LIMIT,
+        "tail_limit": assess.TAIL_LIMIT,
+        "run_on_factor": RUN_ON_FACTOR,
+        "check_cases": CHECK_COUNT,
+    }
+
+
+#: The manifest's columns that hold text and those that hold a yes or no; the others hold numbers,
+#: blank where there is none.
+TEXT = (
+    *("name", "set", "family", "ran_on", "run_on_failed", "missed", "flag_reason"),
+    *("commit", "cpu", "image"),
+)
+FLAGS = ("check", "flagged", "modified")
+
+
+def cell(column: str, text: str) -> Any:
+    """A manifest cell as the value ``manifest_row`` gave it."""
+    if column in FLAGS:
+        return text == "True"
+    if column in TEXT or column.endswith(("_verdict", "_rule")):
+        return text
+    if text == "":
+        return None
+    return int(text) if column == "seed" or column.endswith("_iterations") else float(text)
+
+
+def read_manifest(text: str) -> list[Json]:
+    """The rows of a manifest's CSV text, each cell as the value ``manifest_row`` gave it."""
+    rows = csv.DictReader(io.StringIO(text))
+    return [{column: cell(column, value) for column, value in row.items()} for row in rows]
+
+
+def manifest_csv(rows: Sequence[Mapping[str, Any]]) -> str:
+    """The CSV text of a manifest, a row a case in the order given."""
+    out = io.StringIO()
+    writer = csv.DictWriter(out, fieldnames=list(rows[0]), lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    return out.getvalue()
+
+
+def manifest_rows(root: Path, at_caps: bool = False) -> list[Json]:
+    """Every solved case of ``root`` assessed at its levels of record, in the design table's order;
+    with ``at_caps``, each level at its cap instead, the state the run-ons started from. A root
+    with no solved case is refused."""
     rows = [row for row in read_design() if solved(root, row.name)]
     if not rows:
         raise ValueError(f"no solved case in {root}: nothing written")
     check = set(check_set(root))
-    out: list[dict[str, Any]] = []
+    plain = {level: level for level in LEVELS}
+    out: list[Json] = []
     for row in rows:
         folder = root / row.name
-        paths = level_paths(folder)
+        paths = plain if at_caps else level_paths(folder)
         records = {
             level: json.loads((folder / p / "run.json").read_text()) for level, p in paths.items()
         }
         inputs = {
             level: json.loads((folder / p / "case.json").read_text()) for level, p in paths.items()
         }
-        assessment = assess_case(root, row.name, paths)
-        failed = failed_run_ons(folder)
+        assessment = assess_case(root, row.name, paths, AT_CAPS if at_caps else STUDY)
+        failed = [] if at_caps else failed_run_ons(folder)
         out.append(manifest_row(row, assessment, paths, records, inputs, row.name in check, failed))
-    with (target / "manifest.csv").open("w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=list(out[0]), lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(out)
-    counts = summary(out)
-    (target / "summary.json").write_text(json.dumps(counts, indent=2) + "\n")
+    return out
+
+
+def write_table(target: Path, rows: Sequence[Mapping[str, Any]], suffix: str = "") -> Json:
+    """Write the manifest of ``rows`` into ``target`` as ``manifest{suffix}.csv``, and its counts
+    (worked out from the CSV as written) with what they were worked out with as
+    ``summary{suffix}.json``; return the counts."""
+    text = manifest_csv(rows)
+    counts = {**summary(read_manifest(text)), "assessed_with": assessed_with()}
+    (target / f"manifest{suffix}.csv").write_text(text)
+    (target / f"summary{suffix}.json").write_text(json.dumps(counts, indent=2) + "\n")
+    return counts
+
+
+def write_manifest(root: Path, target: Path, at_caps: bool = False) -> Json:
+    """Assess every solved case at its levels of record and write ``manifest.csv`` (in the design
+    table's order) and ``summary.json`` into ``target``; return the summary. With ``at_caps``,
+    assess each level at its cap instead, into ``manifest-caps.csv`` and ``summary-caps.json``. A
+    root with no solved case is refused before anything is written."""
+    return write_table(target, manifest_rows(root, at_caps), "-caps" if at_caps else "")
+
+
+#: The judged quantities by name, for the text.
+NAMES = {"Cd": "drag", "Cl": "lift"}
+
+
+def summary_text(
+    caps_rows: Sequence[Mapping[str, Any]],
+    rows: Sequence[Mapping[str, Any]],
+    sized: Mapping[str, Any],
+) -> str:
+    """The dataset's counts in Markdown, the README's numbers: from the manifest at the caps and
+    the one at the levels of record (as ``read_manifest`` gives them) and the size the timing
+    study set (its ``timings.json``)."""
+    caps, final = summary(caps_rows), summary(rows)
+    at_caps = {row["name"]: row for row in caps_rows}
+
+    def verdicts(counts: Json) -> list[str]:
+        lines = ["| Quantity | pass | miss | no U_num |", "|---|---|---|---|"]
+        for q in assess.JUDGED:
+            n = counts["rule"][q]
+            lines.append(
+                f"| {q} | {n.get('pass', 0)} | {n.get('miss', 0)} | {n.get('no U_num', 0)} |"
+            )
+        return lines
+
+    def hours(seconds: float) -> str:
+        return f"{seconds / WORKERS / 3600:.1f}"
+
+    def no_u_num(row: Mapping[str, Any]) -> bool:
+        return any(row[f"{q}_rule"] == "no U_num" for q in assess.JUDGED)
+
+    def split(found: Sequence[Mapping[str, Any]]) -> tuple[int, int]:
+        """Of the flagged cases of ``found``, those with no U_num on lift or drag, and how many
+        of those also miss on a level."""
+        none = [row for row in found if row["flagged"] and no_u_num(row)]
+        return len(none), sum(bool(row["missed"]) for row in none)
+
+    # at the caps
+    none_caps, also_caps = split(caps_rows)
+    run_on = caps["run_on_hours"]
+    # the run-ons: each level that ran on, forecast at its solver seconds at the cap
+    ran = [(row, level) for row in rows for level in row["ran_on"].split()]
+
+    def cap_seconds(row: Mapping[str, Any], level: str) -> float:
+        return at_caps[row["name"]][f"{level}_solver_seconds"]
+
+    forecast_check = math.fsum(cap_seconds(r, lv) for r, lv in ran if r["check"])
+    forecast_rest = math.fsum(cap_seconds(r, lv) for r, lv in ran if not r["check"])
+    took = math.fsum(r[f"{lv}_solver_seconds"] - cap_seconds(r, lv) for r, lv in ran)
+    failed = sum(final["run_on_failed"].values())
+    # at the levels of record: what became of each flagged case's missed levels
+    flagged_caps = {row["name"] for row in caps_rows if row["flagged"]}
+    flagged = {row["name"] for row in rows if row["flagged"]}
+    none, also = split(rows)
+    kinds = {
+        "untouched": "miss on a coarse or medium level that did not run on",
+        "after": "still miss on a level that ran on",
+        "failed": "miss on a level whose run-on failed",
+        "fine": "miss on the fine level alone, which did not run on",
+    }
+
+    def kind(row: Mapping[str, Any]) -> str:
+        """The first of ``kinds`` that a flagged case with a U_num on lift and drag falls in."""
+        missed = row["missed"].split()
+        if any(left_on(row, level) for level in ("coarse", "medium")):
+            return "untouched"
+        if any(level in row["ran_on"].split() for level in missed):
+            return "after"
+        if any(level in row["run_on_failed"].split() for level in missed):
+            return "failed"
+        return "fine"  # what is left: the fine level, which did not run on
+
+    judged = [row for row in rows if row["flagged"] and not no_u_num(row)]
+    found = Counter(kind(row) for row in judged)
+    both = sum(
+        kind(row) == "untouched"
+        and any(level in row["ran_on"].split() for level in row["missed"].split())
+        for row in judged
+    )
+    first = (
+        [f"{found['untouched']} {kinds['untouched']} ({both} of them also {kinds['after']})"]
+        if found["untouched"]
+        else []
+    )
+    rest = [f"{found[key]} {kinds[key]}" for key in ("after", "failed", "fine") if found[key]]
+    rest_told = " and ".join([", ".join(rest[:-1]), rest[-1]] if len(rest) > 1 else rest)
+    told = "; of the rest, ".join([*first, rest_told] if rest else first)
+    left = final["left"]
+    untouched = [(r, lv) for r in rows for lv in ("coarse", "medium") if left_on(r, lv)]
+    # passed at its cap: judged there (lift and drag had a U_num) and not missed
+    passed = sum(
+        lv not in at_caps[r["name"]]["missed"].split() and not no_u_num(at_caps[r["name"]])
+        for r, lv in untouched
+    )
+    # the levels whose misses ran on, beside the check cases': --run-on's
+    others = [lv for lv in LEVELS if any(lv in r["ran_on"].split() for r in rows if not r["check"])]
+    lines = [
+        "# The dataset's counts",
+        "",
+        "Written by `generate.py summary` (which `generate.py manifest` runs too) from "
+        "`manifest-caps.csv` and `manifest.csv`, with the size from the timing study's "
+        "`timings.json`.",
+        "",
+        "## At the caps",
+        "",
+        "Every level at its cap, before any run-on:",
+        "",
+        *verdicts(caps),
+        "",
+        f"{caps['flagged']} of the {caps['cases']} cases are flagged: {none_caps} have no U_num "
+        f"on lift or drag ({also_caps} of them also miss on a level), and "
+        f"{caps['flagged'] - none_caps} more miss on a level. The levels that miss: "
+        + ", ".join(f"{level} {caps['missed'][level]}" for level in LEVELS)
+        + ". Running each on to twice its cap costs about its solver seconds again: "
+        f"{math.fsum(run_on.values()):.1f} hours at {WORKERS} at once ("
+        + ", ".join(f"{level} {run_on[level]:.1f}" for level in LEVELS)
+        + ").",
+        "",
+        "## The run-ons",
+        "",
+        f"{len(ran)} levels ran on ("
+        + ", ".join(f"{level} {final['ran_on'][level]}" for level in LEVELS)
+        + f"): every level of the {len(final['check'])} check cases, forecast at "
+        f"{hours(forecast_check)} hours, and the {' and '.join(others) or 'no'} levels of the "
+        f"others that missed at the caps, {hours(forecast_rest)} hours; "
+        f"{hours(forecast_check + forecast_rest)} hours in all. They "
+        f"took {hours(took)} hours (their own solver seconds at {WORKERS} at once), and "
+        f"{failed or 'none'} failed.",
+        "",
+        "## At the levels of record",
+        "",
+        "Each level at its run-on copy once that ran on, else at its cap:",
+        "",
+        *verdicts(final),
+        "",
+        f"{final['flagged']} of the {final['cases']} cases are flagged ({caps['flagged']} at the "
+        f"caps): {len(flagged_caps - flagged)} cleared and {len(flagged - flagged_caps) or 'none'} "
+        f"newly flagged. Of the {final['flagged']}, {none} have no U_num on lift or drag ({also} "
+        f"of them also miss on a level). Of the other {final['flagged'] - none}, {told}.",
+        "",
+        "The levels that miss and have not run on: "
+        + ", ".join(
+            f"{level} {left[level]} ({final['run_on_hours'][level]:.1f} hours)" for level in LEVELS
+        )
+        + "."
+        + (
+            f" {passed} of the {len(untouched)} coarse and medium ones passed at the caps and "
+            "missed once another level of their case had run on and moved U_num: the run-ons are "
+            "planned once, from the misses at the caps."
+            if untouched
+            else ""
+        ),
+        "",
+        "| Set | Cases | Flagged at the caps | Flagged |",
+        "|---|---|---|---|",
+        *(
+            f"| {name} | {final['sets'][name]['cases']} | {caps['sets'][name]['flagged']} | "
+            f"{final['sets'][name]['flagged']} |"
+            for name in SETS
+            if name in final["sets"]
+        ),
+        "",
+    ]
+    lines += check_text(caps_rows, rows)
+    case_seconds = math.fsum(row["core_seconds"] for row in caps_rows) / len(caps_rows)
+    caps_hours = math.fsum(row["core_seconds"] for row in caps_rows) / 3600
+    lines += [
+        "## Cost",
+        "",
+        f"A case cost {case_seconds:,.0f} core-seconds at its caps (the solver seconds of its "
+        f"three levels, the mean of the {len(caps_rows)}), against the "
+        f"{sized['case_seconds']:,.0f} the dataset was sized on at {sized['concurrency']} at once "
+        f"(`timings.json`): {case_seconds / sized['case_seconds'] - 1:.0%} more. In all, "
+        f"{caps_hours:,.0f} core-hours at the caps and {took / 3600:,.0f} more for the run-ons.",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def check_text(
+    caps_rows: Sequence[Mapping[str, Any]], rows: Sequence[Mapping[str, Any]]
+) -> list[str]:
+    """The stop-rule check in Markdown: for each check case, lift's and drag's verdicts, how far
+    φ_ext moved against U_num at the caps and of record, how U_num changed, and the observed
+    orders, at the caps and at the levels of record."""
+    at_caps = {row["name"]: row for row in caps_rows}
+    check = [row for row in rows if row["check"]]
+    complete = [row for row in check if set(row["ran_on"].split()) == set(LEVELS)]
+
+    def change(row: Mapping[str, Any], q: str) -> float | None:
+        before, after = at_caps[row["name"]][f"{q}_phi_ext"], row[f"{q}_phi_ext"]
+        return None if before is None or after is None else abs(after - before)
+
+    def ratio(top: float | None, bottom: float | None) -> str:
+        return "none" if top is None or not bottom else f"{top / bottom:.2f}"
+
+    def rule(row: Mapping[str, Any], q: str) -> str:
+        """The rule's verdict, with the grid study's where there is no φ_ext to say why."""
+        if row[f"{q}_phi_ext"] is None:
+            return f"{row[f'{q}_rule']} ({row[f'{q}_verdict'].replace('_', ' ')})"
+        return row[f"{q}_rule"]
+
+    def order(row: Mapping[str, Any], q: str) -> str:
+        p = row[f"{q}_observed_order"]
+        return "none" if p is None else f"{p:.1f}"
+
+    def most(q: str, of_record: bool) -> tuple[float, str] | None:
+        found: list[tuple[float, str]] = []
+        for row in complete:
+            moved = change(row, q)
+            u = (row if of_record else at_caps[row["name"]])[f"{q}_u_num"]
+            if moved is not None and u:
+                found.append((moved / u, row["name"]))
+        return max(found) if found else None
+
+    lines = [
+        "## The stop-rule check",
+        "",
+        f"The {len(check)} cases nearest zero lift, every level run on to twice its cap whatever "
+        f"the rule found: {sum(at_caps[row['name']]['flagged'] for row in check)} of them flagged "
+        f"at the caps and {sum(row['flagged'] for row in check)} at the levels of record. For "
+        "each, the rule's verdict at the caps and at the levels of record, the change in φ_ext "
+        "over the U_num at the caps and over the U_num of record, the U_num of record over the one "
+        "at the caps, and the observed order at the caps and of record:",
+        "",
+    ]
+    for q in assess.JUDGED:
+        lines += [
+            f"**{NAMES[q].capitalize()} ({q})**",
+            "",
+            "| Case | Rule | φ_ext change / U_num at the caps | φ_ext change / U_num of record "
+            "| U_num of record / at the caps | Observed order |",
+            "|---|---|---|---|---|---|",
+        ]
+        for row in check:
+            before = at_caps[row["name"]]
+            if row not in complete:
+                failed = [lv for lv in LEVELS if lv in row["run_on_failed"].split()]
+                done = f"{row['ran_on']} {row['run_on_failed']}".split()
+                waiting = [lv for lv in LEVELS if lv not in done]
+                said = [f"run-on failed: {', '.join(failed)}"] if failed else []
+                said += [f"not run on: {', '.join(waiting)}"] if waiting else []
+                lines.append(f"| {row['name']} | {'; '.join(said)} | | | | |")
+                continue
+            moved, u_caps, u = change(row, q), before[f"{q}_u_num"], row[f"{q}_u_num"]
+            cells = [
+                f"{rule(before, q)} → {rule(row, q)}",
+                ratio(moved, u_caps),
+                ratio(moved, u),
+                ratio(u, u_caps),
+                f"{order(before, q)} → {order(row, q)}",
+            ]
+            lines.append(f"| {row['name']} | " + " | ".join(cells) + " |")
+        lines.append("")
+    largest = {
+        (q, of_record): most(q, of_record) for q in assess.JUDGED for of_record in (False, True)
+    }
+    if all(largest.values()):
+
+        def told(q: str, of_record: bool, what: str = "") -> str:
+            value, name = largest[q, of_record] or (0.0, "")
+            return f"{value:.2f} of {NAMES[q]}'s{what} ({name})"
+
+        lines += [
+            f"Across them, φ_ext moved by at most {told('Cd', False, ' U_num at the caps')} and "
+            f"{told('Cl', False)}; against the U_num of record, by at most {told('Cd', True)} and "
+            f"{told('Cl', True)}.",
+            "",
+        ]
+    for q in assess.JUDGED:
+        without = [row["name"] for row in complete if change(row, q) is None]
+        if without:
+            lines += [
+                f"{NAMES[q].capitalize()} has a φ_ext at the caps and of record on "
+                f"{len(complete) - len(without)} of the {len(complete)} "
+                f"(not {', '.join(without)}).",
+                "",
+            ]
+    return lines
+
+
+#: The size the dataset was planned on: the timing study's record of it.
+TIMINGS = HERE.parent / "timing" / "timings.json"
+
+
+def committed_text(folder: Path) -> str:
+    """``summary_text`` of the manifests in ``folder``."""
+    caps, final = (read_manifest((folder / f"manifest{s}.csv").read_text()) for s in ("-caps", ""))
+    return summary_text(caps, final, json.loads(TIMINGS.read_text())["dataset"])
+
+
+def write_text(folder: Path, text: str, readme: str) -> None:
+    """Write the counts' text as ``summary.md`` in ``folder``, and ``readme``, the README with the
+    text between its markers."""
+    (folder / "summary.md").write_text(text)
+    (folder / "README.md").write_text(readme)
+
+
+def with_text(folder: Path, text: str) -> str:
+    """The README in ``folder`` with the counts' text between its markers."""
+    return with_block((folder / "README.md").read_text(), "summary.md", readme_block(text))
+
+
+def write_summary(folder: Path) -> None:
+    """Write ``summary.md`` and the README's counts from the manifests committed in ``folder``."""
+    text = committed_text(folder)
+    write_text(folder, text, with_text(folder, text))
+
+
+def publish(
+    folder: Path, caps: Sequence[Mapping[str, Any]], final: Sequence[Mapping[str, Any]]
+) -> Json:
+    """Write the two manifests, their counts and the counts' text into ``folder``, the text worked
+    out from the manifests as they are written, before anything is; return the counts at the
+    levels of record."""
+    typed = [read_manifest(manifest_csv(rows)) for rows in (caps, final)]
+    text = summary_text(typed[0], typed[1], json.loads(TIMINGS.read_text())["dataset"])
+    readme = with_text(folder, text)
+    write_table(folder, caps, "-caps")
+    counts = write_table(folder, final)
+    write_text(folder, text, readme)
     return counts
 
 
@@ -679,17 +1098,36 @@ def main(argv: list[str]) -> None:
         "27 Nov; the check cases run on every level)",
     )
     manifest = commands.add_parser(
-        "manifest", help="assess the solved cases; write manifest.csv and summary.json here"
+        "manifest",
+        help="assess every designed case of the root at its caps and at its levels of record; "
+        "write the two manifests, their summaries, summary.md and the README's counts here",
     )
     manifest.add_argument("--root", type=Path, default=BUILD, help="where the cases are")
+    commands.add_parser(
+        "summary",
+        help="write summary.md and the README's counts again from the committed manifests",
+    )
     args = parser.parse_args(argv)
     if args.command == "design":
         write_design()
+    elif args.command == "summary":
+        write_summary(HERE)
     elif args.command == "manifest":
+        root = args.root.resolve()
         try:
-            counts = write_manifest(args.root.resolve(), HERE)
-        except ValueError as error:
+            if not root.is_dir():
+                raise ValueError(f"{root} is not a folder: nothing written")
+            with sole_driver(root):  # never while a driver runs on: it would mix the levels
+                unsolved = [row.name for row in read_design() if not solved(root, row.name)]
+                if unsolved:
+                    raise ValueError(
+                        f"{len(unsolved)} designed cases are not solved in {root} ({unsolved[0]} "
+                        "first): the manifests here hold the whole design; nothing written"
+                    )
+                caps, final = manifest_rows(root, at_caps=True), manifest_rows(root)
+        except (DriverBusy, ValueError) as error:
             sys.exit(str(error))
+        counts = publish(HERE, caps, final)
         print(json.dumps({key: counts[key] for key in ("cases", "flagged", "rule")}))
     else:
         run_on = tuple(level for level in args.run_on.split(",") if level)

@@ -22,7 +22,6 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from foam_verify.report import build_report
 from foam_verify.study import assess_study, load_study
 
 from foam_surrogate import extract
@@ -95,6 +94,21 @@ def missed_levels(assessment: Json) -> list[str]:
     return [level for level in LEVELS if level in missed]
 
 
+def flag_reason(assessment: Json) -> str:
+    """Why a case is flagged, in one line: each judged quantity that does not pass, with the
+    levels whose iterations had not settled, or its grid study's verdict when it has no U_num.
+    Empty when the case is not flagged."""
+    reasons: list[str] = []
+    for quantity in JUDGED:
+        qoi = assessment["qoi"][quantity]
+        if qoi["rule"] == "miss":
+            levels = [level for level in LEVELS if not _within(qoi["levels"][level])]
+            reasons.append(f"{quantity} unsettled on {', '.join(levels)}")
+        elif qoi["rule"] == "no U_num":
+            reasons.append(f"{quantity} no U_num ({qoi['verdict'].replace('_', ' ')})")
+    return "; ".join(reasons)
+
+
 def assess(study: str | Path) -> Json:
     """foam-verify's grid study of one case and the stop rule on each of its levels.
 
@@ -103,7 +117,6 @@ def assess(study: str | Path) -> Json:
     """
     definition = load_study(study)
     result = assess_study(definition)
-    verdicts = {verdict.name: verdict for verdict in build_report(definition, result).qois}
     order = [level.name for level in result.levels]  # finest first, as foam-verify lists them
     out: Json = {"levels": {}, "qoi": {}}
     histories: dict[str, np.ndarray] = {}
@@ -137,12 +150,10 @@ def assess(study: str | Path) -> Json:
         out["qoi"][qoi.name] = {
             "values": dict(zip(order, qoi.values, strict=True)),
             "verdict": str(gci.verdict),
-            "observed_order": None if rich is None else rich.p,
+            "observed_order": rich.p if rich is not None and gci.richardson_used else None,
             "phi_ext": rich.phi_ext if rich is not None and gci.richardson_used else None,
             "u_num": u_num,
             "u_num_relative": None if u_num is None else u_num / abs(qoi.values[0]),
-            "clean_pass": verdicts[qoi.name].clean_pass,
-            "blocking": list(verdicts[qoi.name].blocking),
             "levels": {lv: levels[lv] for lv in LEVELS},
             "rule": rule(qoi.name, u_num, levels),
         }

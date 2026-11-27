@@ -76,7 +76,10 @@ section from the committed runs, without a solver.
 Written by `check.py` from the grid studies beside it, `compressibility.json`,
 `tolerances.toml` and TMR's files under `reference/`. Lift is compared after the Mach
 0.15 factor k; drag is compared as computed. U_num is foam-verify's uncertainty of the
-fine-grid value.
+fine-grid value. The grid studies are of the committed copies of the runs, whose `0/` is
+each level's set-up template: the medium and fine runs started from the coarser level's
+solution, which foam-verify's settings check would count as a difference between the
+levels.
 
 ### The check
 
@@ -109,7 +112,7 @@ arithmetic only: no iterative check and no verdict.
 
 | Angle | Quantity | Coarse | Medium | Fine | U_num | Order | Extrapolated | Grid study |
 |---|---|---|---|---|---|---|---|---|
-| 10 deg | Cm | 0.00610358 | 0.00612255 | 0.00611936 | 0.46% | 5.25 | none | oscillatory, not a clean pass |
+| 10 deg | Cm | 0.00610358 | 0.00612255 | 0.00611936 | 0.46% | none | none | oscillatory, not a clean pass |
 | 10 deg | pressure drag | 0.007400 | 0.006697 | 0.006333 | | 2.08 | 0.00600257 | monotonic |
 | 10 deg | viscous drag | 0.006320 | 0.006316 | 0.006321 | |  |  | the levels agree within 0.082% |
 | 0 deg | pressure drag | 0.001420 | 0.001349 | 0.001314 | | 2.20 | 0.00128508 | monotonic |
@@ -171,12 +174,18 @@ Left and middle: lift and drag against angle of attack, with Ladson's tripped wi
 the tolerance set beforehand. A circle is a fine-grid value with its numerical uncertainty, a
 cross the extrapolated value that the check compares.
 
+`plot.py` also draws the right-hand panel alone, square and in larger type, to be read on a
+phone: `naca0012-post.png`.
+
 ## Reading the result
 
 Every tolerance is met. On this project's grids every grid study of lift and drag is a clean
 pass in foam-verify: monotonic convergence at observed orders between 2.05 and 2.17 at 10 and
-15 degrees, and 2.89 for drag at zero angle, for a second-order method. The tables say more
-than pass and fail:
+15 degrees, and 2.89 for drag at zero angle, for a second-order method. The clean passes are of
+the committed copies of the runs, whose `0/` is each level's set-up template (`0.orig`): the
+medium and fine runs started from the coarser level's solution, interpolated into `0/` (point 3
+below), which foam-verify's settings check would count as a difference between the levels. The
+tables say more than pass and fail:
 
 - **The fine grid alone would have failed drag at 10 degrees.** Its 0.012655 is 3.1% above TMR,
   outside the 3% tolerance. The grid study says so itself: U_num is 3.4%, and the band 0.012224

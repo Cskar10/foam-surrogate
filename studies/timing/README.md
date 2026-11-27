@@ -49,38 +49,34 @@ before it is run, which is what sets N. Stopping a run as soon as it looked sett
 part of its iterations, at the price of both.
 
 **Why these caps.** At the caps every lift and drag history of the five cases passes both tests
-with room to spare: u_it is at most 0.0044 of U_num (the limit is 0.01) and the change over the
-last third at most 0.036 of it (the limit is 0.1). The NACA 0012 runs at 10 and 15 degrees pass
-too (at most 0.0036 and 0.034).
+with room to spare: the u_it and last-third columns of the table below sit well inside the limits
+of 0.01 and 0.1. The NACA 0012 runs at 10 and 15 degrees pass too (their last-third changes are in
+`../naca0012/check.md`, under How far the runs had settled).
 
 **Why the second test, and what it does not do.** foam-verify's u_it is half the range over the
 last tenth of a run, which a slow creep hardly moves. The change over the last third sees more of
 it. At the NACA 0012's first stop at zero angle, where drag crept for tens of thousands of
-iterations (`../naca0012/README.md`), the coarse level misses both tests (u_it 0.020 of U_num, last
-third 0.19), so the rule runs it on to 8,000 iterations, where it passes (0.007 and 0.07). The
-extrapolated drag is then within 0.05 U_num (0.02%) of the value after the long continuation to
-12,000, 18,000 and 24,000 iterations.
+iterations (`../naca0012/README.md`), the coarse level misses both tests, so the rule runs it on to
+twice its cap, where it passes; the extrapolated drag is then well within U_num of its value after
+the long continuation to 12,000, 18,000 and 24,000 iterations.
 
-What the second test does not bound is the creep still to come. At zero angle it was 1.3, 4.5 and
-5.8 times the last-third change on the coarse, medium and fine levels (counted to the end of the
-continuation, which was still creeping, so if anything more). A level just inside the limit could
-therefore still have about half of U_num to come, and the medium level, at 0.026 of U_num over its
-last third, had 0.12 of it still to come with nothing in its ratios to show it. There the levels
-crept together, so the extrapolated drag hardly moved; U_num at the first stop was 8% smaller than
-after the continuation (0.42% of drag against 0.46%). That is one case. Week 2 can check it on the
-dataset itself: run the cases nearest zero lift on, where the creep was, and report how far their
-extrapolated values and U_num move.
+What the second test does not bound is the creep still to come. At zero angle it was more than
+the last-third change on every level, counted to the end of the continuation, which was
+still creeping; a level just inside the limit could still have a good part of U_num to come, with
+nothing in its ratios to show it. There the levels crept together, so the extrapolated drag hardly
+moved, and U_num at the first stop was 0.42% of drag against 0.46% after the continuation
+(`../naca0012/check.md`). That is one case. The dataset's stop-rule check measures it on the ten
+cases nearest zero lift, where the creep was (`../dataset/README.md`, under The result).
 
 The ratio of the last third's change to the third before it does not separate creep from noise:
-on the settled histories here the changes are noise and their ratio takes any value from -8 to
-+0.7, while the creeping ones gave +0.3 to +0.85. It is not part of the rule.
+on the settled histories here the changes are noise and their ratio ranges widely, of either sign,
+and the creeping histories' ratios mostly fall inside that range. It is not part of the rule.
 
-**What the run-on costs.** Running the coarse level on to 8,000 iterations costs about 14% of a
-case; all three levels to twice their caps, about one more case. In the eight grid studies so far
-(five here, three in the NACA 0012 check) one level missed: drag on the coarse level at zero angle
-(lift there is zero by symmetry and has no grid study). At that rate run-ons take about 2% of the
-budget, inside the 10% margin. The out-of-distribution set
-at 10-14 degrees, towards stall, is not timed here and may need more.
+**What the run-on costs.** A run-on costs about the level's solver seconds again. In the eight
+grid studies here and in the NACA 0012 check one level missed, drag on the coarse level at zero
+angle, which made run-ons look cheap; on the dataset many more levels missed. What they were
+forecast to cost and what they took are counted from its manifests (`../dataset/README.md`, under
+The result).
 
 **Flags are counted.** A judged quantity whose grid study gives no U_num (divergent, for example)
 cannot be measured against it; it is flagged "no U_num", like a miss, not dropped. The summary
@@ -91,10 +87,12 @@ study is not a clean pass on any of the five cases: oscillatory on two, divergen
 observed order above 4 on one, and on the fifth its coarse level misses the iterative check (as
 it does on two of the others). The dataset carries Cm with foam-verify's verdict and nothing more.
 
-**Grid studies.** Lift and drag are monotonic and clean passes in foam-verify on every case except
-the lift of `6218-a8-re4`, whose observed order of 5.5 is above foam-verify's limit of 4, so it
-uses the factor of safety 3: a wider band, not a failure. Drag's U_num is 1.0-4.0% of drag, lift's
-0.14-0.21% of lift.
+**Grid studies.** In the table below, lift and drag converge monotonically on every case, at U_num
+of 1.0-4.0% of drag and 0.14-0.21% of lift. The lift of `6218-a8-re4` has an observed order of 5.5,
+above foam-verify's limit of 4, so it takes the factor of safety 3: a wider band, not a failure. The
+grid studies are of the committed copies, whose `0/` is each level's set-up template: the medium
+and fine runs started from the coarser level's solution, which foam-verify's settings check would
+count as a difference between the levels, so no settings verdict is reported here.
 
 ## What a case costs
 
@@ -133,12 +131,10 @@ rate, the number of training cases moves (see the run order under The size of th
 
 **Which cost sets N.** At K = 10 the test puts a case at 3,675 core-seconds, 10% more than the
 3,336 of the four full-length runs at about the same concurrency. The test's runs are short, and
-a run's early iterations are its slowest: `6218-a8-re4`, alone, took 8-9% longer per iteration over
-iterations 30-250 than over iterations 30 to the end, on every level (read from its full solver
-log, which is not committed). That accounts for most of the difference. So the full-length runs
-set the cost, and the test only carries it from 10 runs at once to 12, by its own ratio between
-the two (+10.3%): 3,678 core-seconds a case at 12. At the test's own cost for 12 at once, the same
-budget would hold 710 cases.
+a run's early iterations are its slowest, which accounts for most of the difference. So the
+full-length runs set the cost, and the test only carries it from 10 runs at once to 12, by its own
+ratio between the two (+10.3%): 3,678 core-seconds a case at 12. At the test's own cost for 12 at
+once, the same budget would hold 710 cases.
 
 ## The size of the dataset
 
@@ -206,7 +202,7 @@ Caps: coarse 4,000, medium 3,000, fine 3,000 iterations. Ratios are coarse / med
 |---|---|---|---|---|---|---|---|---|
 | t08-am4-re2 | Cd | 0.00961086 | 0.99% | 2.22 | monotonic convergence | 0.001 / 0.000 / 0.001 | 0.007 / 0.002 / 0.005 | pass |
 | t08-am4-re2 | Cl | -0.437228 | 0.15% | 1.89 | monotonic convergence | 0.003 / 0.001 / 0.002 | 0.022 / 0.005 / 0.005 | pass |
-| t08-am4-re2 | Cm | -0.00122491 | 1.27% | 5.88 | oscillatory convergence | 0.028 / 0.007 / 0.021 | 0.227 / 0.039 / 0.028 | not judged |
+| t08-am4-re2 | Cm | -0.00122491 | 1.27% | none | oscillatory convergence | 0.028 / 0.007 / 0.021 | 0.227 / 0.039 / 0.028 | not judged |
 | 2412-a4-re3 | Cd | 0.0102962 | 1.27% | 2.30 | monotonic convergence | 0.000 / 0.000 / 0.000 | 0.001 / 0.001 / 0.002 | pass |
 | 2412-a4-re3 | Cl | 0.652574 | 0.21% | 1.59 | monotonic convergence | 0.004 / 0.001 / 0.001 | 0.036 / 0.003 / 0.004 | pass |
 | 2412-a4-re3 | Cm | -0.0447761 | none | none | divergence | none / none / none | none / none / none | not judged |
@@ -215,7 +211,7 @@ Caps: coarse 4,000, medium 3,000, fine 3,000 iterations. Ratios are coarse / med
 | 4412-a10-re6 | Cm | -0.0867537 | 0.05% | 4.78 | monotonic convergence | 0.032 / 0.004 / 0.009 | 0.300 / 0.009 / 0.035 | not judged |
 | 6218-a8-re4 | Cd | 0.0180053 | 2.81% | 3.00 | monotonic convergence | 0.000 / 0.000 / 0.000 | 0.005 / 0.001 / 0.002 | pass |
 | 6218-a8-re4 | Cl | 1.36587 | 0.21% | 5.52 | monotonic convergence | 0.004 / 0.001 / 0.001 | 0.029 / 0.021 / 0.021 | pass |
-| 6218-a8-re4 | Cm | -0.0669504 | 1.15% | 18.53 | oscillatory convergence | 0.003 / 0.001 / 0.001 | 0.021 / 0.013 / 0.014 | not judged |
+| 6218-a8-re4 | Cm | -0.0669504 | 1.15% | none | oscillatory convergence | 0.003 / 0.001 / 0.001 | 0.021 / 0.013 / 0.014 | not judged |
 | 6610-a10-re2 | Cd | 0.0217765 | 3.13% | 2.13 | monotonic convergence | 0.000 / 0.000 / 0.000 | 0.001 / 0.000 / 0.005 | pass |
 | 6610-a10-re2 | Cl | 1.70248 | 0.16% | 2.03 | monotonic convergence | 0.004 / 0.000 / 0.000 | 0.034 / 0.006 / 0.017 | pass |
 | 6610-a10-re2 | Cm | -0.173188 | 0.10% | 1.36 | monotonic convergence | 0.012 / 0.000 / 0.001 | 0.107 / 0.016 / 0.033 | not judged |

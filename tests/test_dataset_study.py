@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import csv
 import importlib.util
 import json
+import math
 import re
+import shutil
 import sys
 import threading
 from pathlib import Path
@@ -18,6 +21,7 @@ from foam_surrogate.cgrid import LEVELS, GridFamily, generate
 from foam_surrogate.geometry import Naca4, Naca5
 
 STUDY = Path(__file__).resolve().parent.parent / "studies" / "dataset"
+TIMING = STUDY.parent / "timing"
 #: The plan's sets and sizes (Week 2, decided 13 Nov): 500 + 50 + 150 + 3 x 30 = 790.
 SIZES = {"train": 500, "validation": 50, "test": 150, "thick": 30, "high-alpha": 30, "230xx": 30}
 
@@ -376,6 +380,158 @@ def test_the_manifest_refuses_a_root_with_no_solved_case(tmp_path: Path):
     assert (target / "summary.json").read_text() == "committed"
 
 
+def published(folder: Path) -> Path:
+    """A copy of the committed manifests, their summaries, ``summary.md`` and the README."""
+    folder.mkdir()
+    for name in ("manifest-caps.csv", "manifest.csv", "summary-caps.json", "summary.json"):
+        shutil.copy(STUDY / name, folder / name)
+    for name in ("summary.md", "README.md"):
+        shutil.copy(STUDY / name, folder / name)
+    return folder
+
+
+def test_the_summary_command_writes_the_readme_s_counts_from_the_committed_manifests_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    # The README's numbers come from the committed manifests, never by hand, and anyone can
+    # write them again without the solver output in build/.
+    module = script()
+    here = published(tmp_path / "here")
+    monkeypatch.setattr(module, "HERE", here)
+    module.main(["summary"])
+    for name in ("summary.md", "README.md"):
+        assert (here / name).read_text() == (STUDY / name).read_text()
+
+
+def test_each_committed_summary_counts_its_committed_manifest_of_the_whole_design():
+    module = script()
+    designed = [row.name for row in module.read_design()]
+    for suffix in ("-caps", ""):
+        rows = module.read_manifest((STUDY / f"manifest{suffix}.csv").read_text())
+        assert [row["name"] for row in rows] == designed
+        counts = json.loads((STUDY / f"summary{suffix}.json").read_text())
+        assert counts.pop("assessed_with") == json.loads(json.dumps(module.assessed_with()))
+        assert counts == json.loads(json.dumps(module.summary(rows)))
+
+
+def test_the_manifest_command_writes_nothing_from_a_root_without_the_whole_design(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    # The committed manifests describe all 790 cases: a smoke run's root, or a mistyped one,
+    # must leave them, and the README's counts, as they are.
+    module = script()
+    here = published(tmp_path / "here")
+    before = {path.name: path.read_bytes() for path in here.iterdir()}
+    monkeypatch.setattr(module, "HERE", here)
+    root, _, _ = timed_root(tmp_path)  # three of the designed cases, solved
+    with pytest.raises(SystemExit, match="787 designed cases"):
+        module.main(["manifest", "--root", str(root)])
+    missing = tmp_path / "no-such-root"
+    with pytest.raises(SystemExit, match="not a folder"):
+        module.main(["manifest", "--root", str(missing)])
+    assert not missing.exists()
+    assert {path.name: path.read_bytes() for path in here.iterdir()} == before
+
+
+def test_the_manifest_command_refuses_a_root_a_driver_holds(tmp_path: Path):
+    # Run while the driver ran on, it would write a mix of capped and run-on levels.
+    module = script()
+    root = tmp_path / "build"
+    with module.sole_driver(root), pytest.raises(SystemExit, match="another driver"):
+        module.main(["manifest", "--root", str(root)])
+
+
+#: What the verdicts are worked out with: foam-verify's version and the commit it is installed
+#: from (uv.lock), and the stop rule as the timing study fixed it (u_it at most U_num/100, the last
+#: third's change at most U_num/10, on lift and drag), with a missed level run on once to twice its
+#: cap and the ten check cases run on whatever the rule found.
+ASSESSED_WITH = {
+    "foam_verify": "0.1.0",
+    "foam_verify_commit": "d9c875d9daf682ce95c46506a11c507294b88de7",
+    "judged": ["Cd", "Cl"],
+    "tail": 1 / 3,
+    "u_it_limit": 0.01,
+    "tail_limit": 0.1,
+    "run_on_factor": 2,
+    "check_cases": 10,
+}
+
+#: Committed timed cases that stand in for designed ones: their levels are real, solved runs.
+TIMED = ("2412-a4-re3", "6218-a8-re4", "t08-am4-re2")
+
+
+def timed_root(tmp_path: Path) -> tuple[Path, list[Any], dict[str, Any]]:
+    """A root holding the first three designed cases with the timing study's committed runs as
+    their levels, the first case's fine level run on in its copy (two segments, its own commit).
+    Returns the root, the rows and, by case, the timing study's committed assessment of the runs:
+    a record the dataset's assessment did not write."""
+    module = script()
+    rows = module.read_design()[:3]
+    timings = json.loads((TIMING / "timings.json").read_text())["cases"]
+    committed = {timed["case"]: timed for timed in timings}
+    root = tmp_path / "build"
+    for row, name in zip(rows, TIMED, strict=True):
+        for level in LEVELS:
+            folder = root / row.name / level
+            shutil.copytree(TIMING / name / level, folder)
+            inputs = {**row._asdict(), "level": level, "commit": "abc1234", "modified": False}
+            (folder / "case.json").write_text(json.dumps(inputs))
+    first = rows[0].name
+    copy = root / first / "runon" / "fine"
+    shutil.copytree(root / first / "fine", copy)
+    record = json.loads((copy / "run.json").read_text())
+    segments = [{"from_time": "0"}, {"from_time": "3000"}]
+    (copy / "run.json").write_text(json.dumps({**record, "segments": segments}))
+    inputs = json.loads((copy / "case.json").read_text())
+    inputs["run_on"] = {"iterations": 6000, "commit": "def5678", "modified": False}
+    (copy / "case.json").write_text(json.dumps(inputs))
+    expected = {row.name: committed[name] for row, name in zip(rows, TIMED, strict=True)}
+    return root, rows, expected
+
+
+def number(text: str) -> float | None:
+    """A manifest cell as a number, None when blank."""
+    return None if text == "" else float(text)
+
+
+def test_the_manifest_is_each_solved_case_assessed_at_its_levels_of_record(tmp_path: Path):
+    root, rows, expected = timed_root(tmp_path)
+    target = tmp_path / "here"
+    target.mkdir()
+    counts = script().write_manifest(root, target)
+    with (target / "manifest.csv").open() as f:
+        written = list(csv.DictReader(f))
+    assert [found["name"] for found in written] == [row.name for row in rows]
+    for found in written:
+        timed = expected[found["name"]]
+        for level in LEVELS:
+            assert int(found[f"{level}_iterations"]) == timed["levels"][level]["iterations"]
+            seconds = timed["levels"][level]["solver_seconds"]
+            assert float(found[f"{level}_solver_seconds"]) == pytest.approx(seconds)
+        for quantity, qoi in timed["qoi"].items():
+            assert found[f"{quantity}_verdict"] == qoi["verdict"]
+            assert found[f"{quantity}_rule"] == qoi["rule"]
+            for key in ("phi_ext", "u_num", "observed_order"):
+                value = number(found[f"{quantity}_{key}"])
+                assert value == (None if qoi[key] is None else pytest.approx(qoi[key], rel=1e-9))
+    # The first case's fine level is at its run-on copy, which adds its commit.
+    assert [(f["ran_on"], f["commit"], f["run_on_failed"]) for f in written] == [
+        ("fine", "abc1234 def5678", ""),
+        ("", "abc1234", ""),
+        ("", "abc1234", ""),
+    ]
+    assert [f["check"] for f in written] == ["True"] * 3  # three cases, all among the ten
+    assert counts["cases"] == 3 and counts["check"] == [row.name for row in rows]
+    assert counts["ran_on"] == {"coarse": 0, "medium": 0, "fine": 1}
+    assert [f["missed"] for f in written] == ["", "", ""]  # the timed cases pass on every level
+    assert [(f["flagged"], f["flag_reason"]) for f in written] == [("False", "")] * 3
+    assert counts["missed"] == {"coarse": 0, "medium": 0, "fine": 0}
+    assert counts["left"] == {"coarse": 0, "medium": 0, "fine": 0}
+    assert counts["run_on_hours"] == {"coarse": 0.0, "medium": 0.0, "fine": 0.0}
+    assert counts["assessed_with"] == ASSESSED_WITH
+    assert json.loads((target / "summary.json").read_text()) == json.loads(json.dumps(counts))
+
+
 def an_assessment(cl_rule: str = "miss") -> dict[str, Any]:
     """What ``assess.assess`` gives for a case: lift misses on the coarse level (a creep)."""
 
@@ -383,13 +539,11 @@ def an_assessment(cl_rule: str = "miss") -> dict[str, Any]:
         ratios = {"u_it": 1e-7, "tail_change": 1e-6, "u_it_ratio": 0.005, "tail_ratio": 0.05}
         return {
             "values": {"fine": fine, "medium": medium, "coarse": coarse},
-            "verdict": "monotonic",
+            "verdict": "divergence" if rule == "no U_num" else "monotonic_convergence",
             "observed_order": 2.1,
             "phi_ext": fine - 1e-4,
             "u_num": None if rule == "no U_num" else 2e-4,
             "u_num_relative": None,
-            "clean_pass": True,
-            "blocking": [],
             "levels": {level: dict(ratios) for level in LEVELS},
             "rule": rule,
         }
@@ -442,14 +596,69 @@ def test_a_manifest_row_holds_the_inputs_the_values_the_grid_study_and_the_rule(
     assert found["coarse_iterations"] == 8000 and found["fine_solver_seconds"] == 2800.0
     assert (found["Cl_coarse"], found["Cl_medium"], found["Cl_fine"]) == (0.525, 0.521, 0.52)
     assert found["Cl_phi_ext"] == pytest.approx(0.5199) and found["Cl_u_num"] == 2e-4
-    assert found["Cl_observed_order"] == 2.1 and found["Cl_verdict"] == "monotonic"
+    assert found["Cl_observed_order"] == 2.1 and found["Cl_verdict"] == "monotonic_convergence"
     assert (found["Cd_rule"], found["Cl_rule"], found["Cm_rule"]) == ("pass", "miss", "not judged")
     assert found["Cl_coarse_tail_ratio"] == 0.4 and found["Cd_fine_u_it_ratio"] == 0.005
     assert "Cm_coarse_tail_ratio" not in found  # not judged, so not part of the rule's numbers
-    assert found["flagged"] is True
+    assert found["flagged"] is True and found["missed"] == "coarse"
+    assert found["flag_reason"] == "Cl unsettled on coarse"
     assert found["core_seconds"] == 1100.0 + 1150.0 + 2800.0
     assert found["commit"] == "aaa bbb ccc" and found["modified"] is False
     assert found["image"].endswith("sha256:33fb") and found["cpu"].startswith("Intel")
+
+
+def test_the_manifest_at_the_caps_is_kept_beside_the_final_one(tmp_path: Path):
+    # The run-ons start from the levels at their caps: that state is read against the final one.
+    root, rows, _ = timed_root(tmp_path)
+    target = tmp_path / "here"
+    target.mkdir()
+    module = script()
+    final = module.write_manifest(root, target)
+    caps = module.write_manifest(root, target, at_caps=True)
+    with (target / "manifest-caps.csv").open() as f:
+        written = list(csv.DictReader(f))
+    # At the caps the first case's fine level is the level itself, without its run-on's commit.
+    assert [(f["name"], f["ran_on"], f["commit"]) for f in written] == [
+        (row.name, "", "abc1234") for row in rows
+    ]
+    assert caps["ran_on"] == {"coarse": 0, "medium": 0, "fine": 0}
+    assert final["ran_on"] == {"coarse": 0, "medium": 0, "fine": 1}
+    assert json.loads((target / "summary-caps.json").read_text()) == json.loads(json.dumps(caps))
+    assert json.loads((target / "summary.json").read_text()) == json.loads(json.dumps(final))
+
+
+def test_a_flagged_case_says_why_in_one_line():
+    module = script()
+    row = next(row for row in module.read_design() if row.name == "test-001")
+    plain = {level: level for level in LEVELS}
+    records, inputs = files({level: "aaa" for level in LEVELS})
+    found = {
+        rule: module.manifest_row(row, an_assessment(rule), plain, records, inputs, False)
+        for rule in ("pass", "miss", "no U_num")
+    }
+    assert {rule: (f["flagged"], f["flag_reason"]) for rule, f in found.items()} == {
+        "pass": (False, ""),
+        "miss": (True, "Cl unsettled on coarse"),
+        "no U_num": (True, "Cl no U_num (divergence)"),
+    }
+
+
+def test_a_level_that_ran_on_or_failed_to_is_not_counted_again_in_the_run_on_hours():
+    # A level runs on once: one that still misses at its run-on copy, or whose run-on failed,
+    # has no run-on left.
+    module = script()
+    row = next(row for row in module.read_design() if row.name == "test-001")
+    records, inputs = files({level: "aaa" for level in LEVELS})
+    plain = {level: level for level in LEVELS}
+    paths = plain | {"coarse": "runon/coarse"}
+    ran = module.manifest_row(row, an_assessment("miss"), paths, records, inputs, False)
+    failed = module.manifest_row(
+        row, an_assessment("miss"), plain, records, inputs, False, ["coarse"]
+    )
+    counts = module.summary([ran, failed])
+    assert counts["missed"] == {"coarse": 2, "medium": 0, "fine": 0}
+    assert counts["left"] == {"coarse": 0, "medium": 0, "fine": 0}
+    assert counts["run_on_hours"] == {"coarse": 0.0, "medium": 0.0, "fine": 0.0}
 
 
 def test_the_summary_counts_the_rule_s_verdicts_the_flags_and_the_run_ons():
@@ -481,4 +690,139 @@ def test_the_summary_counts_the_rule_s_verdicts_the_flags_and_the_run_ons():
         "ran_on": {"coarse": 0, "medium": 0, "fine": 1},
         "run_on_failed": {"coarse": 0, "medium": 0, "fine": 0},
         "check": ["test-002"],
+        # test-002's lift misses on its coarse level; running it on costs its 1,100 s again
+        "missed": {"coarse": 1, "medium": 0, "fine": 0},
+        "left": {"coarse": 1, "medium": 0, "fine": 0},
+        "run_on_hours": {"coarse": pytest.approx(1100.0 / (12 * 3600)), "medium": 0.0, "fine": 0.0},
     }
+
+
+def a_row(name: str, check: bool = False, **cells: Any) -> dict[str, Any]:
+    """A manifest row as ``read_manifest`` gives it: a case that passes the rule on every level at
+    its cap, each level 1,200 solver seconds, with ``cells`` over it."""
+    row: dict[str, Any] = {"name": name, "set": name.rsplit("-", 1)[0], "check": check}
+    row |= {"flagged": False, "missed": "", "ran_on": "", "run_on_failed": "", "flag_reason": ""}
+    row |= {f"{level}_solver_seconds": 1200.0 for level in LEVELS} | {"core_seconds": 3600.0}
+    for q in ("Cd", "Cl"):
+        row |= {f"{q}_rule": "pass", f"{q}_verdict": "monotonic_convergence"}
+        row |= {f"{q}_phi_ext": 0.5, f"{q}_u_num": 1e-3, f"{q}_observed_order": 2.0}
+    return row | cells
+
+
+def lift_misses(levels: str) -> dict[str, Any]:
+    return {"flagged": True, "missed": levels, "Cl_rule": "miss"}
+
+
+def ran_on(levels: str) -> dict[str, Any]:
+    """The levels run on, each costing its 1,200 solver seconds again."""
+    return {"ran_on": levels} | {f"{level}_solver_seconds": 2400.0 for level in levels.split()}
+
+
+#: Drag misses on the fine level; lift's grid study diverges, so it has no U_num.
+NO_U_NUM: dict[str, Any] = {
+    **{"flagged": True, "missed": "fine", "Cd_rule": "miss", "Cl_rule": "no U_num"},
+    **{"Cl_verdict": "divergence", "Cl_phi_ext": None, "Cl_u_num": None, "Cl_observed_order": None},
+}
+
+#: Each case at its caps and at its levels of record.
+CASES: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
+    "train-001": ({}, {}),
+    "train-002": (lift_misses("coarse"), ran_on("coarse")),  # cleared by its run-on
+    "train-003": (lift_misses("medium"), lift_misses("medium") | ran_on("medium")),
+    # its medium level's run-on moves U_num, and the coarse level, untouched, now misses
+    "train-004": (lift_misses("medium"), lift_misses("coarse") | ran_on("medium")),
+    # as train-004, and the medium level still misses after its run-on: counted as untouched
+    "train-005": (lift_misses("medium"), lift_misses("coarse medium") | ran_on("medium")),
+    "test-001": (lift_misses("fine"), lift_misses("fine")),  # fine levels do not run on
+    "test-002": (lift_misses("coarse"), lift_misses("coarse") | {"run_on_failed": "coarse"}),
+    "test-003": (NO_U_NUM, NO_U_NUM),
+}
+#: A check case: every level runs on; lift's φ_ext moves by 0.4 of its U_num at the caps, and its
+#: U_num shrinks to a fifth, so the move is twice the U_num of record.
+CHECK: tuple[dict[str, Any], dict[str, Any]] = (
+    lift_misses("fine"),
+    lift_misses("fine") | ran_on("coarse medium fine") | {"Cl_phi_ext": 0.5004, "Cl_u_num": 2e-4},
+)
+
+
+def test_the_counts_text_tells_what_ran_on_from_what_did_not():
+    module = script()
+    caps = [a_row(name, **before) for name, (before, _) in CASES.items()]
+    final = [a_row(name, **after) for name, (_, after) in CASES.items()]
+    caps.append(a_row("thick-001", True, **CHECK[0]))
+    final.append(a_row("thick-001", True, **CHECK[1], Cl_observed_order=6.0))
+    text = module.summary_text(caps, final, {"case_seconds": 3000.0, "concurrency": 12})
+    for sentence in (
+        # one split at the caps and at the levels of record: no U_num first
+        "8 of the 9 cases are flagged: 1 have no U_num on lift or drag (1 of them also miss on a "
+        "level), and 7 more miss on a level.",
+        "7 levels ran on (coarse 2, medium 4, fine 1): every level of the 1 check cases, forecast "
+        "at 0.1 hours, and the coarse and medium levels of the others that missed at the caps,",
+        "and 1 failed.",
+        "7 of the 9 cases are flagged (8 at the caps): 1 cleared and none newly flagged. Of the 7, "
+        "1 have no U_num on lift or drag (1 of them also miss on a level). Of the other 6, 2 miss "
+        "on a coarse or medium level that did not run on (1 of them also still miss on a level "
+        "that ran on); of the rest, 2 still miss on a level that ran on, 1 miss on a level whose "
+        "run-on failed and 1 miss on the fine level alone, which did not run on.",
+        # a failed run-on is not left to run; train-004's and train-005's coarse levels passed
+        "The levels that miss and have not run on: coarse 2 (0.1 hours), medium 0 (0.0 hours), "
+        "fine 2 (0.1 hours). 2 of the 2 coarse and medium ones passed at the caps",
+        "| train | 5 | 4 | 3 |",
+        "every level run on to twice its cap whatever the rule found: 1 of them flagged at the "
+        "caps and 1 at the levels of record.",
+        "| thick-001 | pass → pass | 0.00 | 0.00 | 1.00 | 2.0 → 2.0 |",
+        "| thick-001 | miss → miss | 0.40 | 2.00 | 0.20 | 2.0 → 6.0 |",
+        "φ_ext moved by at most 0.00 of drag's U_num at the caps (thick-001) and 0.40 of lift's "
+        "(thick-001); against the U_num of record, by at most 0.00 of drag's (thick-001) and 2.00 "
+        "of lift's (thick-001).",
+        "A case cost 3,600 core-seconds at its caps",
+        "(`timings.json`): 20% more. In all, 9 core-hours at the caps and 2 more for the run-ons.",
+    ):
+        assert sentence in text
+
+
+def test_a_level_not_judged_at_its_cap_is_not_said_to_have_passed_there():
+    # Lift had no U_num at the caps, so no level was judged on it: when lift misses on the coarse
+    # level after the medium level's run-on, that level did not pass at its cap.
+    module = script()
+    before: dict[str, Any] = NO_U_NUM | {"missed": "medium", "Cd_rule": "miss"}
+    after = lift_misses("coarse") | ran_on("medium")
+    text = module.summary_text(
+        [a_row("train-001", **before)],
+        [a_row("train-001", **after)],
+        {"case_seconds": 3000.0, "concurrency": 12},
+    )
+    assert "0 of the 1 coarse and medium ones passed at the caps" in text
+
+
+def test_a_check_case_whose_run_on_failed_says_so_in_its_row():
+    module = script()
+    caps = [a_row("thick-001", True, **lift_misses("fine"))]
+    after = lift_misses("fine") | ran_on("medium fine") | {"run_on_failed": "coarse"}
+    lines = module.check_text(caps, [a_row("thick-001", True, **after)])
+    assert "| thick-001 | run-on failed: coarse | | | | |" in lines
+
+
+def test_a_check_case_without_phi_ext_says_why_and_is_left_out_of_the_largest_moves():
+    # Lift's grid study oscillates at the levels of record: a U_num, but no φ_ext or order.
+    module = script()
+    caps = [a_row("thick-001", True, **lift_misses("fine"))]
+    oscillating = {"Cl_verdict": "oscillatory_convergence", "Cl_phi_ext": None}
+    after = lift_misses("fine") | ran_on("coarse medium fine") | oscillating
+    lines = module.check_text(caps, [a_row("thick-001", True, **after, Cl_observed_order=None)])
+    assert (
+        "| thick-001 | miss → miss (oscillatory convergence) | none | none | 1.00 | 2.0 → none |"
+        in (lines)
+    )
+    assert "Lift has a φ_ext at the caps and of record on 0 of the 1 (not thick-001)." in lines
+
+
+def test_the_run_on_hours_add_up_the_same_on_every_python():
+    # Python 3.12's sum() compensates float rounding and 3.11's does not (CI runs both): the
+    # committed counts must not depend on which one wrote them.
+    module = script()
+    rows = [
+        a_row(f"train-{i:03d}", **lift_misses("coarse"), coarse_solver_seconds=0.1)
+        for i in range(1, 11)
+    ]
+    assert module.summary(rows)["run_on_hours"]["coarse"] == math.fsum([0.1] * 10) / 12 / 3600

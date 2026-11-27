@@ -44,6 +44,7 @@ import numpy as np
 from foam_surrogate import assess, case, polymesh, runner
 from foam_surrogate.cgrid import LEVELS, GridFamily, generate
 from foam_surrogate.geometry import Naca4
+from foam_surrogate.readme import readme_block, with_block
 
 HERE = Path(__file__).resolve().parent
 BUILD = HERE / "build"
@@ -92,9 +93,6 @@ FLOOR = 400
 #: (6218-a8-re4 was rerun alone on 11 November.)
 COSTED = ("t08-am4-re2", "2412-a4-re3", "4412-a10-re6", "6610-a10-re2")
 COSTED_AT = 10
-
-#: README.md carries the text of timings.md between these two lines.
-BEGIN, END = "<!-- timings.md: begin -->", "<!-- timings.md: end -->"
 
 Json = dict[str, Any]
 
@@ -467,26 +465,12 @@ def markdown(result: Json) -> str:
     return "\n".join(lines)
 
 
-def readme_block(text: str) -> str:
-    """``timings.md`` as a block of the README: without its title, headings one level down."""
-    body = text.split("\n", 2)[2]
-    return "\n".join("#" + line if line.startswith("## ") else line for line in body.split("\n"))
-
-
-def with_block(readme: str, block: str) -> str:
-    """The README with the text between its two markers replaced by ``block``."""
-    if readme.count(BEGIN) != 1 or readme.count(END) != 1:
-        raise ValueError("README.md needs each of the two timings.md markers once")
-    head, rest = readme.split(BEGIN)
-    return f"{head}{BEGIN}\n\n{block}\n{END}{rest.split(END)[1]}"
-
-
 def summary() -> None:
     result, text = evaluate()
     (HERE / "timings.json").write_text(json.dumps(result, indent=2) + "\n")
     (HERE / "timings.md").write_text(text)
     readme = HERE / "README.md"
-    readme.write_text(with_block(readme.read_text(), readme_block(text)))
+    readme.write_text(with_block(readme.read_text(), "timings.md", readme_block(text)))
     print(text)
 
 

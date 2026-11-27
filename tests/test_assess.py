@@ -40,6 +40,22 @@ def test_a_timed_case_is_assessed_as_the_timing_study_committed_it(name: str) ->
     assert same(found, {"levels": levels, "qoi": committed["qoi"]})
 
 
+def test_the_assessment_carries_no_settings_verdict() -> None:
+    # A dataset case's finer levels start from the coarser one's solution in their 0/, which
+    # foam-verify's settings check counts as a difference between the levels, so its clean-pass
+    # verdict would fail every case for that alone: the assessment leaves it out (dataset README).
+    for qoi in assess.assess(TIMING / "2412-a4-re3")["qoi"].values():
+        assert not {"clean_pass", "blocking"} & set(qoi)
+
+
+def test_an_oscillatory_grid_study_has_no_observed_order() -> None:
+    # foam-verify works Richardson's numbers out for an oscillatory triplet for reference only
+    # (it does not use them); published beside the verdict, the order reads as one of accuracy.
+    cm = assess.assess(TIMING / "t08-am4-re2")["qoi"]["Cm"]
+    assert cm["verdict"] == "oscillatory_convergence"
+    assert cm["observed_order"] is None and cm["phi_ext"] is None
+
+
 def levels(**ratios: tuple[float | None, float]) -> dict[str, dict[str, float | None]]:
     """Each level's stop-rule ratios, (u_it / U_num, |last-third change| / U_num)."""
     return {

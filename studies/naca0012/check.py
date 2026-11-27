@@ -24,6 +24,7 @@ from foam_verify.report import build_report
 from foam_verify.study import assess_study, load_study
 
 from foam_surrogate import extract, tecplot
+from foam_surrogate.readme import readme_block, with_block
 
 HERE = Path(__file__).resolve().parent
 REFERENCE = HERE / "reference"
@@ -46,9 +47,6 @@ TMR_GRIDS = {
     "1793x513": (917504, 919809),
 }
 TMR_FINEST = (14680064, 14689281)  # 7169 x 2049
-
-#: README.md carries the text of check.md between these two lines.
-BEGIN, END = "<!-- check.md: begin -->", "<!-- check.md: end -->"
 
 Json = dict[str, Any]
 
@@ -120,7 +118,7 @@ def assess(study: Path) -> Json:
             # every level and the consistency of the levels' settings.
             "clean_pass": verdicts[qoi.name].clean_pass,
             "blocking": list(verdicts[qoi.name].blocking),
-            "observed_order": None if rich is None else rich.p,
+            "observed_order": rich.p if rich is not None and gci.richardson_used else None,
             "order_used": gci.order_used,
             "phi_ext": phi_ext,
             "u_num": gci.uncertainty,
@@ -160,7 +158,7 @@ def assess(study: Path) -> Json:
         rich = gci.richardson
         out["drag_parts"][key] = {
             "verdict": str(gci.verdict),
-            "observed_order": None if rich is None else rich.p,
+            "observed_order": rich.p if rich is not None and gci.richardson_used else None,
             "phi_ext": rich.phi_ext if rich is not None and gci.richardson_used else None,
         }
     return out
@@ -183,7 +181,7 @@ def first_stop_study(study: Json) -> Json | None:
         out["qoi"][name] = {
             "values": dict(zip(levels, values, strict=True)),
             "verdict": str(gci.verdict),
-            "observed_order": None if rich is None else rich.p,
+            "observed_order": rich.p if rich is not None and gci.richardson_used else None,
             "phi_ext": rich.phi_ext if rich is not None and gci.richardson_used else None,
             "u_num": gci.uncertainty,
         }
@@ -343,7 +341,10 @@ def markdown(result: Json) -> str:
         "Written by `check.py` from the grid studies beside it, `compressibility.json`,",
         "`tolerances.toml` and TMR's files under `reference/`. Lift is compared after the Mach",
         "0.15 factor k; drag is compared as computed. U_num is foam-verify's uncertainty of the",
-        "fine-grid value.",
+        "fine-grid value. The grid studies are of the committed copies of the runs, whose `0/` is",
+        "each level's set-up template: the medium and fine runs started from the coarser level's",
+        "solution, which foam-verify's settings check would count as a difference between the",
+        "levels.",
         "",
         "## The check",
         "",
@@ -560,26 +561,12 @@ def markdown(result: Json) -> str:
     return "\n".join(lines) + "\n"
 
 
-def readme_block(text: str) -> str:
-    """``check.md`` as a block of the README: without its title, headings one level down."""
-    body = text.split("\n", 2)[2]
-    return "\n".join("#" + line if line.startswith("## ") else line for line in body.split("\n"))
-
-
-def with_block(readme: str, block: str) -> str:
-    """The README with the text between its two markers replaced by ``block``."""
-    if readme.count(BEGIN) != 1 or readme.count(END) != 1:
-        raise ValueError("README.md needs each of the two check.md markers once")
-    head, rest = readme.split(BEGIN)
-    return f"{head}{BEGIN}\n\n{block}\n{END}{rest.split(END)[1]}"
-
-
 def main() -> int:
     result, text = evaluate()
     (HERE / "check.json").write_text(json.dumps(result, indent=2) + "\n")
     (HERE / "check.md").write_text(text)
     readme = HERE / "README.md"
-    readme.write_text(with_block(readme.read_text(), readme_block(text)))
+    readme.write_text(with_block(readme.read_text(), "check.md", readme_block(text)))
     print(text)
     return 0 if result["passed"] else 1
 

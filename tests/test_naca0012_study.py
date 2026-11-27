@@ -18,6 +18,7 @@ from foam_verify.report import render_json, verification_report
 from foam_verify.study import assess_study, load_study
 
 from foam_surrogate import extract, tecplot
+from foam_surrogate.readme import markers, readme_block, with_block
 
 STUDY = Path(__file__).resolve().parent.parent / "studies" / "naca0012"
 ANGLES = ("alpha00", "alpha10", "alpha15")
@@ -183,11 +184,11 @@ def test_committed_check_is_the_check_of_the_committed_data() -> None:
 
 
 def test_readme_carries_the_text_of_the_check() -> None:
-    check = script("check")
     readme = (STUDY / "README.md").read_text()
-    block = check.readme_block((STUDY / "check.md").read_text())
-    assert f"{check.BEGIN}\n\n{block}\n{check.END}" in readme
+    block = readme_block((STUDY / "check.md").read_text())
+    begin, end = markers("check.md")
+    assert f"{begin}\n\n{block}\n{end}" in readme
     assert len([line for line in block.splitlines() if line.startswith("|")]) > 30
-    assert check.with_block(readme, block) == readme
+    assert with_block(readme, "check.md", block) == readme
     with pytest.raises(ValueError, match="markers"):
-        check.with_block("no markers here", block)
+        with_block("no markers here", "check.md", block)

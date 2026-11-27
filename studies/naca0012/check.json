@@ -229,7 +229,7 @@
             "level fine: u_it = 3.27e-07 is 0.0115 of the discretisation uncertainty U = 2.85e-05, more than 1/100 (ASME V&V 20, para. 2-4): iterative error may contaminate the grid study",
             "level coarse: u_it = 1.39e-06 is 0.0488 of the discretisation uncertainty U = 2.85e-05, more than 1/100 (ASME V&V 20, para. 2-4): iterative error may contaminate the grid study"
           ],
-          "observed_order": 5.251427915960841,
+          "observed_order": null,
           "order_used": null,
           "phi_ext": null,
           "u_num": 2.845470465599959e-05,
@@ -401,7 +401,7 @@
         },
         "Cd_viscous": {
           "verdict": "oscillatory_convergence",
-          "observed_order": 2.5843698053820106,
+          "observed_order": null,
           "phi_ext": null
         }
       },
@@ -1076,7 +1076,7 @@
             "level 1793x513: u_it = 3.83e-05 is 0.0201 of the discretisation uncertainty U = 0.00191, more than 1/100 (ASME V&V 20, para. 2-4): iterative error may contaminate the grid study",
             "level 897x257: u_it = 2.2e-05 is 0.0116 of the discretisation uncertainty U = 0.00191, more than 1/100 (ASME V&V 20, para. 2-4): iterative error may contaminate the grid study"
           ],
-          "observed_order": 0.6255039165614247,
+          "observed_order": null,
           "order_used": null,
           "phi_ext": null,
           "u_num": 0.0019052448300000968,
@@ -1156,7 +1156,7 @@
         },
         "Cd_viscous": {
           "verdict": "oscillatory_convergence",
-          "observed_order": 3.603689261969274,
+          "observed_order": null,
           "phi_ext": null
         }
       },
