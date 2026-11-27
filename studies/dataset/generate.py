@@ -20,8 +20,11 @@ caps only, so a smoke run needs a ``--root`` of its own. Progress goes to stdout
 Once every case's chain has ended, ``run`` applies the stop rule (``foam_surrogate.assess``)
 to the solved cases: it assesses each at its caps, runs on to twice their caps the check cases'
 levels and the missed levels of ``--run-on`` (coarse and medium by default), each in a copy
-beside the level, and assesses again at the levels of record, writing ``manifest.csv`` and
-``summary.json`` in the root.
+beside the level. A level that passed at its cap can miss once another level of its case has run
+on and moved U_num: further passes run on, one level of a case a pass, the coarsest level of
+``--run-on`` that misses at the levels of record and has not run on, until none is left; a pass
+starts only once every run-on before it has ended for good. Then it writes ``manifest.csv`` and
+``summary.json``, at the levels of record, in the root.
 
 ``manifest`` assesses a root holding every designed case (``build/``), at the caps and at the
 levels of record, and writes here, where they are committed: the two manifests
@@ -37,6 +40,7 @@ import csv
 import fcntl
 import importlib.metadata
 import io
+import itertools
 import json
 import logging
 import math
@@ -46,7 +50,7 @@ import subprocess
 import sys
 import threading
 from collections import Counter
-from collections.abc import Generator, Iterable, Mapping, Sequence
+from collections.abc import Collection, Generator, Iterable, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -318,7 +322,8 @@ def run(
 ) -> None:
     """Run the named cases, or every case that runs, in the run order, ``workers`` at once; then
     apply the stop rule (``apply_stop_rule``), running on the missed levels of ``run_on``. A stop
-    signal ends the run where it is: nothing after it starts."""
+    signal ends the run where it is: nothing after it starts. The exit status is 1 if the stop rule
+    waits on a level or a run-on that ended without a result, so that a service shows it."""
     rows = {row.name: row for row in read_design()}
     order = run_order(list(rows.values()))
     if names:
@@ -366,10 +371,11 @@ def run(
             )
             count = sum(record["returncode"] == 0 for record in records)
             logging.info("queue ended: %d levels solved of %d", count, len(order) * len(LEVELS))
-            if not driver.stop.is_set():
-                apply_stop_rule(driver, order, run_on)
+            finished = driver.stop.is_set() or apply_stop_rule(driver, order, run_on)
     except DriverBusy as error:
         logging.error("not started: %s", error)
+        sys.exit(1)
+    if not (finished or driver.stop.is_set()):
         sys.exit(1)
 
 
@@ -422,6 +428,26 @@ def run_on_plan(
     return plan
 
 
+def further_run_ons(
+    order: Sequence[Case], rows: Sequence[Mapping[str, Any]], levels: Sequence[str]
+) -> list[str]:
+    """The levels to run on in a further pass, as ``<case>/<level>``, in the order they run: of
+    each case (its manifest row at the levels of record), the coarsest level of ``levels`` that
+    misses and has not run on, solved or failed (``left_on``).
+
+    A level that passed at its cap can miss once another level of its case has run on and moved
+    U_num. Taking one level of a case a pass, and assessing the case again before the next,
+    makes the run-ons the same whether or not a run is stopped part-way; a level runs on once,
+    so the passes end.
+    """
+    left: dict[str, list[str]] = {}
+    for row in rows:
+        level = next((lv for lv in LEVELS if lv in levels and left_on(row, lv)), None)
+        if level is not None:
+            left[row["name"]] = [level]
+    return run_on_plan(order, left, [], levels)
+
+
 def setup_run_on(row: Case, level: str, root: Path, cap: int, version: dict[str, Any]) -> None:
     """Copy a solved level to its run-on folder, to run on from its last iteration to
     ``RUN_ON_FACTOR`` times its cap. The copy's ``case.json`` keeps the level's own and adds the
@@ -441,6 +467,29 @@ def run_on_record(copy: Path) -> runner.Record | None:
     Until it ends, a copy holds the level's own record, copied with it, which has no segments."""
     record = runner.final_record(copy)
     return record if record is not None and "segments" in record else None
+
+
+def run_on_ended(root: Path, entry: str) -> bool:
+    """Whether the run-on ``<case>/<level>`` ended for good, solved or failed."""
+    name, level = entry.split("/")
+    return run_on_record(root / name / RUN_ON_FOLDER / level) is not None
+
+
+def waits(root: Path, entries: Sequence[str]) -> bool:
+    """Whether a run-on of ``entries`` ended without a result (killed, an engine error), logging
+    those: then the stop rule waits, and the next start runs them again before it plans anything
+    after them."""
+    left = [entry for entry in entries if not run_on_ended(root, entry)]
+    if left:
+        logging.warning(
+            "the stop rule waits: %d run-ons ended without a result (%s%s); see queue.log in %s "
+            "for the cause, then start again",
+            len(left),
+            ", ".join(left[:3]),
+            ", ..." if len(left) > 3 else "",
+            root,
+        )
+    return bool(left)
 
 
 def level_paths(folder: Path) -> dict[str, str]:
@@ -653,11 +702,17 @@ def manifest_csv(rows: Sequence[Mapping[str, Any]]) -> str:
     return out.getvalue()
 
 
-def manifest_rows(root: Path, at_caps: bool = False) -> list[Json]:
-    """Every solved case of ``root`` assessed at its levels of record, in the design table's order;
-    with ``at_caps``, each level at its cap instead, the state the run-ons started from. A root
-    with no solved case is refused."""
-    rows = [row for row in read_design() if solved(root, row.name)]
+def manifest_rows(
+    root: Path, at_caps: bool = False, names: Collection[str] | None = None
+) -> list[Json]:
+    """Every solved case of ``root``, or those of ``names``, assessed at its levels of record, in
+    the design table's order; with ``at_caps``, each level at its cap instead, the state the run-ons
+    started from. A root with no solved case is refused."""
+    rows = [
+        row
+        for row in read_design()
+        if (names is None or row.name in names) and solved(root, row.name)
+    ]
     if not rows:
         raise ValueError(f"no solved case in {root}: nothing written")
     check = set(check_set(root))
@@ -721,8 +776,10 @@ def summary_text(
             )
         return lines
 
-    def hours(seconds: float) -> str:
-        return f"{seconds / WORKERS / 3600:.1f}"
+    def hours(seconds: float) -> float:
+        """Solver seconds as hours at ``WORKERS`` at once, rounded to two decimals: a total is
+        written as the sum of its rounded parts, so that it adds up as written."""
+        return round(seconds / WORKERS / 3600, 2)
 
     def no_u_num(row: Mapping[str, Any]) -> bool:
         return any(row[f"{q}_rule"] == "no U_num" for q in assess.JUDGED)
@@ -742,8 +799,15 @@ def summary_text(
     def cap_seconds(row: Mapping[str, Any], level: str) -> float:
         return at_caps[row["name"]][f"{level}_solver_seconds"]
 
+    def first_pass(row: Mapping[str, Any], level: str) -> bool:
+        """Whether a level of a case other than the check cases ran on in the first pass: whether
+        it missed at its cap; the others ran on in a further pass."""
+        return not row["check"] and level in at_caps[row["name"]]["missed"].split()
+
     forecast_check = math.fsum(cap_seconds(r, lv) for r, lv in ran if r["check"])
-    forecast_rest = math.fsum(cap_seconds(r, lv) for r, lv in ran if not r["check"])
+    forecast_rest = math.fsum(cap_seconds(r, lv) for r, lv in ran if first_pass(r, lv))
+    further = [(r, lv) for r, lv in ran if not r["check"] and not first_pass(r, lv)]
+    forecast_more = math.fsum(cap_seconds(r, lv) for r, lv in further)
     took = math.fsum(r[f"{lv}_solver_seconds"] - cap_seconds(r, lv) for r, lv in ran)
     failed = sum(final["run_on_failed"].values())
     # at the levels of record: what became of each flagged case's missed levels
@@ -791,7 +855,7 @@ def summary_text(
         for r, lv in untouched
     )
     # the levels whose misses ran on, beside the check cases': --run-on's
-    others = [lv for lv in LEVELS if any(lv in r["ran_on"].split() for r in rows if not r["check"])]
+    others = [lv for lv in LEVELS if any(level == lv and first_pass(r, level) for r, level in ran)]
     lines = [
         "# The dataset's counts",
         "",
@@ -819,11 +883,18 @@ def summary_text(
         f"{len(ran)} levels ran on ("
         + ", ".join(f"{level} {final['ran_on'][level]}" for level in LEVELS)
         + f"): every level of the {len(final['check'])} check cases, forecast at "
-        f"{hours(forecast_check)} hours, and the {' and '.join(others) or 'no'} levels of the "
-        f"others that missed at the caps, {hours(forecast_rest)} hours; "
-        f"{hours(forecast_check + forecast_rest)} hours in all. They "
-        f"took {hours(took)} hours (their own solver seconds at {WORKERS} at once), and "
-        f"{failed or 'none'} failed.",
+        f"{hours(forecast_check):.2f} hours, and the {' and '.join(others) or 'no'} levels of "
+        f"the others that missed at the caps, {hours(forecast_rest):.2f} hours"
+        + (
+            f", and {len(further)} more that missed only once another level of "
+            f"{'its' if len(further) == 1 else 'their'} case had run on, "
+            f"{hours(forecast_more):.2f} hours"
+            if further
+            else ""
+        )
+        + f"; {hours(forecast_check) + hours(forecast_rest) + hours(forecast_more):.2f} hours in "
+        f"all. They took {hours(took):.2f} hours (their own solver seconds at {WORKERS} at once), "
+        f"and {failed or 'none'} failed.",
         "",
         "## At the levels of record",
         "",
@@ -842,9 +913,9 @@ def summary_text(
         )
         + "."
         + (
-            f" {passed} of the {len(untouched)} coarse and medium ones passed at the caps and "
-            "missed once another level of their case had run on and moved U_num: the run-ons are "
-            "planned once, from the misses at the caps."
+            " With the default `--run-on`, the coarse and medium ones are left for the next "
+            f"`generate.py run`; {passed} of the {len(untouched)} passed at the caps and missed "
+            "once another level of their case had run on and moved U_num."
             if untouched
             else ""
         ),
@@ -1020,10 +1091,18 @@ def publish(
     return counts
 
 
-def apply_stop_rule(driver: Driver, order: Sequence[Case], levels: Sequence[str]) -> None:
+def apply_stop_rule(driver: Driver, order: Sequence[Case], levels: Sequence[str]) -> bool:
     """The stop rule on the solved cases of ``order``, once every case's chain has ended: assess
-    each at its caps, run the check cases and the missed levels of ``levels`` on, then assess
-    again at the levels of record and write the manifest beside the cases."""
+    each at its caps, run the check cases and the missed levels of ``levels`` on, then, in further
+    passes, the levels of ``levels`` that miss at the levels of record and have not run on; then
+    write the manifest beside the cases. False if it waits: after a stop, or while a level or a
+    run-on has no result.
+
+    A further pass runs on one level of each case it takes (``further_run_ons``) and starts only
+    once every run-on before it has ended for good, solved or failed, so the run-ons are the same
+    wherever a run was stopped or a run-on ended without a result. A level runs on once, so the
+    passes end.
+    """
     root = driver.root
     waiting = unended(root, order)
     if waiting:
@@ -1033,12 +1112,12 @@ def apply_stop_rule(driver: Driver, order: Sequence[Case], levels: Sequence[str]
             ", ".join(waiting[:3]),
             ", ..." if len(waiting) > 3 else "",
         )
-        return
+        return False
     done = [row for row in order if solved(root, row.name)]
     if len(done) < len(order):
         logging.warning("%d cases failed for good and are not assessed", len(order) - len(done))
     if not done:
-        return
+        return True
     at_caps = {row.name: assess_case(root, row.name, {}, AT_CAPS) for row in done}
     missed = {name: assess.missed_levels(found) for name, found in at_caps.items()}
     check = [name for name in check_set(root) if name in at_caps]
@@ -1057,16 +1136,39 @@ def apply_stop_rule(driver: Driver, order: Sequence[Case], levels: Sequence[str]
     records = run_levels_on(driver, plan)
     ran_on = sum(record["returncode"] == 0 and "segments" in record for record in records)
     logging.info("run-ons ended: %d levels run on of %d", ran_on, len(plan))
-    if driver.stop.is_set():
-        return
-    counts = write_manifest(root, root)
+    if driver.stop.is_set() or waits(root, plan):
+        return False
+    rows = manifest_rows(root)
+    for pass_number in itertools.count(2):
+        more = further_run_ons(done, rows, levels)
+        if not more:
+            break
+        logging.info(
+            "further run-ons, pass %d: %d levels of %s that miss at the levels of record and have "
+            "not run on",
+            pass_number,
+            len(more),
+            "/".join(levels),
+        )
+        records = run_levels_on(driver, more)
+        ran_on = sum(record["returncode"] == 0 and "segments" in record for record in records)
+        logging.info("run-ons ended: %d levels run on of %d", ran_on, len(more))
+        if driver.stop.is_set() or waits(root, more):
+            return False
+        ran = {entry.split("/")[0] for entry in more}
+        again = {row["name"]: row for row in manifest_rows(root, names=ran)}
+        rows = [again.get(row["name"], row) for row in rows]
+    counts = write_table(root, rows)
     logging.info(
-        "stop rule at the levels of record, %d cases: %s; %d flagged; manifest.csv in %s",
+        "stop rule at the levels of record, %d cases: %s; %d flagged; levels left to run on %s; "
+        "manifest.csv in %s",
         counts["cases"],
         counts["rule"],
         counts["flagged"],
+        counts["left"],
         root,
     )
+    return True
 
 
 def write_design(path: Path = DESIGN) -> None:

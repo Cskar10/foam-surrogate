@@ -272,6 +272,57 @@ def test_the_run_ons_take_the_check_cases_first_then_each_missed_level_from_the_
     assert len(every) == len(set(every)) == 6
 
 
+def test_a_further_pass_runs_on_the_coarsest_level_of_a_case_that_misses_and_never_ran_on():
+    # A level that passed at its cap can miss once another level of its case has run on and moved
+    # U_num. One level of a case a pass, its coarsest, so a stop part-way changes nothing that
+    # follows; a level runs on once, solved or failed, so the passes end.
+    module = script()
+    names = ("thick-001", "test-002", "train-001")
+    order = [row for row in module.run_order(module.read_design()) if row.name in names]
+    chosen = ("coarse", "medium")
+    rows = [
+        a_row("thick-001", missed="coarse medium fine", ran_on="medium"),  # fine is not chosen
+        a_row("test-002", missed="coarse medium"),  # medium waits for its coarse level's run-on
+        a_row("train-001", missed="coarse", run_on_failed="coarse"),
+    ]
+    assert module.further_run_ons(order, rows, chosen) == ["thick-001/coarse", "test-002/coarse"]
+    rows[0]["ran_on"], rows[1]["ran_on"] = "medium coarse", "coarse"
+    assert module.further_run_ons(order, rows, chosen) == ["test-002/medium"]
+    rows[1]["ran_on"] = "coarse medium"
+    assert module.further_run_ons(order, rows, chosen) == []
+
+
+def test_the_stop_rule_waits_on_a_run_on_that_ended_without_a_result(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+):
+    # A run-on has ended for good once its copy holds its own final record: solved, or failed for
+    # good. Until then (killed, an engine error, or only the level's own record, copied with it)
+    # nothing is planned after it, and the next start runs it again first.
+    module = script()
+
+    def copy(entry: str, record: dict[str, Any] | None) -> str:
+        name, level = entry.split("/")
+        folder = tmp_path / name / module.RUN_ON_FOLDER / level
+        folder.mkdir(parents=True)
+        if record is not None:
+            (folder / "run.json").write_text(json.dumps(record))
+        return entry
+
+    segments = [{"iterations": 4000}]
+    solved = copy("a/coarse", {"returncode": 0, "segments": segments})
+    failed = copy("a/medium", {"returncode": runner.SOLVER_FAILED, "segments": segments})
+    killed = copy("b/coarse", {"returncode": runner.KILLED, "segments": segments})
+    own = copy("b/medium", {"returncode": 0})
+    empty = copy("c/coarse", None)
+    assert not module.waits(tmp_path, [solved, failed])
+    assert caplog.text == ""
+    assert module.waits(tmp_path, [solved, killed, own, empty, failed])
+    assert (
+        "the stop rule waits: 3 run-ons ended without a result (b/coarse, b/medium, c/coarse); "
+        f"see queue.log in {tmp_path}" in caplog.text
+    )
+
+
 def test_a_run_on_is_set_up_as_a_copy_of_the_level_ending_at_twice_its_cap(tmp_path: Path):
     module = script()
     row = next(row for row in module.read_design() if row.name == "test-001")
@@ -532,6 +583,15 @@ def test_the_manifest_is_each_solved_case_assessed_at_its_levels_of_record(tmp_p
     assert json.loads((target / "summary.json").read_text()) == json.loads(json.dumps(counts))
 
 
+def test_the_rows_of_some_cases_are_their_rows_in_the_whole_manifest(tmp_path: Path):
+    # After a further pass the driver assesses again only the cases that ran.
+    module = script()
+    root, rows, _ = timed_root(tmp_path)
+    whole = module.manifest_rows(root)
+    some = module.manifest_rows(root, names={rows[2].name, rows[0].name})
+    assert module.manifest_csv(some) == module.manifest_csv([whole[0], whole[2]])
+
+
 def an_assessment(cl_rule: str = "miss") -> dict[str, Any]:
     """What ``assess.assess`` gives for a case: lift misses on the coarse level (a creep)."""
 
@@ -733,6 +793,8 @@ CASES: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
     "train-004": (lift_misses("medium"), lift_misses("coarse") | ran_on("medium")),
     # as train-004, and the medium level still misses after its run-on: counted as untouched
     "train-005": (lift_misses("medium"), lift_misses("coarse medium") | ran_on("medium")),
+    # as train-004, its coarse level run on in a further pass: cleared
+    "train-006": (lift_misses("medium"), ran_on("coarse medium")),
     "test-001": (lift_misses("fine"), lift_misses("fine")),  # fine levels do not run on
     "test-002": (lift_misses("coarse"), lift_misses("coarse") | {"run_on_failed": "coarse"}),
     "test-003": (NO_U_NUM, NO_U_NUM),
@@ -754,20 +816,25 @@ def test_the_counts_text_tells_what_ran_on_from_what_did_not():
     text = module.summary_text(caps, final, {"case_seconds": 3000.0, "concurrency": 12})
     for sentence in (
         # one split at the caps and at the levels of record: no U_num first
-        "8 of the 9 cases are flagged: 1 have no U_num on lift or drag (1 of them also miss on a "
-        "level), and 7 more miss on a level.",
-        "7 levels ran on (coarse 2, medium 4, fine 1): every level of the 1 check cases, forecast "
-        "at 0.1 hours, and the coarse and medium levels of the others that missed at the caps,",
+        "9 of the 10 cases are flagged: 1 have no U_num on lift or drag (1 of them also miss on a "
+        "level), and 8 more miss on a level.",
+        # train-006's coarse level ran on in a further pass, each level forecast at 1,200 s
+        "9 levels ran on (coarse 3, medium 5, fine 1): every level of the 1 check cases, forecast "
+        "at 0.08 hours, and the coarse and medium levels of the others that missed at the caps, "
+        "0.14 hours, and 1 more that missed only once another level of its case had run on, 0.03 "
+        "hours; 0.25 hours in all.",
         "and 1 failed.",
-        "7 of the 9 cases are flagged (8 at the caps): 1 cleared and none newly flagged. Of the 7, "
-        "1 have no U_num on lift or drag (1 of them also miss on a level). Of the other 6, 2 miss "
-        "on a coarse or medium level that did not run on (1 of them also still miss on a level "
-        "that ran on); of the rest, 2 still miss on a level that ran on, 1 miss on a level whose "
-        "run-on failed and 1 miss on the fine level alone, which did not run on.",
+        "7 of the 10 cases are flagged (9 at the caps): 2 cleared and none newly flagged. Of the "
+        "7, 1 have no U_num on lift or drag (1 of them also miss on a level). Of the other 6, 2 "
+        "miss on a coarse or medium level that did not run on (1 of them also still miss on a "
+        "level that ran on); of the rest, 2 still miss on a level that ran on, 1 miss on a level "
+        "whose run-on failed and 1 miss on the fine level alone, which did not run on.",
         # a failed run-on is not left to run; train-004's and train-005's coarse levels passed
         "The levels that miss and have not run on: coarse 2 (0.1 hours), medium 0 (0.0 hours), "
-        "fine 2 (0.1 hours). 2 of the 2 coarse and medium ones passed at the caps",
-        "| train | 5 | 4 | 3 |",
+        "fine 2 (0.1 hours). With the default `--run-on`, the coarse and medium ones are left for "
+        "the next `generate.py run`; 2 of the 2 passed at the caps and missed once another level "
+        "of their case had run on and moved U_num.",
+        "| train | 6 | 5 | 3 |",
         "every level run on to twice its cap whatever the rule found: 1 of them flagged at the "
         "caps and 1 at the levels of record.",
         "| thick-001 | pass → pass | 0.00 | 0.00 | 1.00 | 2.0 → 2.0 |",
@@ -776,7 +843,7 @@ def test_the_counts_text_tells_what_ran_on_from_what_did_not():
         "(thick-001); against the U_num of record, by at most 0.00 of drag's (thick-001) and 2.00 "
         "of lift's (thick-001).",
         "A case cost 3,600 core-seconds at its caps",
-        "(`timings.json`): 20% more. In all, 9 core-hours at the caps and 2 more for the run-ons.",
+        "(`timings.json`): 20% more. In all, 10 core-hours at the caps and 3 more for the run-ons.",
     ):
         assert sentence in text
 
@@ -792,7 +859,7 @@ def test_a_level_not_judged_at_its_cap_is_not_said_to_have_passed_there():
         [a_row("train-001", **after)],
         {"case_seconds": 3000.0, "concurrency": 12},
     )
-    assert "0 of the 1 coarse and medium ones passed at the caps" in text
+    assert "left for the next `generate.py run`; 0 of the 1 passed at the caps" in text
 
 
 def test_a_check_case_whose_run_on_failed_says_so_in_its_row():

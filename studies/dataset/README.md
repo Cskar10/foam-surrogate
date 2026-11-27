@@ -88,14 +88,19 @@ shrinks with that radius as for the 4-digit sections.
   (the stop-rule check, below), then each level that missed the rule, all coarse levels before
   the medium ones and those before the fine ones, so a run stopped part-way has the cheapest
   run-ons done. `--run-on` says which levels' misses run on: coarse and medium unless it says
-  otherwise (decided 27 Nov, below); the check runs on every level. The run-ons are planned once,
-  from the misses at the caps: a level that passes at its cap, and misses only once another level
-  of its case has run on and moved U_num, does not run on. A level runs on once, in a
-  copy beside it (`<case>/runon/<level>`, resumed from its last iteration), so the level at its
-  cap stays as it was; a copy that never ended its run-on is set up again at the next start, and
-  one whose run-on failed stays failed and leaves the level at its cap. Then the driver assesses
-  every case again at its levels of record (`study.toml`: each level's run-on copy once it ran
-  on, else the level) and writes `manifest.csv` and `summary.json` beside the cases. A case is
+  otherwise (decided 27 Nov, below); the check runs on every level. A level that passed at its
+  cap can miss once another level of its case has run on and moved U_num, so the driver then
+  assesses every case at its levels of record (`study.toml`: each level's run-on copy once it ran
+  on, else the level) and runs on, in a further pass, the coarsest level of `--run-on` in each
+  case that misses there and has not run on; passes repeat until none is left. A pass takes one
+  level of a case, assessed again before the next, and starts only once every run-on before it has
+  ended, solved or failed, so the run-ons are the same wherever a run is stopped. A level runs on
+  once, in a copy beside it (`<case>/runon/<level>`, resumed from its last iteration), so the level
+  at its cap stays as it was; a copy that never ended its run-on is set up again at the next start,
+  and one whose run-on failed stays failed and leaves the level at its cap. A run-on that ends
+  without a result (killed, or an engine error) leaves the stop rule waiting: the driver exits with
+  status 1, and the next start runs it again. Once every run-on has ended, the driver writes
+  `manifest.csv` and `summary.json`, at the levels of record, beside the cases. A case is
   flagged when lift or drag still misses, or has no U_num. The driver holds the root from its
   first solve to the manifest, and a stop during the run-ons starts nothing after them.
 - **The stop-rule check**: every level of the ten solved cases nearest zero lift (the fine
@@ -151,8 +156,11 @@ The decisions behind the run-ons (27 Nov):
 - **The coarse and medium levels that miss at their caps run on, and the check cases on every
   level.** Running every miss on would have cost far more laptop time than the plan allowed, most
   of it on the fine levels (the counts below), so `--run-on` is coarse and medium unless it says
-  otherwise. The levels that began to miss only after another level's run-on did not run on; they
-  are counted below.
+  otherwise.
+- **A level that begins to miss after another level's run-on runs on too** (decided 27 Nov).
+  The first run-ons were planned once, from the caps, and left 13 coarse and medium levels that
+  passed at their caps and missed once another level of their case had run on; the further passes
+  run such levels on.
 - **The fine misses do not run on.** In the stop-rule check (below), running every level on moved
   drag's φ_ext by a small fraction of its U_num, and lift's by less than its U_num at the caps.
   Measured against the U_num of record, lift's move grew where the run-on shrank U_num, past that
@@ -187,7 +195,7 @@ Every level at its cap, before any run-on:
 
 ### The run-ons
 
-394 levels ran on (coarse 241, medium 143, fine 10): every level of the 10 check cases, forecast at 1.1 hours, and the coarse and medium levels of the others that missed at the caps, 6.7 hours; 7.8 hours in all. They took 7.5 hours (their own solver seconds at 12 at once), and none failed.
+394 levels ran on (coarse 241, medium 143, fine 10): every level of the 10 check cases, forecast at 1.13 hours, and the coarse and medium levels of the others that missed at the caps, 6.70 hours; 7.83 hours in all. They took 7.50 hours (their own solver seconds at 12 at once), and none failed.
 
 ### At the levels of record
 
@@ -200,7 +208,7 @@ Each level at its run-on copy once that ran on, else at its cap:
 
 266 of the 790 cases are flagged (346 at the caps): 80 cleared and none newly flagged. Of the 266, 29 have no U_num on lift or drag (14 of them also miss on a level). Of the other 237, 13 miss on a coarse or medium level that did not run on (8 of them also still miss on a level that ran on); of the rest, 131 still miss on a level that ran on and 93 miss on the fine level alone, which did not run on.
 
-The levels that miss and have not run on: coarse 9 (0.1 hours), medium 4 (0.1 hours), fine 227 (14.9 hours). 13 of the 13 coarse and medium ones passed at the caps and missed once another level of their case had run on and moved U_num: the run-ons are planned once, from the misses at the caps.
+The levels that miss and have not run on: coarse 9 (0.1 hours), medium 4 (0.1 hours), fine 227 (14.9 hours). With the default `--run-on`, the coarse and medium ones are left for the next `generate.py run`; 13 of the 13 passed at the caps and missed once another level of their case had run on and moved U_num.
 
 | Set | Cases | Flagged at the caps | Flagged |
 |---|---|---|---|
