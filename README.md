@@ -1,26 +1,134 @@
 # foam-surrogate
 
-Physics AI with error bars. An open pipeline that generates 2D airfoil RANS data with OpenFOAM, puts a
-grid-convergence error bar on every case, trains surrogates on the data (a Gaussian process, an MLP
-ensemble and an NVIDIA PhysicsNeMo Transolver) and judges them the way a CFD result is judged.
+Physics AI with error bars. An open pipeline that generates 2D airfoil RANS data with OpenFOAM, runs
+a three-grid study on every case to give its lift and drag a numerical error bar, and will train
+surrogates on the data (a Gaussian process, an MLP ensemble and an NVIDIA PhysicsNeMo Transolver)
+and judge them the way a CFD result is judged.
 
-**Status: in development.** One result so far, the check of the data generator against NASA's
-NACA 0012 case ([studies/naca0012](studies/naca0012/README.md)): at 10 degrees the extrapolated
-lift is 0.2% below NASA's grid-converged value (after a measured factor for Mach 0.15) and the
-extrapolated drag 0.6% above it, inside tolerances committed before any solver run. The rule for
-stopping each run and the size of the dataset, 790 cases, are set from five timed cases in
-[studies/timing](studies/timing/README.md). The 790 cases are drawn, solved and assessed in
-[studies/dataset](studies/dataset/README.md), each with its own grid study and the stop rule's
-verdicts in the dataset's manifest; there is no surrogate result yet.
-Numbers appear in this README only once they are committed with the build, settings and machine
-behind them.
+## The result so far
+
+No surrogate has been trained yet. First, every training case got its own grid study.
+
+The dataset holds 790 cases: 760 NACA 4-digit sections and 30 of the NACA 230 series, drawn over
+camber, its position, thickness, angle of attack and Reynolds number. 500 are for training, 50 for
+validation and 150 for testing, and three sets of 30 each take one input out of range: thicker
+sections, higher angles of attack and the NACA 230 camber line. Every case is solved on three grids,
+and foam-verify's grid study gives its lift and drag a numerical uncertainty, U_num, wherever the
+grids converge: drag on 789 of the 790 cases and lift on 761. For drag, U_num is a median 1.18% of
+drag and at most 4.72%; for lift, which passes through zero in the design space, a median 0.0011 in
+Cl and at most 0.053. Each case's U_num is in [the manifest](studies/dataset/manifest.csv), and how
+it was made in [studies/dataset](studies/dataset/README.md).
+
+![The numerical uncertainty of drag and lift across the design space](studies/dataset/uncertainty.png)
+
+Each grid ran a fixed number of iterations, its cap. A stop rule then judged whether lift and drag
+had settled on each grid: a coarse or medium grid still moving ran on to twice its cap, as did every
+grid of the ten cases nearest zero lift, to test the rule, and the other fine grids were left as
+they were. 263 of the 790 cases are still flagged, because lift or drag had not settled on some
+grid, or had no U_num. They stay in the dataset, each with its reason in the manifest
+([the counts](studies/dataset/summary.md)).
+
+Before any of this, the generator was checked against the grid-converged NACA 0012 values of NASA's
+Turbulence Modeling Resource (TMR), with tolerances, and the rule for correcting lift to TMR's Mach
+number, committed before the first solver run. At 10 degrees the extrapolated lift is 0.20% below
+TMR's after that correction, measured with a compressible solver (1.31% below without it), and the
+extrapolated drag 0.56% above (1.76% above with the same correction), inside tolerances of 1% and 3%
+([studies/naca0012](studies/naca0012/README.md)). The check is not blind to one fix: the mesh
+generator was corrected with TMR's values in view, before the check ran.
+
+The numbers in this section and the next come from committed files, with the build, the settings
+and the machine behind them, and a test checks each one against its file.
+
+## What it cost
+
+One laptop ran everything; the dataset ran 12 single-core OpenFOAM runs at once on an Intel(R)
+Core(TM) Ultra 9 290HX Plus, in a container pinned by its digest. A case cost 4,511 core-seconds at
+its caps, 23% more than the 3,678 it was sized on in the timing study, and the dataset took 990
+core-hours at the caps and 92 more for the run-ons.
+
+## What is new here, and what is not
+
+Kirsch, Rider and Fathi (Sandia and Texas A&M) put a three-grid GCI on every training case of an
+airfoil surrogate before this project ran its grid studies: 44 cases of the NACA 0012 in Ansys
+Fluent (ASME VVUQ Symposium 2025), after their 2024 study and followed by a journal paper (J. Verif.
+Valid. Uncert. 10(4), 041001). The per-case grid study is their idea. Their data are not public.
+
+NASA's PALMO database (Cornelius, NASA/TM-20240014546) is open and spans a family of shapes: 52,480
+OVERFLOW runs over 16 NACA 4-series sections, verified by
+one grid study on the NACA 0012; it was made for rotorcraft tables and as a machine-learning
+benchmark. Its cases carry no error bar of their own.
+
+What this project adds is a dataset across a family of shapes with a per-case error bar on its lift
+and drag wherever the grids converge, from a generator checked against TMR's grid-converged values,
+to be published openly: the per-case results are in the repository now (the manifest), and the
+meshes, fields and force histories go out with the dataset at release. The surrogates will then be
+judged against that error bar. Setinek et al. (arXiv 2610.17221) have already found the best mix of
+coarse and fine training data for this kind of airfoil set, so that is not asked again here.
 
 ## Questions
 
 1. Is the surrogate's error bigger than the CFD's own numerical uncertainty?
-2. Can a surrogate trained on coarse-mesh data beat the coarse CFD it learned from?
+2. Can a surrogate trained on coarse-mesh data beat the coarse CFD it learned from? Koehler and
+   Thuerey (NeurIPS 2025) showed surrogates can beat their low-fidelity training data through error
+   accumulation in time-stepping; this asks whether another mechanism does it on a steady case.
 3. Does it know when it is wrong?
 4. Does its optimum survive a re-run in CFD?
+
+## Reproduce
+
+Each study's results and figures again with no solver: from the committed runs for the NACA 0012
+check and the timing study, and from the committed manifests for the dataset.
+
+```bash
+uv sync --group plots                        # numpy, foam-verify, matplotlib, ruff and pytest
+make ci                                      # ruff and the tests
+make naca0012 timing dataset-summary plots   # the three studies and their figures
+```
+
+The solver runs need podman and the pinned OpenFOAM image: the command, and what a run does, are in
+[studies/dataset](studies/dataset/README.md) under "The run". For the surrogates: `make setup-ml`
+(PyTorch, PhysicsNeMo and scikit-learn, several GB) and `make gpu-check` (one Transolver pass on the
+GPU).
+
+## What broke
+
+- The first mesh generator put too much drag on the NACA 0012: its wall cells at the leading edge
+  were much thinner than at the trailing edge. It was found with TMR's values in view and fixed
+  before the check ran, so the check is not blind to it; the tolerances stayed as committed
+  ([studies/naca0012](studies/naca0012/README.md), "Deviations after the tolerance commit").
+- Strongly cambered sections folded the grid below the section, near the point of maximum camber
+  (the timing study's NACA 6218). The generator was fixed, and a test meshes every section of the
+  dataset on every grid without a fold.
+- Drag at zero angle kept creeping for tens of thousands of iterations. foam-verify's iterative
+  uncertainty, taken over the last tenth of a run, hardly sees a slow creep, so the stop rule adds a
+  second test, the change over the last third ([studies/timing](studies/timing/README.md)).
+- A shutdown recorded the grids then solving as failed solvers, which a restart would have kept.
+  They were redone by hand, and a grid stopped that way is now solved again
+  ([studies/dataset](studies/dataset/README.md), "Interruptions").
+- The run-ons were first planned once, from the misses at the caps, and left 13 coarse and medium
+  grids that began to miss only after another grid of their case had run on. Further passes now run
+  such grids on.
+- foam-verify's clean-pass verdict would fail every dataset case on its settings check alone: each
+  finer grid starts from the coarser one's solution, which the check counts as a difference. So the
+  dataset gives no settings or clean-pass verdict, and the timing study no settings verdict; the
+  NACA 0012 study's clean passes are of committed copies whose initial field is each grid's set-up
+  template, and it says so.
+
+## Limits
+
+- 2D, incompressible, steady, fully turbulent Spalart-Allmaras RANS, for attached flow; the
+  high-alpha set (10-14 degrees) is the nearest it comes to stall.
+- One section family, NACA 4-digit, with two sets outside its ranges and one from the NACA 230
+  series.
+- U_num comes from three grids. Beside it the manifest gives each grid study's verdict (for lift:
+  monotonic, oscillating or diverging) and observed order, but no judgement of the asymptotic
+  range, and on some cases lift's observed order is far from the scheme's second order.
+- The TMR check covers one symmetric section at one Reynolds number; the mesh generator's camber
+  step, which every dataset case uses, has no external check.
+- The model-form error of RANS is not assessed: the NACA 0012 check compares codes, not experiment.
+- The stop rule bounds what a run was still doing when it stopped, not the creep still to come. The
+  fine grids that missed it were not run on, and their cases stay flagged.
+- One laptop: every time and cost here depends on it.
 
 ## Builds on
 
@@ -30,17 +138,6 @@ behind them.
 - AirfRANS (Bonnet et al., NeurIPS 2022 Datasets and Benchmarks), whose airfoil RANS set-up the data
   follows.
 - NVIDIA PhysicsNeMo and Transolver (Wu et al., ICML 2024).
-
-## Set-up
-
-```bash
-uv sync          # core: numpy and foam-verify
-make ci          # ruff and pytest
-make naca0012    # the NACA 0012 check again, from the committed runs (no solver)
-make timing      # the stop rule and the dataset size, from the committed runs (no solver)
-make setup-ml    # optional: PyTorch, PhysicsNeMo and scikit-learn (several GB)
-make gpu-check   # one Transolver forward and backward pass on the GPU
-```
 
 ## Licence
 

@@ -15,9 +15,9 @@ The mapping has three steps:
    square-root shape of the leading edge becomes nearly flat in ``w``.
 3. Straightened plane to the physical plane: the real axis is bent onto the extended mean line
    and the offset is applied at right angles to it, which is exactly how a NACA 4-digit or
-   230-series section is built. The bend applies in full up to ``blend_inner`` chords from the mean line
-   and fades out by ``blend_outer``, or sooner where the mean line is strongly curved (see
-   ``GridFamily.bend_extent``). For a symmetric section this step is the identity.
+   230-series section is built. The bend applies in full up to ``blend_inner`` chords from the
+   mean line and fades out by ``blend_outer``, or sooner where the mean line is strongly curved
+   (see ``GridFamily.bend_extent``). For a symmetric section this step is the identity.
 
 The outer boundary is the parabola ``eta = sqrt(farfield)`` and the outflow boundaries are the
 parabolas ``xi = +-sqrt(farfield)``: the domain reaches ``farfield`` chords upstream and

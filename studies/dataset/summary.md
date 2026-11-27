@@ -15,7 +15,7 @@ Every level at its cap, before any run-on:
 
 ## The run-ons
 
-394 levels ran on (coarse 241, medium 143, fine 10): every level of the 10 check cases, forecast at 1.13 hours, and the coarse and medium levels of the others that missed at the caps, 6.70 hours; 7.83 hours in all. They took 7.50 hours (their own solver seconds at 12 at once), and none failed.
+407 levels ran on (coarse 250, medium 147, fine 10): every level of the 10 check cases, forecast at 1.13 hours, and the coarse and medium levels of the others that missed at the caps, 6.70 hours, and 13 more that missed only once another level of their case had run on, 0.23 hours; 8.06 hours in all. They took 7.68 hours (their own solver seconds at 12 at once), and none failed.
 
 ## At the levels of record
 
@@ -24,15 +24,15 @@ Each level at its run-on copy once that ran on, else at its cap:
 | Quantity | pass | miss | no U_num |
 |---|---|---|---|
 | Cd | 663 | 126 | 1 |
-| Cl | 542 | 219 | 29 |
+| Cl | 545 | 216 | 29 |
 
-266 of the 790 cases are flagged (346 at the caps): 80 cleared and none newly flagged. Of the 266, 29 have no U_num on lift or drag (14 of them also miss on a level). Of the other 237, 13 miss on a coarse or medium level that did not run on (8 of them also still miss on a level that ran on); of the rest, 131 still miss on a level that ran on and 93 miss on the fine level alone, which did not run on.
+263 of the 790 cases are flagged (346 at the caps): 83 cleared and none newly flagged. Of the 263, 29 have no U_num on lift or drag (14 of them also miss on a level). Of the other 234, 138 still miss on a level that ran on and 96 miss on the fine level alone, which did not run on.
 
-The levels that miss and have not run on: coarse 9 (0.1 hours), medium 4 (0.1 hours), fine 227 (14.9 hours). With the default `--run-on`, the coarse and medium ones are left for the next `generate.py run`; 13 of the 13 passed at the caps and missed once another level of their case had run on and moved U_num.
+The levels that miss and have not run on: coarse 0 (0.0 hours), medium 0 (0.0 hours), fine 225 (14.8 hours).
 
 | Set | Cases | Flagged at the caps | Flagged |
 |---|---|---|---|
-| train | 500 | 217 | 167 |
+| train | 500 | 217 | 164 |
 | validation | 50 | 24 | 19 |
 | test | 150 | 65 | 50 |
 | thick | 30 | 28 | 19 |
@@ -79,4 +79,4 @@ Lift has a φ_ext at the caps and of record on 9 of the 10 (not train-428).
 
 ## Cost
 
-A case cost 4,511 core-seconds at its caps (the solver seconds of its three levels, the mean of the 790), against the 3,678 the dataset was sized on at 12 at once (`timings.json`): 23% more. In all, 990 core-hours at the caps and 90 more for the run-ons.
+A case cost 4,511 core-seconds at its caps (the solver seconds of its three levels, the mean of the 790), against the 3,678 the dataset was sized on at 12 at once (`timings.json`): 23% more. In all, 990 core-hours at the caps and 92 more for the run-ons.
