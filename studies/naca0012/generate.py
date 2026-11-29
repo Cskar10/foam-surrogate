@@ -10,7 +10,7 @@ mesh family (``setup tmr``, ``run tmr``, ``collect tmr``). TMR's grids are not i
 repository: download ``naca0012numerics-grids.zip`` from the TMR NACA 0012 numerics page and
 point ``TMR_GRIDS`` at the folder holding ``n0012familyII.{3,4,5}.p2dfmt.gz``.
 
-``run`` needs podman (or docker, with ENGINE=docker) and the image pinned in
+``run`` needs podman (docker, with ENGINE=docker, is untried) and the image pinned in
 ``foam_surrogate.runner``. The three angles run side by side, one core each; within an angle the
 levels run coarse to fine, each starting from the level before it. ``extend`` restarts the cases
 listed in ``CONTINUED`` from their latest time and runs them to a later iteration, side by side.

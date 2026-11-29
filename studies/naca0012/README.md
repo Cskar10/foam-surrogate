@@ -330,5 +330,5 @@ make naca0012                                             # reports, lift factor
 ```
 
 The runs on TMR's grids take the same three `generate.py` commands with `tmr` added, and need
-TMR's grid files (`generate.py` says where to get them). The solver runs need podman or docker;
-`make naca0012` needs neither.
+TMR's grid files (`generate.py` says where to get them). The solver runs need podman (docker, with
+`ENGINE=docker`, is untried); `make naca0012` needs neither.
