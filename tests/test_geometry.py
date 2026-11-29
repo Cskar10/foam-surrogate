@@ -112,6 +112,18 @@ def test_camber_line_of_the_2412():
     assert np.allclose(dyc, [0.1, 0.0, -2 * 0.02 / 0.6], atol=1e-15)
 
 
+@pytest.mark.parametrize("p", [0.2, 0.3, 0.5, 0.6])
+def test_the_camber_line_peaks_at_its_position_wherever_that_is(p: float):
+    # The outside checks of the 4-digit mean line (PALMO's 2412 and 4412) all have the camber at
+    # 40% of the chord; the dataset's sections have it anywhere from 20% to 60%.
+    af = Naca4(0.04, p, 0.12)
+    yc, dyc = af.camber(np.array([0.0, p, 1.0]))
+    assert np.allclose(yc, [0.0, 0.04, 0.0], atol=1e-15)
+    assert np.allclose(dyc, [2 * 0.04 / p, 0.0, -2 * 0.04 / (1 - p)], atol=1e-12)
+    x = np.linspace(0.0, 1.0, 100001)
+    assert x[af.camber(x)[0].argmax()] == pytest.approx(p, abs=1e-4)
+
+
 @pytest.mark.parametrize("name", ["2412", "4412", "6309", "2718", "23012", "23018"])
 def test_camber_extension_is_smooth_and_decays(name: str):
     af = from_designation(name)

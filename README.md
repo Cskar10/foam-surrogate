@@ -55,9 +55,9 @@ Valid. Uncert. 10(4), 041001). This project's per-case grid study follows theirs
 not public.
 
 NASA's PALMO database (Cornelius, NASA/TM-20240014546) is open and spans a family of shapes: 52,480
-OVERFLOW runs over 16 NACA 4-series sections, verified by
-one grid study on the NACA 0012; it was made for rotorcraft tables and as a machine-learning
-benchmark. Its cases carry no error bar of their own.
+OVERFLOW runs over 16 NACA 4-series sections, on grids set by a grid study on the NACA 0012; it was
+made for rotorcraft tables and as a machine-learning benchmark. Its cases carry no error bar of
+their own.
 
 What this project adds is a dataset across a family of shapes with a per-case error bar on its lift
 and drag wherever the grids converge, from a generator checked against TMR's grid-converged values,
@@ -125,8 +125,11 @@ For the surrogates: `make setup-ml` (PyTorch, PhysicsNeMo and scikit-learn, seve
 - U_num comes from three grids. Beside it the manifest gives each grid study's verdict (for lift:
   monotonic, oscillating or diverging) and observed order, but no judgement of the asymptotic
   range, and on some cases lift's observed order is far from the scheme's second order.
-- The TMR check covers one symmetric section at one Reynolds number; the mesh generator's camber
-  step, which every dataset case uses, has no external check.
+- The TMR check covers one symmetric section at one Reynolds number. The mean lines the cambered
+  cases use are checked against outside tables: the 4-digit one on the NACA 2412 and 4412, both
+  with the camber at 40% of the chord, against the coordinates of NASA's PALMO database
+  ([studies/palmo](studies/palmo/README.md)), and the 230 one against NACA Report 824. No flow on
+  a cambered section has an external check.
 - The model-form error of RANS is not assessed: the NACA 0012 check compares codes, not experiment.
 - The stop rule bounds what a run was still doing when it stopped, not the creep still to come.
   Outside the ten cases that tested the rule, no fine grid was run on; a case whose fine grid still
