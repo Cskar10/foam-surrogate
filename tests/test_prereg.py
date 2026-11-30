@@ -26,7 +26,7 @@ NAMES = ("NACA 230", "230xx", "Naca5")
 CHANGES = b"\n## Changes after training\n"
 #: SHA-256 of prereg.md as committed before any surrogate was trained on the dataset, up to
 #: CHANGES.
-PINNED = "0" * 64
+PINNED = "107052a8478469cd1a9f486722bf3cd587c635b07a6a5722529b2cc04210fa11"
 SETS = ("train", "validation", "test", "thick", "high-alpha", "230xx")
 HEADER = (
     "| Set | Cases | Flagged | Lift without U_num | Drag without U_num | Lift without φ_ext "

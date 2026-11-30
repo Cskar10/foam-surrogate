@@ -8,9 +8,11 @@ trains a surrogate on the dataset. The only model trained so far is the GPU chec
 the software. A test (`tests/test_prereg.py`) holds the text above
 [Changes after training](#changes-after-training) to the SHA-256 it was committed with: the hash
 fixes the text, and the repository's history shows when it was committed. Anything decided after
-that is added there, with its date and its reason; nothing above it is edited. Another test checks
-every number written in digits in [The data](#the-data) and
-[What was known before training](#what-was-known-before-training) against the committed files.
+that is added there, with its date and its reason; nothing above it is edited. A draft was pushed
+as `13896fb` on 30 Nov 2026 before its hash was set; this text, the first the test pins, replaces
+it, and no surrogate was trained in between. Another test checks every number written in digits
+in [The data](#the-data) and [What was known before training](#what-was-known-before-training)
+against the committed files.
 
 ## The questions
 
@@ -20,8 +22,9 @@ every number written in digits in [The data](#the-data) and
    measured against φ_ext, the value extrapolated from the three grids.
 3. **Does it know when it is wrong?** A trust gate, from the model's spread and the distance to the
    training data, scored on the failing predictions it flags.
-4. **Does its optimum survive a re-run in CFD?** Lift-to-drag is optimised on the surrogate, with
-   and without the gate, and the designs it picks are solved again on three grids.
+4. **Does its optimum survive a re-run in CFD?** Lift-to-drag is optimised on the Gaussian process
+   (S0) and on the Transolver (S2), with and without the gate, and the designs they pick are solved
+   again on three grids.
 
 ## The data
 
@@ -134,15 +137,14 @@ clipping: a value outside the training range maps outside [0, 1].
   to 4), the size of the paper's AirfRANS model: 8 blocks, width 256, 8 heads and 32 slices, from
   its Table 8, and an MLP ratio of 2, from the authors' AirfRANS code. From each case's fine grid
   and set-up alone, nothing from its solution, it predicts u, v, p and ν_t at points in a box
-  around the section, and p and the wall shear stress on its surface.
-  Its Cl and Cd are integrated from its surface predictions as `forceCoeffs` integrates the CFD's.
-  Before S2 is trained, that integration, applied to the CFD's own fine-grid surface fields, must
-  give `forceCoeffs`' Cl and Cd on every training case to within 0.01% of the value or 0.000001,
-  whichever is larger, and the largest difference is reported; if it does not, S2's Cl and Cd are
-  not judged, and that is reported. Its
-  box, points, inputs and training recipe are chosen on the training and validation sets only,
-  recorded with it, and frozen with the rest ([The freeze](#the-freeze)). Its prediction is the
-  five members' mean Cl and Cd, and σ their standard deviation.
+  around the section, and p and the wall shear stress on its surface. Its Cl and Cd are integrated
+  from its surface predictions as `forceCoeffs` integrates the CFD's. Before S2 is trained, that
+  integration, applied to the CFD's own fine-grid surface fields, must give `forceCoeffs`' Cl and
+  Cd on every training case to within 0.01% of the value or 0.000001, whichever is larger, and the
+  largest difference is reported; if it does not, S2's Cl and Cd are not judged, and that is
+  reported. Its box, points, inputs and training recipe are chosen on the training and validation
+  sets only, recorded with it, and frozen with the rest ([The freeze](#the-freeze)). Its prediction
+  takes no random draw: it is the five members' mean Cl and Cd, and σ their standard deviation.
 
 An ensemble's standard deviation takes `ddof=1`.
 
@@ -155,8 +157,11 @@ fine-trained surrogate, from the validation set; and the code that works out thi
 and runs question 4's searches, tested on hand-worked cases. A fit is committed as the code and
 settings that made it and the SHA-256 of the file that holds its fitted parameters, which is
 published with the predictions. Then each surrogate predicts the judged sets once, and its
-predictions are committed. A surrogate trained again after that, or a change to that code, is a
-change after training.
+predictions are committed. Question 4's searches are run after the freeze too, once each, and their
+candidates are committed and pushed before any is solved, each with its run's log: every design it
+tried, with its f. A run that ends without a result is run again from its seed, and that is
+reported. A surrogate trained again after the freeze, or a change after it to the code named above,
+is a change after training.
 
 ## Question 1: is the surrogate's error bigger than the CFD's?
 
@@ -253,34 +258,39 @@ given. Part of what the distance flags is fixed by the design ([The data](#the-d
 
 ## Question 4: does its optimum survive a re-run in CFD?
 
-- **The search**, on the fine-trained S0: maximise L/D = Ŝ_Cl/Ŝ_Cd, its predicted lift over its
-  predicted drag, at Re = 3 million over m from 0 to 8% of the chord, p from 0.2 to 0.6 chords, t
-  from 12% to 18% and α from −4° to 14°: wider than the training range in m and in α, as an
-  optimiser's bounds often are. SciPy 1.18's `differential_evolution(f, bounds, rng=seed)`, its
-  other settings the defaults and `bounds` in the order m, p, t, α in `design.csv`'s units
-  (`[(0, 0.08), (0.2, 0.6), (0.12, 0.18), (-4, 14)]`), minimises f = −Ŝ_Cl/Ŝ_Cd, with f = +∞ for
-  a design whose predicted drag is not positive and finite, and is run with seeds 0, 1 and 2. A
-  run whose best f is finite gives a candidate. (Only S0 is searched, which holds the re-runs to
-  six designs at most; S2's predictions of the candidates are given under
-  [Also reported](#also-reported-without-an-answer).)
-- **Two searches:** plain, and gated, in which f = +∞ also for a design that the gate flags on lift
-  or on drag (on whichever of the two has a gate; with neither, there is no gated search).
-- **The re-run:** the candidates are solved, the plain search's before the gated search's and
-  each in seed order, on three grids at the dataset's caps; a coarse or medium level that misses
-  the stop rule runs on once, to twice its cap, and fine levels do not (the dataset's rule,
-  without its check cases). A candidate within 0.001 of an earlier one in every scaled input is
-  not solved again: it takes that solve, and is judged against its own prediction. A candidate
+- **The search**, on the fine-trained S0 and on S2, each on its own: maximise L/D = Ŝ_Cl/Ŝ_Cd, the
+  surrogate's predicted lift over its predicted drag, at Re = 3 million over m from 0 to 8% of the
+  chord, p from 0.2 to 0.6 chords, t from 12% to 18% and α from −4° to 14°: wider than the
+  training range in m and in α, as an optimiser's bounds often are. SciPy 1.18's
+  `differential_evolution(f, bounds, rng=seed)`, its other settings the defaults and `bounds` in
+  the order m, p, t, α in `design.csv`'s units,
+  `[(0, 0.08), (0.2, 0.6), (0.12, 0.18), (-4, 14)]`, minimises f = −Ŝ_Cl/Ŝ_Cd, with f = +∞ for a
+  design whose predicted drag is not positive and finite, and is run with seeds 0, 1 and 2. A run
+  whose best f is finite gives a candidate.
+- **S2 in the search:** for each design the optimiser tries, the dataset's grid generator
+  (`cgrid.generate` and `polymesh.build`) builds its fine grid in memory, and S2 predicts from that
+  grid, the search's Re and the design's α as it does from a case's; f = +∞ for a design whose grid
+  cannot be built. S2 is searched only if its Cl and Cd are judged
+  ([The surrogates](#the-surrogates)).
+- **Two searches** for each surrogate: plain, and gated, in which f = +∞ also for a design that its
+  gate flags on lift or on drag (on whichever of the two has a gate; with neither, there is no
+  gated search).
+- **The re-run:** the candidates are solved, S0's before S2's, the plain search's before the gated
+  search's and each in seed order, on three grids at the dataset's caps; a coarse or medium level
+  that misses the stop rule runs on once, to twice its cap, and fine levels do not (the dataset's
+  rule, without its check cases). A candidate within 0.001 of an earlier one in every scaled input
+  is not solved again: it takes that solve, and is judged against its own prediction. A candidate
   whose solve fails is counted as not verified.
 - **The answer:** a candidate survives if its verified L/D, φ1 of Cl over φ1 of Cd, lies within the
   band that question 1's tolerances give about its prediction, ends included. The band runs from the
   smallest to the largest of (Ŝ_Cl ± 0.01) k/Ŝ_Cd with k = 0.98 or 1.02: the L/D of every lift
   within 0.01 of Ŝ_Cl and every drag that Ŝ_Cd is within 2% of.
 
-For each search: the candidates, the solves, how many candidates survive and how many are not
-verified, plain against gated. For each candidate: its predicted and verified Cl, Cd and L/D, its
-band, and the U of its verified Cl and Cd where they have one (no uncertainty is worked out for
-L/D). For comparison, the training case with t of 12% or more and the highest fine-grid L/D, at its
-own Re. The unflagged numbers use each candidate's own re-run's flag.
+For each surrogate and search: the candidates, the solves, how many candidates survive and how
+many are not verified, plain against gated. For each candidate: its predicted and verified Cl, Cd
+and L/D, its band, and the U of its verified Cl and Cd where they have one (no uncertainty is worked
+out for L/D). For comparison, the training case with t of 12% or more and the highest fine-grid L/D,
+at its own Re. The unflagged numbers use each candidate's own re-run's flag.
 
 ## Also reported, without an answer
 
@@ -299,7 +309,8 @@ own Re. The unflagged numbers use each candidate's own re-run's flag.
   wall shear stress's x and y components on the surface), the L2 norm of S − φ1 over the points S2
   is evaluated on, over that of φ1, unweighted, S being the mean of the five members' fields; the
   median over the cases.
-- S2's predictions of question 4's candidates, beside their verified values.
+- Each fine-trained surrogate's predictions of every candidate of question 4, beside its verified
+  values.
 - Cost: each surrogate's tuning and training time, and its inference time per case on one CPU core
   and, for S1 and S2, on the GPU. The break-even for S0 and S1, the number of predictions at which
   the surrogate has cost less than the CFD, is N = C_up/(C_case − C_inf) in core-hours: C_up is
@@ -348,6 +359,13 @@ fail, and the coverage of S ± 1.96σ is measured, not assumed.
 
 The per-case grid study on a surrogate's training data, and its V&V 20 framing, follow their work.
 
+Schaefer, Cary and Khurana (2024), on the airfoil problem of the AIAA fluid dynamics UQ challenge,
+solved with XFOIL, estimated a surrogate's error from withheld test points and added it as a term to
+the uncertainty aggregation, and looked at the discretisation error by varying XFOIL's panel count;
+how the uncertain inputs were characterised had a large effect on the results compared with either.
+Question 1 sets a surrogate's error against the CFD's numerical uncertainty case by case, from three
+RANS grids.
+
 ## Checked against Jakeman et al. (2026)
 
 Jakeman, Barba, Martins and O'Leary-Roseberry make 16 recommendations for verifying and validating
@@ -392,6 +410,10 @@ what is done only in part, and what is not done.
 - Kirsch, Fathi and Rider, "Application of SciML-Adapted PCMM to Deep Neural Network Surrogate Model
   Used for Aerodynamic Coefficient Prediction", J. Verif. Valid. Uncert. 10(4) 041001 (2025),
   doi:10.1115/1.4071802.
+- Schaefer, Cary and Khurana, "Surrogate Model and Discretization Error Impacts on the Fluid
+  Dynamics Uncertainty Quantification Challenge Problem", AIAA SciTech 2024 Forum, AIAA 2024-0706,
+  doi:10.2514/6.2024-0706 (cited from its abstract; the paper is not open access and was not
+  read).
 - Wu, Luo, Wang, Wang and Long, "Transolver: A Fast Transformer Solver for PDEs on General
   Geometries", ICML 2024 (arXiv 2402.02366).
 - Bonnet, Mazari, Cinnella and Gallinari, "AirfRANS: High Fidelity Computational Fluid Dynamics
