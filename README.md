@@ -2,12 +2,15 @@
 
 Physics AI with error bars. An open pipeline that generates 2D airfoil RANS data with OpenFOAM, runs
 a three-grid study on every case to give its lift and drag a numerical error bar wherever the grids
-converge, and will train surrogates on the data (a Gaussian process, an MLP ensemble and an NVIDIA
-PhysicsNeMo Transolver) and judge them the way a CFD result is judged.
+converge, and trains surrogates on the data (a Gaussian process, an MLP ensemble and an NVIDIA
+PhysicsNeMo Transolver) to judge them the way a CFD result is judged.
 
 ## The result so far
 
-No surrogate has been trained yet. First, every training case got its own grid study.
+The Gaussian process and the MLP ensemble are fitted
+([studies/surrogates](studies/surrogates/README.md)); the Transolver is next. None of them predicts
+a case it is judged on until all three are fitted and frozen, as [the pre-registration](prereg.md)
+sets out. Before that, every case got its own grid study.
 
 The dataset holds 790 cases: 760 NACA 4-digit sections and 30 of the NACA 230 series, drawn over
 camber, its position, thickness, angle of attack and Reynolds number. 500 are for training, 50 for
@@ -77,7 +80,7 @@ mix coarse and fine training data on this kind of airfoil set, so that is not as
 4. Does its optimum survive a re-run in CFD?
 
 How each answer will be decided, and on which cases, is fixed in [prereg.md](prereg.md), committed
-before any surrogate is trained on the dataset.
+and pushed before any surrogate was trained on the dataset.
 
 ## Reproduce
 
@@ -93,8 +96,9 @@ make naca0012 timing palmo dataset-summary plots  # the studies and their figure
 The solver runs need podman (the scripts read `ENGINE=docker` too, but docker is untried) and the
 pinned OpenFOAM image: the command, and what a run does, are in
 [studies/dataset](studies/dataset/README.md) under "The run".
-For the surrogates: `make setup-ml` (PyTorch, PhysicsNeMo and scikit-learn, several GB) and
-`make gpu-check` (one Transolver pass on the GPU).
+For the surrogates: `make setup-ml` (PyTorch, PhysicsNeMo and scikit-learn, several GB),
+`make gpu-check` (one Transolver pass on the GPU) and `make surrogates` (S0 and S1, fitted from the
+training and validation cases: [studies/surrogates](studies/surrogates/README.md)).
 
 ## What broke
 

@@ -1,4 +1,5 @@
-.PHONY: setup setup-ml test lint fmt typecheck ci gpu-check naca0012 palmo timing dataset-summary plots
+.PHONY: setup setup-ml test lint fmt typecheck ci gpu-check naca0012 palmo timing dataset-summary \
+	plots surrogates
 
 setup:
 	uv sync
@@ -56,6 +57,12 @@ timing:
 # solver output needed.
 dataset-summary:
 	uv run python studies/dataset/generate.py summary
+
+# S0 and S1 fitted as prereg.md fixes them, from the training and validation cases alone: their
+# parameters, their validation predictions and the trust gate's thresholds (the [ml] extra; minutes
+# on the CPU).
+surrogates:
+	uv run --extra ml python studies/surrogates/fit.py
 
 # The figures of the studies (the plots group: matplotlib), from their committed results.
 plots:

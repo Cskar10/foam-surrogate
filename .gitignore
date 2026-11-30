@@ -15,3 +15,9 @@ build/
 /data/
 processor*/
 *.foam
+
+# studies/surrogates/fit.py stages a run beside its outputs and moves it into place once checked;
+# these are left if it is killed, or stopped in the middle of that move, and it will not start
+# again until they are removed.
+studies/surrogates/.staging-*/
+studies/surrogates/.fits-replaced/

@@ -1,0 +1,86 @@
+{
+  "S0": {
+    "Cl": {
+      "gate": {
+        "sigma_95": 0.0009186465777460213,
+        "d_95": 0.32104057397516544
+      },
+      "all": {
+        "cases": 50,
+        "failing": 0,
+        "flagged": 5,
+        "flagged_by_sigma": 3,
+        "flagged_by_d": 3
+      },
+      "unflagged": {
+        "cases": 31,
+        "failing": 0,
+        "flagged": 2,
+        "flagged_by_sigma": 2,
+        "flagged_by_d": 0
+      }
+    },
+    "Cd": {
+      "gate": {
+        "sigma_95": 3.061678960838648e-05,
+        "d_95": 0.32104057397516544
+      },
+      "all": {
+        "cases": 50,
+        "failing": 0,
+        "flagged": 5,
+        "flagged_by_sigma": 3,
+        "flagged_by_d": 3
+      },
+      "unflagged": {
+        "cases": 31,
+        "failing": 0,
+        "flagged": 2,
+        "flagged_by_sigma": 2,
+        "flagged_by_d": 0
+      }
+    }
+  },
+  "S1": {
+    "Cl": {
+      "gate": {
+        "sigma_95": 0.001421281981597469,
+        "d_95": 0.32104057397516544
+      },
+      "all": {
+        "cases": 50,
+        "failing": 0,
+        "flagged": 5,
+        "flagged_by_sigma": 3,
+        "flagged_by_d": 3
+      },
+      "unflagged": {
+        "cases": 31,
+        "failing": 0,
+        "flagged": 2,
+        "flagged_by_sigma": 2,
+        "flagged_by_d": 0
+      }
+    },
+    "Cd": {
+      "gate": {
+        "sigma_95": 1.5609942890676255e-05,
+        "d_95": 0.32104057397516544
+      },
+      "all": {
+        "cases": 50,
+        "failing": 0,
+        "flagged": 5,
+        "flagged_by_sigma": 3,
+        "flagged_by_d": 3
+      },
+      "unflagged": {
+        "cases": 31,
+        "failing": 0,
+        "flagged": 2,
+        "flagged_by_sigma": 2,
+        "flagged_by_d": 0
+      }
+    }
+  }
+}

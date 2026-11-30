@@ -422,4 +422,30 @@ what is done only in part, and what is not done.
 
 ## Changes after training
 
-None yet.
+### 1 December 2026: how S0 and S1 run, where the text above leaves it open
+
+`studies/surrogates/fit.py` first fitted S0 and S1 on 30 November. The committed fits are from its
+last run, on 1 December, made after a review of the first, and have the same fitted parameters.
+The first three choices below were in the code that ran on 30 November; the last two were decided
+on 1 December, in answer to that review. All are recorded here before any judged prediction, so
+that the judged predictions and any refit can be reproduced from this record. None changes a rule
+above.
+
+- S0 and S1 run on the CPU, with PyTorch and numpy's and SciPy's BLAS on 8 threads; S1 in float32,
+  with PyTorch's deterministic algorithms. The GPU only times S1's inference. How a matrix product
+  is split among threads changes its sums in the last bits.
+- S1's weight decay is PyTorch's `Adam(weight_decay=...)`, an L2 term added to the gradient, not
+  AdamW's decoupled decay.
+- A member's loss, which leaves its configuration out if it is not finite, is the mean squared
+  error of the standardised outputs over its training cases after the last step.
+- S0 and S1 each predict a set in one batch, in the manifest's order: one case at a time moves a
+  prediction slightly (on the validation set, S1's lift by up to about 2e-7, S0's by up to about
+  3e-10 and S0's spread by up to about 7e-6 of itself). Question 4's search predicts one design at
+  a time, as `differential_evolution` calls f, and a candidate is judged on the values its search
+  computed.
+- The break-even's C_up counts, as the surrogate's tuning and training CPU time, S0's fit to the
+  fine values of the 500 training cases, its restarts included, and S1's whole grid, whose run of
+  the chosen configuration trained its members: counting that run again would count it twice. The
+  refits for question 2 and the learning curve are not counted. Each is the process's CPU time,
+  summed over its 8 threads with their waiting included, so it is an upper bound on what the fit
+  needs.
