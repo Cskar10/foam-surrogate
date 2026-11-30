@@ -76,6 +76,9 @@ mix coarse and fine training data on this kind of airfoil set, so that is not as
 3. Does it know when it is wrong?
 4. Does its optimum survive a re-run in CFD?
 
+How each answer will be decided, and on which cases, is fixed in [prereg.md](prereg.md), committed
+before any surrogate is trained on the dataset.
+
 ## Reproduce
 
 Each study's results and figures again with no solver: from the committed runs for the NACA 0012

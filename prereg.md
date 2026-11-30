@@ -1,0 +1,403 @@
+# Pre-registration: how the surrogates will be judged
+
+This file fixes how the surrogates will be judged before any of them is trained on the dataset:
+the questions, the cases each is judged on, the error bar, the metrics, and the rule that turns
+each metric into an answer. It is committed, and pushed to GitHub, before the first commit that
+trains a surrogate on the dataset. The only model trained so far is the GPU check of 9 Nov 2026
+(`scripts/gpu_check.py`): a Transolver trained for a few steps on synthetic point clouds, to test
+the software. A test (`tests/test_prereg.py`) holds the text above
+[Changes after training](#changes-after-training) to the SHA-256 it was committed with: the hash
+fixes the text, and the repository's history shows when it was committed. Anything decided after
+that is added there, with its date and its reason; nothing above it is edited. Another test checks
+every number written in digits in [The data](#the-data) and
+[What was known before training](#what-was-known-before-training) against the committed files.
+
+## The questions
+
+1. **Is the surrogate's error bigger than the CFD's own numerical uncertainty?** For lift and drag
+   on held-out cases, inside and outside the training range.
+2. **Can a surrogate trained on coarse-grid data beat the coarse CFD it learned from?** Both are
+   measured against φ_ext, the value extrapolated from the three grids.
+3. **Does it know when it is wrong?** A trust gate, from the model's spread and the distance to the
+   training data, scored on the failing predictions it flags.
+4. **Does its optimum survive a re-run in CFD?** Lift-to-drag is optimised on the surrogate, with
+   and without the gate, and the designs it picks are solved again on three grids.
+
+## The data
+
+The 790 cases of [the dataset](studies/dataset/README.md), as its manifest (`manifest.csv`) holds
+them at the levels of record, each solved on three grids. Its sets, with the values that lack the
+error bar's U_num or the extrapolated value φ_ext:
+
+| Set | Cases | Flagged | Lift without U_num | Drag without U_num | Lift without φ_ext | Drag without φ_ext | Used for |
+|---|--:|--:|--:|--:|--:|--:|---|
+| train | 500 | 164 | 20 | 1 | 29 | 1 | training |
+| validation | 50 | 19 | 1 | 0 | 3 | 0 | choosing settings and the gate's thresholds; not judged |
+| test | 150 | 50 | 2 | 0 | 3 | 0 | judging, in range |
+| thick | 30 | 19 | 4 | 0 | 11 | 0 | judging, thickness out of range |
+| high-alpha | 30 | 0 | 0 | 0 | 0 | 0 | judging, angle of attack out of range |
+| 230xx | 30 | 11 | 2 | 0 | 2 | 0 | judging, a camber line not trained on |
+
+- The inputs are those of `design.csv`: maximum camber m, its position p, thickness t, angle of
+  attack α and Reynolds number Re. The NACA 230 sections have no m or p of their own. The scalar
+  surrogates, and the distance of question three, take their mean line's maximum camber and its
+  position: 1.84% of the chord at 15% (rounded here; the code takes the values `geometry.Naca5`
+  gives). For the scalar surrogates the 230xx set is therefore out of range in p as well as in its
+  camber line. The field surrogate sees each section's own shape.
+- The flagged cases stay in, for training and for judging.
+- A value can have U_num and no φ_ext: foam-verify extrapolates only where the three grids
+  converge monotonically.
+- Of the values with U_num, 20 lift values and 1 drag value have no u_it on the fine grid, where
+  foam-verify gave none ([The error bar](#the-error-bar) says what stands in for it).
+- Some of question three's flags follow from the design alone. On the scaled inputs
+  ([The surrogates](#the-surrogates)), 19 of the 30 thick cases and 6 of the 30 high-alpha cases lie
+  farther from their 5 nearest training cases than any validation case does (0.44 on the
+  scaled inputs), so wherever the gate has thresholds its distance flags them, whatever a model
+  predicts. Every case of the three out-of-range sets lies outside the training set's range in at
+  least one input, as does 1 test case.
+
+## What was known before training
+
+No surrogate had been trained on the dataset when this was written. The dataset's labels, U_num
+and flags were committed and public, with summaries over all 790 cases, test and out-of-range sets
+included: the repository's README gives U_num's median and maximum, the dataset's README and
+summary give the flags, and the dataset's figure plots each case's U_num against its angle of
+attack and its thickness. The dataset's stop-rule check publishes the run-on results of the 10
+cases nearest zero lift, 4 of them held out: test-009, test-020, test-134 and validation-032. Those
+results shaped the dataset's run-on policy. For this file the training set's numbers below were
+worked out, to choose the engineering tolerance and to frame the hypothesis of question two; the
+other sets' were not, beyond the counts above.
+
+- On the training set, U is a median 0.0011 in lift (0.0021 at its 95th percentile) and a median
+  1.1% of drag (3.4% at its 95th percentile), and |Cl| is a median 0.65 and Cd a median 0.0105.
+- On the training set, the coarse grid's value less φ_ext has a mean of -0.0029 with a standard
+  deviation of 0.0023 in lift (471 cases), and a mean of 0.00058 with a standard deviation of
+  0.00049 in drag (499 cases). In both, the coarse grid's bias is larger than its scatter.
+
+## The error bar
+
+For a quantity of a case, lift or drag, the error bar is U = √(U_num² + U_it²): its two parts are
+added by root-sum-square, as ASME V&V 20 combines independent uncertainties.
+
+- U_num is foam-verify's numerical uncertainty of the fine-grid value at 95%, from the case's three
+  grids (`Cl_u_num` and `Cd_u_num` in the manifest).
+- U_it is the fine grid's iterative uncertainty: the larger of foam-verify's u_it and the change
+  over the last third of the fine run, which the manifest gives as ratios to U_num
+  (`Cl_fine_u_it_ratio` and `Cl_fine_tail_ratio`, and the same for Cd). Where foam-verify gave no
+  u_it, U_it is the change alone.
+- A quantity without U_num has no U.
+
+U is this project's error bar, and its 95% is nominal. U_num is a Richardson-based GCI where the
+three grids converge monotonically and a bound from the spread of their values where they converge
+with oscillation (the lift values with U_num and no φ_ext); the change over the last third is a
+proxy for the iterative error, not a calibrated interval. This error bar, and keeping the flagged
+cases, were decided on 29 Nov 2026 from the final manifest, before this file was written.
+
+## Which cases enter each number
+
+- Each number is worked out for one quantity over the cases that have what it needs: a U for a
+  number that divides by U or compares with it, a φ_ext for one that uses φ_ext, nothing more for
+  the rest (the engineering tolerance, the plain errors). The count it takes and the count left
+  out are given beside it.
+- Each number over cases is given twice, from the same predictions and the same frozen gate: over
+  all those cases, and over the unflagged ones among them (`flagged` False in the manifest).
+  Where a number decides an answer, the answer over all the cases is the headline, and the one
+  over the unflagged cases is given beside it.
+- The cases are taken in the manifest's order.
+
+## The surrogates
+
+S0 and S1 are trained on the fine-grid values of Cl, Cd and Cm of the 500 training cases, and S2
+on their fine-grid fields. For S0, S1 and the distance of question 3, the inputs are m, p, t, α and
+log10 Re, each mapped to [0, 1] by its minimum and maximum over the 500 training cases, without
+clipping: a value outside the training range maps outside [0, 1].
+
+- **S0, a Gaussian process** per quantity: scikit-learn's
+  `GaussianProcessRegressor(kernel, normalize_y=True, n_restarts_optimizer=10, random_state=0)`,
+  its other arguments the defaults, with
+  `kernel = ConstantKernel(1.0, (1e-3, 1e3)) * Matern([1.0] * 5, (1e-2, 1e2), nu=2.5)
+  + WhiteKernel(1e-5, (1e-10, 1e-1))`: a Matérn 5/2 kernel with one length scale per input, and a
+  white-noise term. Its prediction is the posterior mean, and its spread σ the predictive standard
+  deviation, the noise term included.
+- **S1, an ensemble of five MLPs** in PyTorch, members 0 to 4, each seeded with
+  `torch.manual_seed(member)` and PyTorch's default initialisation: the five inputs to the three
+  outputs, each output standardised by its mean and standard deviation (`ddof=0`) over the training
+  cases; SiLU activations; full-batch Adam on the mean squared error for 5,000 epochs, with no early
+  stopping. Its depth (2 or 3 hidden layers), width (64, 128 or 256), learning rate (0.001 or
+  0.0003) and weight decay (0 or 0.0001) are chosen on the validation set: of the 24
+  configurations, the one whose five-member mean has the lowest mean of the validation RMSEs of
+  standardised Cl and of standardised Cd. A configuration with a member whose loss is not finite is
+  left out, and a tie goes to the configuration that comes first with depth, width, learning rate
+  and weight decay each in ascending order. Its prediction is the members' mean, and σ their
+  standard deviation.
+- **S2, an ensemble of five Transolvers** (Wu et al. 2024, PhysicsNeMo's `Transolver`; members 0
+  to 4), the size of the paper's AirfRANS model: 8 blocks, width 256, 8 heads and 32 slices, from
+  its Table 8, and an MLP ratio of 2, from the authors' AirfRANS code. From each case's fine grid
+  and set-up alone, nothing from its solution, it predicts u, v, p and ν_t at points in a box
+  around the section, and p and the wall shear stress on its surface.
+  Its Cl and Cd are integrated from its surface predictions as `forceCoeffs` integrates the CFD's.
+  Before S2 is trained, that integration, applied to the CFD's own fine-grid surface fields, must
+  give `forceCoeffs`' Cl and Cd on every training case to within 0.01% of the value or 0.000001,
+  whichever is larger, and the largest difference is reported; if it does not, S2's Cl and Cd are
+  not judged, and that is reported. Its
+  box, points, inputs and training recipe are chosen on the training and validation sets only,
+  recorded with it, and frozen with the rest ([The freeze](#the-freeze)). Its prediction is the
+  five members' mean Cl and Cd, and σ their standard deviation.
+
+An ensemble's standard deviation takes `ddof=1`.
+
+## The freeze
+
+No surrogate predicts a judged set (test, thick, high-alpha or 230xx) until all of these are
+committed and pushed: S0, S1 and S2 trained on the fine grid; S0 and S1 on the coarse and on the
+medium grid; S0 and S1 on the learning curve's prefixes; the gate's thresholds of each
+fine-trained surrogate, from the validation set; and the code that works out this file's numbers
+and runs question 4's searches, tested on hand-worked cases. A fit is committed as the code and
+settings that made it and the SHA-256 of the file that holds its fitted parameters, which is
+published with the predictions. Then each surrogate predicts the judged sets once, and its
+predictions are committed. A surrogate trained again after that, or a change to that code, is a
+change after training.
+
+## Question 1: is the surrogate's error bigger than the CFD's?
+
+For each fine-trained surrogate, each quantity (Cl and Cd) and each judged set, with φ1 the
+fine-grid value and S the prediction, E = S − φ1:
+
+- **Within the error bar:** the share of cases with |E| ≤ U; the median and the 95th percentile of
+  |E|/U (the maximum instead, where fewer than 20 cases have a U); and U's own median, in Cl for
+  lift and in per cent of φ1 for drag.
+- **Within an engineering tolerance:** the share of cases with |E| ≤ 0.01 for lift and
+  |E| ≤ 0.02 |φ1| for drag. A pass against a wide error bar is a weak pass. The tolerance, about
+  9 times lift's median U and twice drag's on the training set, says how close the surrogate comes
+  in the terms an engineer would use. It was chosen on 30 Nov 2026 from the training set's
+  numbers.
+- **Closer to φ_ext than the fine grid:** the share of cases with φ_ext where
+  |S − φ_ext| < |φ1 − φ_ext|.
+
+**The answer:** on a quantity and set, the surrogate's error is bigger than the CFD's if the median
+of |E|/U exceeds 1, and not bigger otherwise. The answer is read from the median itself, with its
+95% interval beside it.
+
+## Question 2: can it beat the CFD it learned from?
+
+S0 and S1 are trained again on the coarse grid's values of the training cases (`Cl_coarse`,
+`Cd_coarse` and `Cm_coarse` in the manifest), in the configuration chosen for their fine-trained
+versions (S0's kernel, S1's point of its grid), fitted afresh. That configuration was chosen with
+the fine grid's validation values, not the coarse grid's; this is stated, not corrected. For Cl
+and for Cd, on each test case with φ_ext:
+
+- e_S = S − φ_ext, the coarse-trained surrogate's error, and e_C = φ3 − φ_ext, the coarse grid's
+  own, φ3 being the case's coarse-grid value.
+- The share of cases with |e_S| < |e_C|; the mean (bias) and the standard deviation (scatter) of
+  e_S and of e_C; and the mean |e_S| and the mean |e_C|.
+
+**The answer**, for each surrogate and quantity: it beats the coarse CFD if the paired-bootstrap
+95% interval of mean |e_S| − mean |e_C| lies below zero, it is worse if the interval lies above
+zero, and otherwise no difference is shown.
+
+**The hypothesis**, stated before training: the coarse-trained surrogate averages out part of the
+coarse grid's case-to-case scatter and keeps its bias. It is supported if the 95% interval of the
+difference of the two standard deviations lies below zero and that of mean e_S − mean e_C contains
+zero: smaller scatter, and no shift in bias detected, which is weaker than showing the bias the
+same. On the training set the coarse grid's bias is larger than its scatter, in lift and in drag,
+so if the hypothesis holds the surrogate gains little in mean |error|, and no difference may be
+shown. With one structured grid generator, much of the coarse grid's error may vary smoothly with
+the design, and so be learned rather than averaged out. Whether the hypothesis is supported is
+reported either way.
+
+The same numbers are given without an answer for S0 and S1 trained on the medium grid's values,
+against the medium grid's own error (φ2 − φ_ext) on the test set, and for the coarse- and the
+medium-trained fits on each out-of-range set.
+
+## Question 3: does it know when it is wrong?
+
+For each fine-trained surrogate and each quantity (Cl and Cd):
+
+- A prediction **fails** if |E| exceeds the engineering tolerance: 0.01 for lift, 2% of |φ1| for
+  drag.
+- Each prediction has two signals: its spread σ, and its distance d, the mean Euclidean distance
+  from the case's scaled inputs to those of its 5 nearest training cases.
+- **The thresholds** come from that surrogate's validation predictions of that quantity that do
+  not fail: σ_95 and d_95, the 95th percentiles of σ and of d over them. The gate's score is
+  g = max(σ/σ_95, d/d_95), and it flags a prediction when g > 1; a threshold of zero leaves its
+  signal out of g. How many validation predictions the gate, and each signal, flags is reported.
+  If every validation prediction fails, the gate does not exist for that surrogate and quantity,
+  and only the AUROCs of σ and of d alone are given.
+- **Scored** on the test set and on each out-of-range set: the catch rate, the share of the failing
+  predictions that are flagged, where some fail; the false-alarm rate, the share of the others that
+  are flagged, where some do not; and, where there are at least 5 of each, the AUROC of g, of σ and
+  of d for ranking the failures above the rest (the Mann-Whitney statistic, ties counted as half).
+  Its interval comes from a bootstrap that resamples the failures and the others separately,
+  keeping their counts.
+- For S2, NVIDIA's `OODGuard` (PhysicsNeMo 2.2.2, `physicsnemo.experimental.guardrails.embedded`)
+  is scored as a third signal: its catch and false-alarm rates at its own flag, and the AUROC of
+  its score, as for g. It enters neither g nor the answer. For each member, a case's latent is the
+  mean, over the points S2 is given, of the 256 features that the Transolver's last block passes
+  to its output layer (`ln_mlp2`). Each member has its own guard, `OODGuard(buffer_size=500,
+  geometry_embed_dim=256, knn_k=10, sensitivity=1.5)`, filled by `collect()` with the 500 training
+  cases' latents from the frozen member. A case's score is `score_geometry()`: the mean Euclidean
+  distance from its latent to the 10 nearest training latents, all scaled to unit length (the
+  guard's code calls it a cosine distance), averaged over the five members. The guard flags a case
+  when that average exceeds the average of the members' thresholds from `compute_threshold()`, 1.5
+  times the 99th percentile of the training latents' own mean distances to their 10 nearest
+  others. Its bounds check (`global_dim`) is left off: filled with the training cases' five
+  inputs, it would flag exactly the cases outside the training range, which
+  [The data](#the-data) counts.
+
+**The answer:** on a set and quantity, the surrogate knows when it is wrong if the 95% interval of
+the AUROC of g lies above 0.5, that is, if the gate ranks its failures above its other predictions;
+otherwise the gate is not shown to rank them. With fewer than 5 failures or 5 others in the set, or
+no gate, there is no answer. The catch rate at the validation thresholds says how many failures
+the gate would have stopped; a gate can rank well and still catch few, which is why both are
+given. Part of what the distance flags is fixed by the design ([The data](#the-data)).
+
+## Question 4: does its optimum survive a re-run in CFD?
+
+- **The search**, on the fine-trained S0: maximise L/D = Ŝ_Cl/Ŝ_Cd, its predicted lift over its
+  predicted drag, at Re = 3 million over m from 0 to 8% of the chord, p from 0.2 to 0.6 chords, t
+  from 12% to 18% and α from −4° to 14°: wider than the training range in m and in α, as an
+  optimiser's bounds often are. SciPy 1.18's `differential_evolution(f, bounds, rng=seed)`, its
+  other settings the defaults and `bounds` in the order m, p, t, α in `design.csv`'s units
+  (`[(0, 0.08), (0.2, 0.6), (0.12, 0.18), (-4, 14)]`), minimises f = −Ŝ_Cl/Ŝ_Cd, with f = +∞ for
+  a design whose predicted drag is not positive and finite, and is run with seeds 0, 1 and 2. A
+  run whose best f is finite gives a candidate. (Only S0 is searched, which holds the re-runs to
+  six designs at most; S2's predictions of the candidates are given under
+  [Also reported](#also-reported-without-an-answer).)
+- **Two searches:** plain, and gated, in which f = +∞ also for a design that the gate flags on lift
+  or on drag (on whichever of the two has a gate; with neither, there is no gated search).
+- **The re-run:** the candidates are solved, the plain search's before the gated search's and
+  each in seed order, on three grids at the dataset's caps; a coarse or medium level that misses
+  the stop rule runs on once, to twice its cap, and fine levels do not (the dataset's rule,
+  without its check cases). A candidate within 0.001 of an earlier one in every scaled input is
+  not solved again: it takes that solve, and is judged against its own prediction. A candidate
+  whose solve fails is counted as not verified.
+- **The answer:** a candidate survives if its verified L/D, φ1 of Cl over φ1 of Cd, lies within the
+  band that question 1's tolerances give about its prediction, ends included. The band runs from the
+  smallest to the largest of (Ŝ_Cl ± 0.01) k/Ŝ_Cd with k = 0.98 or 1.02: the L/D of every lift
+  within 0.01 of Ŝ_Cl and every drag that Ŝ_Cd is within 2% of.
+
+For each search: the candidates, the solves, how many candidates survive and how many are not
+verified, plain against gated. For each candidate: its predicted and verified Cl, Cd and L/D, its
+band, and the U of its verified Cl and Cd where they have one (no uncertainty is worked out for
+L/D). For comparison, the training case with t of 12% or more and the highest fine-grid L/D, at its
+own Re. The unflagged numbers use each candidate's own re-run's flag.
+
+## Also reported, without an answer
+
+- Spearman's rank correlation of the predicted and the fine-grid Cl, and of Cd, per set: the
+  measure AirfRANS reports.
+- The empirical coverage of S ± 1.96σ, the share of cases with |E| ≤ 1.96σ: a band that would hold
+  95% of the errors if they were normal with that spread, which is what is measured here.
+- For S1 and S2, each member's own median |E|/U: how much the five seeds differ.
+- A learning curve: S0 and S1 fitted to the first 64, 128 and 256 training cases as well as all
+  500 (each a prefix of the training set's Sobol sequence), in the configuration chosen on all 500,
+  with the inputs scaled as for all 500 and the outputs standardised over the prefix; each one's
+  median |E|/U on the test set.
+- Cm, for S0 and S1: the median |E|, and the median |E|/U_num over the cases whose Cm has a U_num;
+  no tolerance, and no answer.
+- S2's field errors: for each test case and each field (u, v, p and ν_t in the box; p and the
+  wall shear stress's x and y components on the surface), the L2 norm of S − φ1 over the points S2
+  is evaluated on, over that of φ1, unweighted, S being the mean of the five members' fields; the
+  median over the cases.
+- S2's predictions of question 4's candidates, beside their verified values.
+- Cost: each surrogate's tuning and training time, and its inference time per case on one CPU core
+  and, for S1 and S2, on the GPU. The break-even for S0 and S1, the number of predictions at which
+  the surrogate has cost less than the CFD, is N = C_up/(C_case − C_inf) in core-hours: C_up is
+  the dataset's solver core-hours, at the caps and in the run-ons, plus the surrogate's tuning and
+  training CPU time; C_case is one case's mean solver core-hours over its three grids at their
+  caps; and C_inf is the surrogate's CPU time per prediction. For S2 its GPU hours are given beside
+  the same N, worked out from its CPU time alone.
+- S0's fitted length scales, as kernel parameters of that fit.
+
+## How the intervals are worked out
+
+- A share (a pass rate, a catch rate, a false-alarm rate) is given with its Wilson 95% interval,
+  without continuity correction, over the cases it counts.
+- A median, a percentile, a mean, a difference of means or of standard deviations, or an AUROC is
+  given with a 95% interval from 10,000 bootstrap resamples of the eligible cases, in the
+  manifest's order, by a fresh `rng = numpy.random.default_rng(2026)` for each interval: resample r
+  takes the n cases at the indices `rng.integers(0, n, n)`, the resamples drawn in turn, and the
+  interval runs from the 2.5th to the 97.5th percentile of the resampled values. In question 2 a
+  case's two errors are resampled together; in question 3 each resample draws the failures'
+  indices, then the others'.
+- Percentiles are numpy's default (linear interpolation), and standard deviations take `ddof=1`.
+- These intervals are nominal and descriptive. They hold the fitted models fixed and treat a set's
+  cases as independent draws, which the points of one scrambled Sobol sequence are not quite, and
+  a 95th percentile from 30 cases or fewer is weakly known. Nothing is corrected for multiple
+  comparisons. Questions 2 and 3 are decided at an end of an interval, question 1 at its median,
+  and question 4 at its band.
+
+The numbers are worked out from the committed predictions by code that implements this file as
+written, committed with the freeze ([The freeze](#the-freeze)).
+
+## The surrogate's uncertainty: a spread, not the standard error of a mean
+
+A surrogate's uncertainty here is its predictive spread σ: the Gaussian process's predictive
+standard deviation, or the standard deviation of an ensemble's five members. It is not the
+standard error of a mean prediction. Kirsch, Rider and Fathi (ASME VVUQ Symposium 2025, their
+Eq. 4) took U_surr = 1.96σ/√n over the 30 to 45 predictions each point received from 600
+train/test/predict cycles, and their journal paper (Kirsch, Fathi and Rider 2025, Eq. 3) took
+U_surr = C_t σ/√n, with C_t from Student's t, over 20 to 50 predictions from 1,800 cycles. That is
+the uncertainty of the mean of many retrainings: it shrinks as 1/√n as more are run, and it does
+not bound one prediction's error against the CFD. In the journal paper's Table 4, the surrogate's
+mean percent difference from the CFD is 47-52% for drag and 11-19% for lift, against mean percent
+uncertainties, the GCI and the run-to-run uncertainty combined, of 14-18% and about 5% (interior
+and boundary points apart, the highest values removed column by column): averages over points, not
+a point-by-point comparison. Here, question 3 asks whether the spread flags the predictions that
+fail, and the coverage of S ± 1.96σ is measured, not assumed.
+
+The per-case grid study on a surrogate's training data, and its V&V 20 framing, follow their work.
+
+## Checked against Jakeman et al. (2026)
+
+Jakeman, Barba, Martins and O'Leary-Roseberry make 16 recommendations for verifying and validating
+scientific machine learning. Against each, by number: what this file plans, what is done already,
+what is done only in part, and what is not done.
+
+- 1, purpose, planned: the four questions. The surrogates are judged as stand-ins for this CFD, not
+  for the flow. The CFD is checked only as a generator, against NASA TMR's grid-converged NACA 0012
+  values; its model-form error is not assessed.
+- 2, domains, planned: trained in range; judged in range (the test set) and on three out-of-range
+  sets.
+- 3, quantities of interest, planned: Cl and Cd judged; Cm and S2's fields reported.
+- 4, model structure, in part: S0's and S1's are fixed here, and S2's architecture; S2's inputs
+  and recipe are chosen before the freeze ([The surrogates](#the-surrogates)).
+- 5, code verification, in part: the evaluation code will be tested on hand-worked numbers; the
+  surrogates are not tested on manufactured data.
+- 6, solution verification, planned: per set, with the seeds' spread and a learning curve.
+- 7, probabilistic calibration with observations: not done; no experimental data are in scope.
+- 8, purpose-specific validation, planned: question 1's error bar and engineering tolerance.
+- 9, prediction uncertainty, in part: the spread σ is tested in question 3 and the CFD's U is
+  carried beside it; the two are not propagated into one uncertainty.
+- 10 and 11, the data and its processing, done: the dataset's README and manifest, and here the
+  flagged cases, the values without U_num and the inputs' scaling.
+- 12, sensitivity to the optimisation, planned: five seeds, and weight decay in S1's grid.
+- 13, hyperparameter selection, planned: as stated for S0 and S1; S2's chosen on the validation set
+  and recorded with it.
+- 14, testing and reproducibility, planned: tests, committed predictions and seeds, and the pinned
+  container.
+- 15, alternatives and cost, planned: S0, S1 and S2 against each other, the coarse CFD in question
+  2, and the break-even.
+- 16, explanation, in part: S0's fitted length scales only.
+
+## Sources
+
+- ASME V&V 20-2009, Standard for Verification and Validation in Computational Fluid Dynamics and
+  Heat Transfer.
+- Jakeman, Barba, Martins and O'Leary-Roseberry, "Verification and validation for trustworthy
+  scientific machine learning", Mach. Learn.: Sci. Technol. 7 (2026) 025055,
+  doi:10.1088/2632-2153/ae59ec (arXiv 2502.15496).
+- Kirsch, Rider and Fathi, "Wholistic Credibility Assessment of Machine Learning-Based Surrogate
+  Model in an Aerodynamics Application", ASME VVUQ Symposium 2025, doi:10.1115/VVUQ2025-152225.
+- Kirsch, Fathi and Rider, "Application of SciML-Adapted PCMM to Deep Neural Network Surrogate Model
+  Used for Aerodynamic Coefficient Prediction", J. Verif. Valid. Uncert. 10(4) 041001 (2025),
+  doi:10.1115/1.4071802.
+- Wu, Luo, Wang, Wang and Long, "Transolver: A Fast Transformer Solver for PDEs on General
+  Geometries", ICML 2024 (arXiv 2402.02366).
+- Bonnet, Mazari, Cinnella and Gallinari, "AirfRANS: High Fidelity Computational Fluid Dynamics
+  Dataset for Approximating Reynolds-Averaged Navier-Stokes Solutions", NeurIPS 2022 Datasets and
+  Benchmarks.
+
+## Changes after training
+
+None yet.

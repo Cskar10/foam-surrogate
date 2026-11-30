@@ -13,32 +13,12 @@ from pathlib import Path
 
 import pytest
 
+from foam_surrogate.readme import numbers, unbacked, where
+
 ROOT = Path(__file__).resolve().parent.parent
 DATASET = ROOT / "studies" / "dataset"
 #: Names that carry digits, set apart by a space or a hyphen, but are not numbers.
 NAMES = ("NACA 0012", "NACA 4-digit", "NACA 230")
-
-
-def section(readme: str, title: str) -> str:
-    """The text of the README's section ``## title``, up to the next section."""
-    heading = f"\n## {title}\n"
-    assert heading in readme, f"the README has no section {title!r}"
-    return readme.split(heading, 1)[1].split("\n## ", 1)[0]
-
-
-def numbers(text: str) -> list[str]:
-    """The numbers in Markdown text, digits joined to a word included, leaving out link targets,
-    a link's text where it repeats the start of its target (``[studies/naca0012](studies/...)``)
-    and the names in ``NAMES``. Numbers written as words are not seen."""
-
-    def link(found: re.Match[str]) -> str:
-        shown, target = found.group(1), found.group(2)
-        return "" if target.startswith(shown) else shown
-
-    text = re.sub(r"!?\[([^\]]*)\]\(([^)]*)\)", link, text)
-    for name in NAMES:
-        text = text.replace(name, "")
-    return re.findall(r"(?<!\d)(?<!\d[.,])\d+(?:,\d{3})*(?:\.\d+)?", text)
 
 
 def rows(name: str) -> list[dict[str, str]]:
@@ -109,45 +89,10 @@ def claims() -> dict[str, list[str]]:
     }
 
 
-#: What may stand at the edge of a claim that starts or ends in a number, so that nothing
-#: carries the number on: before it, a space or an opening bracket (or the start of the text);
-#: after it, the end of the text, or punctuation that ends a clause and then a space. After the
-#: number, a sign, a unit or a multiplier is refused, joined or a space away; before it, only one
-#: joined to it, since a list item may open with a claim ("- 263 of the 790 ...").
-RUNS_ON_BEFORE = re.compile(r"[^\s(]\Z")
-RUNS_ON_AFTER = re.compile(r"(?!$|[.;:,)]+(?:\s|$))")
-
-
-def where(text: str, claim: str) -> int:
-    """Where ``claim`` stands whole in ``text``: no number at either end of it runs on past that
-    end (``761`` inside ``761,000``, ``-263``, ``0.053%`` or ``761 thousand``). -1 if it does
-    not."""
-    start = 0
-    while (at := text.find(claim, start)) >= 0:
-        before, after = text[:at], text[at + len(claim) :]
-        if not (claim[0].isdigit() and RUNS_ON_BEFORE.search(before)) and not (
-            claim[-1].isdigit() and RUNS_ON_AFTER.match(after)
-        ):
-            return at
-        start = at + 1
-    return -1
-
-
 def problems(readme: str) -> list[tuple[str, str]]:
     """What the results sections say that no committed file backs: each claim not found whole,
     and each number left over once every claim is taken out of its section."""
-    found: list[tuple[str, str]] = []
-    for title, said in claims().items():
-        # On one line, as a claim may wrap, and without bold: **761** says 761.
-        rest = " ".join(section(readme, title).replace("**", "").split())
-        for claim in said:
-            at = where(rest, claim)
-            if at < 0:
-                found.append((title, claim))
-            else:
-                rest = rest[:at] + " " + rest[at + len(claim) :]
-        found += [(title, number) for number in numbers(rest)]
-    return found
+    return unbacked(readme, claims(), NAMES)
 
 
 def test_every_number_in_the_readme_s_results_comes_from_a_committed_file():
@@ -185,8 +130,12 @@ def test_a_claim_stands_whole_only_where_nothing_carries_its_number_on(
 
 def test_a_number_after_a_comma_or_inside_a_name_is_seen():
     assert numbers("iterations,3000, its cap") == ["3000"]
-    assert numbers("the NACA 230,000 camber line") == ["000"]
+    assert numbers("the NACA 230,000 camber line", NAMES) == ["000"]
     assert numbers("4,511 and 52,480, 3 and 1.5") == ["4,511", "52,480", "3", "1.5"]
+
+
+def test_a_link_s_text_is_left_out_only_where_it_is_the_path_it_links_to():
+    assert numbers("[studies/naca0012](studies/naca0012/README.md) and [999](999)") == ["999"]
 
 
 def readme_with(edit: Callable[[str], str], claim: str) -> str:
