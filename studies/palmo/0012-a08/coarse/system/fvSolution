@@ -1,0 +1,50 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      fvSolution;
+}
+// Written by foam-surrogate. Unit chord, unit freestream speed.
+
+solvers
+{
+    p
+    {
+        solver          GAMG;
+        smoother        DICGaussSeidel;
+        tolerance       1e-12;
+        relTol          0.05;
+    }
+
+    "(U|nuTilda)"
+    {
+        solver          PBiCGStab;
+        preconditioner  DILU;
+        tolerance       1e-14;
+        relTol          0.01;
+    }
+}
+
+SIMPLE
+{
+    nNonOrthogonalCorrectors 0;
+    consistent      yes;
+}
+
+// The Spalart-Allmaras production term is explicit and its destruction term implicit. With a
+// relaxation factor of 0.7 or more on nuTilda the iteration settles into a two-iteration cycle
+// (drag flips by up to 0.2%) whose mean is not the steady solution; at 0.5 it converges.
+relaxationFactors
+{
+    equations
+    {
+        U               0.9;
+        nuTilda         0.5;
+    }
+}
+
+cache
+{
+    grad(U);
+}

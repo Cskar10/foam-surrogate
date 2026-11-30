@@ -1,0 +1,30 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       volVectorField;
+    object      U;
+}
+// Written by foam-surrogate. Unit chord, unit freestream speed.
+
+dimensions      [0 1 -1 0 0 0 0];
+
+internalField   uniform (85.96768720873793 12.08197051775013 0);
+
+boundaryField
+{
+    airfoil
+    {
+        type            noSlip;
+    }
+    farfield
+    {
+        type            freestreamVelocity;
+        freestreamValue uniform (85.96768720873793 12.08197051775013 0);
+        value           uniform (85.96768720873793 12.08197051775013 0);
+    }
+    frontAndBack
+    {
+        type            empty;
+    }
+}

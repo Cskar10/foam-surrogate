@@ -1,0 +1,9 @@
+{
+  "airfoil": "4412",
+  "alpha_deg": 0.0,
+  "reynolds": 4000000.0,
+  "level": "fine",
+  "iterations": 3000,
+  "commit": "38f21c18bd668562d5ecd64f42373caa5c3a11d8",
+  "modified": false
+}

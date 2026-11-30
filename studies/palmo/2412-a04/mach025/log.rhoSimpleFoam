@@ -1,0 +1,201 @@
+/*---------------------------------------------------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  2512                                  |
+|   \\  /    A nd           | Website:  www.openfoam.com                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+Build  : _87ed40d2-20251219 OPENFOAM=2512 version=2512
+Arch   : "LSB;label=32;scalar=64"
+Exec   : rhoSimpleFoam
+Date   : Nov 29 2026
+Time   : 11:43:14
+Host   : 37c4c060ddac
+PID    : 216
+I/O    : uncollated
+Case   : /work/2412-a04/mach025
+nProcs : 1
+trapFpe: Floating point exception trapping enabled (FOAM_SIGFPE).
+memory pool : not available
+fileModificationChecking : Monitoring run-time modified files using timeStampMaster (fileModificationSkew 5, maxFileModificationPolls 20)
+allowSystemOperations : Allowing user-supplied system call operations
+
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+Create time
+
+Create mesh for time = 0
+
+
+SIMPLE: no convergence criteria found. Calculations will run for 6000 steps.
+
+Reading thermophysical properties
+
+Selecting thermodynamics package 
+{
+    type            hePsiThermo;
+    mixture         pureMixture;
+    transport       const;
+    thermo          hConst;
+    equationOfState perfectGas;
+    specie          specie;
+    energy          sensibleEnthalpy;
+}
+
+Reading field U
+
+Reading/calculating face flux field phi
+
+pressureControl
+    pMax 151987.5
+    pMin 50662.5
+
+Creating turbulence model
+
+Selecting turbulence model type RAS
+Selecting RAS turbulence model SpalartAllmaras
+Selecting patchDistMethod meshWave
+ft2 term: inactive
+RAS
+{
+    RASModel        SpalartAllmaras;
+    turbulence      on;
+    printCoeffs     on;
+    sigmaNut        0.66666;
+    kappa           0.41;
+    Cb1             0.1355;
+    Cb2             0.622;
+    Cw2             0.3;
+    Cw3             2;
+    Cv1             7.1;
+    Cs              0.3;
+    ck              0.07;
+    ft2             false;
+    Ct3             1.2;
+    Ct4             0.5;
+}
+
+No MRF models present
+
+No finite volume options present
+
+...
+time step continuity errors : sum local = 1.68509690457e-11, global = -6.89427351973e-14, cumulative = -5.52147640031e-08
+DILUPBiCGStab:  Solving for nuTilda, Initial residual = 4.04728273809e-05, Final residual = 1.1333407765e-07, No Iterations 1
+bounding nuTilda, min: -0.000128027380526 max: 0.0162026085725 average: 0.000728746853203
+ExecutionTime = 2866.32 s  ClockTime = 2867 s
+
+Time = 5991
+
+DILUPBiCGStab:  Solving for Ux, Initial residual = 1.88883557859e-09, Final residual = 3.92630939503e-12, No Iterations 3
+DILUPBiCGStab:  Solving for Uy, Initial residual = 3.11721864058e-08, Final residual = 5.63122931539e-11, No Iterations 3
+DILUPBiCGStab:  Solving for h, Initial residual = 3.88072955421e-08, Final residual = 1.85045318552e-10, No Iterations 2
+GAMG:  Solving for p, Initial residual = 1.08696390165e-08, Final residual = 8.20207994255e-10, No Iterations 20
+time step continuity errors : sum local = 1.68504189756e-11, global = -1.18514800432e-13, cumulative = -5.52148825179e-08
+DILUPBiCGStab:  Solving for nuTilda, Initial residual = 3.74820635317e-05, Final residual = 1.38937408941e-07, No Iterations 1
+bounding nuTilda, min: -0.000115285278022 max: 0.0162026139625 average: 0.000728751566812
+ExecutionTime = 2866.65 s  ClockTime = 2867 s
+
+Time = 5992
+
+DILUPBiCGStab:  Solving for Ux, Initial residual = 1.9047353219e-09, Final residual = 4.13763599061e-12, No Iterations 3
+DILUPBiCGStab:  Solving for Uy, Initial residual = 3.00306158913e-08, Final residual = 6.37220666248e-11, No Iterations 3
+DILUPBiCGStab:  Solving for h, Initial residual = 3.87302724407e-08, Final residual = 1.71774463269e-10, No Iterations 2
+GAMG:  Solving for p, Initial residual = 9.75634877374e-09, Final residual = 8.20640453115e-10, No Iterations 20
+time step continuity errors : sum local = 1.70413127331e-11, global = -1.16944441681e-13, cumulative = -5.52149994624e-08
+DILUPBiCGStab:  Solving for nuTilda, Initial residual = 4.21484610997e-05, Final residual = 1.23403223015e-07, No Iterations 1
+bounding nuTilda, min: -9.77870841176e-05 max: 0.0162026209275 average: 0.000728756969846
+ExecutionTime = 2866.98 s  ClockTime = 2868 s
+
+Time = 5993
+
+DILUPBiCGStab:  Solving for Ux, Initial residual = 1.81144708113e-09, Final residual = 4.2510294962e-12, No Iterations 3
+DILUPBiCGStab:  Solving for Uy, Initial residual = 2.86000534888e-08, Final residual = 7.31549625831e-11, No Iterations 3
+DILUPBiCGStab:  Solving for h, Initial residual = 3.80333486608e-08, Final residual = 1.62148322676e-10, No Iterations 2
+GAMG:  Solving for p, Initial residual = 8.9164225714e-09, Final residual = 8.26189884071e-10, No Iterations 20
+time step continuity errors : sum local = 1.69828401537e-11, global = -1.4925175988e-13, cumulative = -5.52151487141e-08
+DILUPBiCGStab:  Solving for nuTilda, Initial residual = 3.6596389001e-05, Final residual = 1.15321517536e-07, No Iterations 1
+bounding nuTilda, min: -9.79903048526e-05 max: 0.0162026284323 average: 0.000728747729408
+ExecutionTime = 2867.32 s  ClockTime = 2868 s
+
+Time = 5994
+
+DILUPBiCGStab:  Solving for Ux, Initial residual = 1.72774104033e-09, Final residual = 1.19549398797e-11, No Iterations 2
+DILUPBiCGStab:  Solving for Uy, Initial residual = 2.74017245903e-08, Final residual = 8.40521897723e-11, No Iterations 3
+DILUPBiCGStab:  Solving for h, Initial residual = 3.73381304461e-08, Final residual = 1.43890385232e-10, No Iterations 2
+GAMG:  Solving for p, Initial residual = 7.99749868651e-09, Final residual = 8.52273449774e-10, No Iterations 20
+time step continuity errors : sum local = 1.768593999e-11, global = -6.98657998952e-14, cumulative = -5.52152185799e-08
+DILUPBiCGStab:  Solving for nuTilda, Initial residual = 3.89474731213e-05, Final residual = 1.19302917026e-07, No Iterations 1
+bounding nuTilda, min: -9.80056257477e-05 max: 0.0162026369542 average: 0.000728753509804
+ExecutionTime = 2867.65 s  ClockTime = 2868 s
+
+Time = 5995
+
+DILUPBiCGStab:  Solving for Ux, Initial residual = 1.75503913436e-09, Final residual = 1.19546308082e-11, No Iterations 2
+DILUPBiCGStab:  Solving for Uy, Initial residual = 2.79944183037e-08, Final residual = 1.03013061708e-10, No Iterations 3
+DILUPBiCGStab:  Solving for h, Initial residual = 3.7472596608e-08, Final residual = 1.734706681e-10, No Iterations 2
+GAMG:  Solving for p, Initial residual = 8.19570624859e-09, Final residual = 8.44498826826e-10, No Iterations 20
+time step continuity errors : sum local = 1.70878076105e-11, global = 2.2543494334e-13, cumulative = -5.5214993145e-08
+DILUPBiCGStab:  Solving for nuTilda, Initial residual = 3.23331227039e-05, Final residual = 1.15558784151e-07, No Iterations 1
+bounding nuTilda, min: -0.000107095015482 max: 0.0162026450634 average: 0.000728750080029
+ExecutionTime = 2867.98 s  ClockTime = 2869 s
+
+Time = 5996
+
+DILUPBiCGStab:  Solving for Ux, Initial residual = 1.76420828625e-09, Final residual = 1.05319560995e-11, No Iterations 3
+DILUPBiCGStab:  Solving for Uy, Initial residual = 2.85604755117e-08, Final residual = 8.10292125447e-11, No Iterations 3
+DILUPBiCGStab:  Solving for h, Initial residual = 3.72398310795e-08, Final residual = 1.81777078358e-10, No Iterations 2
+GAMG:  Solving for p, Initial residual = 6.98322191111e-09, Final residual = 8.15432932352e-10, No Iterations 20
+time step continuity errors : sum local = 1.67371286982e-11, global = 1.39746405317e-13, cumulative = -5.52148533986e-08
+DILUPBiCGStab:  Solving for nuTilda, Initial residual = 4.24542041331e-05, Final residual = 1.32997169103e-07, No Iterations 1
+bounding nuTilda, min: -9.75757916573e-05 max: 0.0162026544822 average: 0.000728757647002
+ExecutionTime = 2868.32 s  ClockTime = 2869 s
+
+Time = 5997
+
+DILUPBiCGStab:  Solving for Ux, Initial residual = 1.684411909e-09, Final residual = 5.35459367886e-12, No Iterations 3
+DILUPBiCGStab:  Solving for Uy, Initial residual = 2.7082058585e-08, Final residual = 7.83859314881e-11, No Iterations 3
+DILUPBiCGStab:  Solving for h, Initial residual = 3.65753974385e-08, Final residual = 1.76040905625e-10, No Iterations 2
+GAMG:  Solving for p, Initial residual = 7.42109776739e-09, Final residual = 8.31113149733e-10, No Iterations 20
+time step continuity errors : sum local = 1.7024997543e-11, global = -3.92308504311e-13, cumulative = -5.52152457071e-08
+DILUPBiCGStab:  Solving for nuTilda, Initial residual = 3.42409416101e-05, Final residual = 1.08543090752e-07, No Iterations 1
+bounding nuTilda, min: -9.74479583386e-05 max: 0.016202664073 average: 0.000728749674073
+ExecutionTime = 2868.65 s  ClockTime = 2869 s
+
+Time = 5998
+
+DILUPBiCGStab:  Solving for Ux, Initial residual = 1.75671883018e-09, Final residual = 4.56544132882e-12, No Iterations 3
+DILUPBiCGStab:  Solving for Uy, Initial residual = 2.8973621329e-08, Final residual = 7.87554128226e-11, No Iterations 3
+DILUPBiCGStab:  Solving for h, Initial residual = 3.71391891656e-08, Final residual = 2.25434228371e-10, No Iterations 2
+GAMG:  Solving for p, Initial residual = 8.83511558584e-09, Final residual = 8.54069998759e-10, No Iterations 20
+time step continuity errors : sum local = 1.6824431222e-11, global = 7.30591525413e-13, cumulative = -5.52145151155e-08
+DILUPBiCGStab:  Solving for nuTilda, Initial residual = 3.68214037127e-05, Final residual = 1.20774846312e-07, No Iterations 1
+bounding nuTilda, min: -0.000128019883325 max: 0.0162026742138 average: 0.000728758359831
+ExecutionTime = 2868.99 s  ClockTime = 2870 s
+
+Time = 5999
+
+DILUPBiCGStab:  Solving for Ux, Initial residual = 1.90453392343e-09, Final residual = 3.95956391421e-12, No Iterations 3
+DILUPBiCGStab:  Solving for Uy, Initial residual = 3.29366268921e-08, Final residual = 6.17135832751e-11, No Iterations 3
+DILUPBiCGStab:  Solving for h, Initial residual = 3.86606053502e-08, Final residual = 1.80972603864e-10, No Iterations 2
+GAMG:  Solving for p, Initial residual = 1.11100244681e-08, Final residual = 8.3470494159e-10, No Iterations 20
+time step continuity errors : sum local = 1.67784792659e-11, global = -7.13768877126e-13, cumulative = -5.52152288844e-08
+DILUPBiCGStab:  Solving for nuTilda, Initial residual = 3.67124470454e-05, Final residual = 1.1999148318e-07, No Iterations 1
+bounding nuTilda, min: -0.000115286141655 max: 0.0162026834187 average: 0.0007287649574
+ExecutionTime = 2869.33 s  ClockTime = 2870 s
+
+Time = 6000
+
+DILUPBiCGStab:  Solving for Ux, Initial residual = 1.89649102925e-09, Final residual = 4.09559738288e-12, No Iterations 3
+DILUPBiCGStab:  Solving for Uy, Initial residual = 3.20306210913e-08, Final residual = 6.28736622488e-11, No Iterations 3
+DILUPBiCGStab:  Solving for h, Initial residual = 3.85422529801e-08, Final residual = 1.59747589108e-10, No Iterations 2
+GAMG:  Solving for p, Initial residual = 9.71041781117e-09, Final residual = 8.20710867769e-10, No Iterations 20
+time step continuity errors : sum local = 1.70040093875e-11, global = -7.81133284762e-14, cumulative = -5.52153069977e-08
+DILUPBiCGStab:  Solving for nuTilda, Initial residual = 4.09269914185e-05, Final residual = 1.39714318965e-07, No Iterations 1
+bounding nuTilda, min: -9.77278831257e-05 max: 0.0162026934008 average: 0.000728769985904
+ExecutionTime = 2869.85 s  ClockTime = 2871 s
+
+yPlus yPlus write:
+    writing field yPlus
+    patch airfoil y+ : min = 0.00280354279175, max = 0.334795739873, average = 0.169044200262
+End
+

@@ -109,6 +109,12 @@ def flag_reason(assessment: Json) -> str:
     return "; ".join(reasons)
 
 
+def relative(u_num: float | None, fine: float) -> float | None:
+    """``U_num`` relative to the fine-grid value; none without a ``U_num`` or where the fine-grid
+    value is exactly zero."""
+    return None if u_num is None or fine == 0.0 else u_num / abs(fine)
+
+
 def assess(study: str | Path) -> Json:
     """foam-verify's grid study of one case and the stop rule on each of its levels.
 
@@ -153,7 +159,7 @@ def assess(study: str | Path) -> Json:
             "observed_order": rich.p if rich is not None and gci.richardson_used else None,
             "phi_ext": rich.phi_ext if rich is not None and gci.richardson_used else None,
             "u_num": u_num,
-            "u_num_relative": None if u_num is None else u_num / abs(qoi.values[0]),
+            "u_num_relative": relative(u_num, qoi.values[0]),
             "levels": {lv: levels[lv] for lv in LEVELS},
             "rule": rule(qoi.name, u_num, levels),
         }

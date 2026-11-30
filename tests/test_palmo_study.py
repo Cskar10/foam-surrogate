@@ -10,19 +10,21 @@ import io
 import json
 import math
 import re
+import shutil
 import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pytest
 
-from foam_surrogate import fields, palmo, polymesh
+from foam_surrogate import assess, extract, fields, palmo, polymesh
 from foam_surrogate.cgrid import LEVELS, GridFamily, generate
 from foam_surrogate.geometry import Naca4, half_thickness
+from foam_surrogate.readme import markers, readme_block, with_block
 
 STUDY = Path(__file__).resolve().parent.parent / "studies" / "palmo"
 REFERENCE = STUDY / "reference"
@@ -485,3 +487,347 @@ def test_collect_copies_nothing_from_runs_naming_no_commit_or_from_a_folder_it_w
     with pytest.raises(SystemExit):
         module.collect(inside, out)
     assert all((inside / job.case / "run.json").exists() for job in jobs)
+
+
+# The result, read by the rule committed before the runs (compare.py).
+
+
+def comparison() -> ModuleType:
+    return script(STUDY / "compare.py")
+
+
+def made_up_qoi(order: float | None, phi_ext: float | None) -> dict[str, Any]:
+    """A quantity's assessment as foam_surrogate.assess gives it: an order and phi_ext only where
+    foam-verify extrapolated."""
+    return {
+        "values": {"coarse": 0.41, "medium": 0.42, "fine": 0.43},
+        "observed_order": order,
+        "phi_ext": phi_ext,
+    }
+
+
+@pytest.mark.parametrize(
+    ("order", "phi_ext", "expected"),
+    [
+        (2.0, 0.44, (0.44, "phi_ext")),
+        (0.5, 0.44, (0.44, "phi_ext")),
+        (4.0, 0.44, (0.44, "phi_ext")),
+        (0.49, 0.44, (0.43, "fine")),
+        (4.01, 0.44, (0.43, "fine")),
+        (None, None, (0.43, "fine")),
+    ],
+)
+def test_the_value_compared_is_phi_ext_only_where_extrapolated_at_an_order_of_a_half_to_four(
+    order: float | None, phi_ext: float | None, expected: tuple[float, str]
+):
+    assert comparison().value(made_up_qoi(order, phi_ext)) == expected
+
+
+N = 3000
+ITERATIONS = np.arange(1, N + 1, dtype=float)
+DRIFTING = 0.5 + 0.1 * ITERATIONS / N  # rises by a fifth over the run: the check refuses it
+
+
+def made_up_history(lift: float | np.ndarray, drag: float | np.ndarray = 0.01) -> np.ndarray:
+    """A force-coefficient history as extract.force_coefficients reads it: iteration, drag,
+    lift and moment coefficients, one row per iteration."""
+    columns = [np.broadcast_to(np.asarray(c, dtype=float), (N,)) for c in (drag, lift, 0.0)]
+    return np.column_stack([ITERATIONS, *columns])
+
+
+def test_a_case_takes_its_own_lift_factor_only_where_both_lift_histories_settle_on_a_real_lift():
+    module = comparison()
+    own = module.lift_factor(made_up_history(0.515), made_up_history(0.5))
+    assert own["factor"] == pytest.approx(1.03, rel=1e-12) and own["from"] == "own"
+    not_finite = np.where(ITERATIONS > N - 10, np.nan, 0.5)
+    undefined = module.lift_factor(made_up_history(not_finite), made_up_history(0.5))
+    assert undefined["measured"] is None and undefined["from"] == "Prandtl-Glauert"
+    for compressible, medium in [
+        (made_up_history(DRIFTING), made_up_history(0.5)),
+        (made_up_history(0.515), made_up_history(DRIFTING)),
+        (made_up_history(0.01), made_up_history(0.0)),  # both settle, on no lift
+        (made_up_history(0.515), made_up_history(not_finite)),
+    ]:
+        fallback = module.lift_factor(compressible, medium)
+        assert fallback["from"] == "Prandtl-Glauert"
+        assert fallback["factor"] == pytest.approx(1.0 / math.sqrt(1.0 - 0.25**2), rel=1e-12)
+
+
+def test_the_drag_ratio_is_given_as_computed_and_marked_where_either_drag_history_drifts():
+    module = comparison()
+    settled = module.drag_ratio(made_up_history(0.5, 0.0101), made_up_history(0.5, 0.01))
+    assert settled["ratio"] == pytest.approx(1.01, rel=1e-12) and settled["marked"] is False
+    undefined = module.drag_ratio(made_up_history(0.5, 0.0101), made_up_history(0.5, 0.0))
+    assert undefined["ratio"] is None and undefined["marked"] is False
+    for compressible, medium in [
+        (made_up_history(0.5, DRIFTING / 50.0), made_up_history(0.5, 0.01)),
+        (made_up_history(0.5, 0.0101), made_up_history(0.5, DRIFTING / 50.0)),
+    ]:
+        assert module.drag_ratio(compressible, medium)["marked"] is True
+
+
+@pytest.mark.parametrize(
+    ("airfoil", "line", "tabulated", "thin_airfoil"),
+    [("0012", -0.004, -0.004, 0.0), ("2412", -1.83, -1.79, -2.08), ("4412", -3.73, -3.56, -4.15)],
+)
+def test_the_result_s_zero_lift_angles_of_palmo_and_of_theory_are_those_known_before_the_runs(
+    airfoil: str, line: float, tabulated: float, thin_airfoil: float
+):
+    module = comparison()
+    lift = palmo.read_table(REFERENCE / "PALMO_NACA_4_series_cl.txt.gz").values
+    at = {alpha: lift[palmo.Point(airfoil, 4.0e6, 0.25, alpha)] for alpha in (0.0, 4.0)}
+    assert module.line_zero_lift(at[0.0], at[4.0]) == pytest.approx(line, abs=0.005)
+    assert module.tabulated_crossing(lift, airfoil) == pytest.approx(tabulated, abs=0.005)
+    assert module.thin_airfoil(airfoil) == pytest.approx(thin_airfoil, abs=0.005)
+
+
+def made_up_case(
+    airfoil: str,
+    alpha: int,
+    lift: tuple[float, str, str],
+    drag: tuple[float, str],
+    with_factor: float = 0.5,
+) -> dict[str, Any]:
+    """A case of the result: its lift offset, stop-rule verdict and factor's source, and its drag
+    offset in per cent and verdict."""
+    offset, lift_rule, factor_from = lift
+    return {
+        "airfoil": airfoil,
+        "alpha_deg": alpha,
+        "lift": {
+            "offset": offset,
+            "rule": lift_rule,
+            "factor_from": factor_from,
+            "with_factor": with_factor,
+        },
+        "drag": {"offset_percent": drag[0], "rule": drag[1]},
+    }
+
+
+def test_the_summary_ranges_every_offset_present_flagged_or_not_and_sets_apart_a_residual():
+    cases = {
+        # A symmetric section at 0 degrees: its lift is a residual, kept out of its range however
+        # far from PALMO's it lies, and given apart.
+        "0012-a00": made_up_case("0012", 0, (0.9, "no U_num", "none"), (56.0, "pass"), 1e-7),
+        "0012-a04": made_up_case("0012", 4, (0.03, "miss", "own"), (10.0, "pass")),
+        "0012-a08": made_up_case("0012", 8, (0.10, "pass", "own"), (-40.0, "pass")),
+        "2412-a00": made_up_case("2412", 0, (0.04, "miss", "Prandtl-Glauert"), (46.0, "miss")),
+        "2412-a04": made_up_case("2412", 4, (0.08, "pass", "own"), (3.0, "pass")),
+    }
+    summary = comparison().summary(cases)
+    assert summary["lift"] == {
+        "0012": {"low": 0.03, "high": 0.10, "angles": [4, 8]},
+        "2412": {"low": 0.04, "high": 0.08, "angles": [0, 4]},
+    }
+    assert summary["residuals"] == {"0012": 1e-7}
+    assert summary["drag"] == {
+        "0012": {"low": -40.0, "high": 56.0, "angles": [0, 4, 8]},
+        "2412": {"low": 3.0, "high": 46.0, "angles": [0, 4]},
+    }
+    assert summary["values"] == 10
+    assert summary["flagged"] == {"lift": 3, "drag": 1, "angles": [0, 4]}
+    assert (summary["own_factor"], summary["prandtl_glauert"]) == (3, 1)
+
+
+NAMES = [f"{airfoil}-a{alpha:02d}" for airfoil in ("0012", "2412", "4412") for alpha in (0, 4, 8)]
+RATIO = ("mach025", "medium")  # a factor's two runs: compressible over incompressible
+#: The commit the runs were made from, pushed before any of them started.
+RUNS_COMMIT = "38f21c18bd668562d5ecd64f42373caa5c3a11d8"
+#: SHA-256 of README.md as committed in RUNS_COMMIT, up to its Files section: the rule.
+RULE = "11dbb1cd520f9907fdd9e32a0a713db5b6b74fed2923b0250ea0fef42ed08a96"
+
+
+def same(a: Any, b: Any) -> bool:
+    """Equal JSON values, with floats compared to nine digits (libm differs between platforms)."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        da, db = cast(dict[str, Any], a), cast(dict[str, Any], b)
+        return da.keys() == db.keys() and all(same(da[k], db[k]) for k in da)
+    if isinstance(a, list) and isinstance(b, list):
+        la, lb = cast(list[Any], a), cast(list[Any], b)
+        return len(la) == len(lb) and all(same(x, y) for x, y in zip(la, lb, strict=True))
+    if isinstance(a, float) and isinstance(b, float):
+        return math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-15)
+    return a == b
+
+
+def test_every_committed_run_solved_at_its_cap_from_the_commit_that_holds_the_rule():
+    module = script()
+    expected = sorted(job.case for chain in module.chains() for job in chain)
+    found = sorted(str(p.parent.relative_to(STUDY)) for p in STUDY.glob("*/*/run.json"))
+    assert found == expected and len(found) == 35
+    assert module.mismatched(STUDY, module.CAPS, {"commit": RUNS_COMMIT, "modified": False}) == []
+    for run in expected:
+        cap = int(module.CAPS[run.split("/")[1]])
+        record = json.loads((STUDY / run / "run.json").read_text())
+        stamp = json.loads((STUDY / run / "case.json").read_text())
+        assert record["returncode"] == 0 and record["iterations"] == stamp["iterations"] == cap
+        assert (stamp["commit"], stamp["modified"]) == (RUNS_COMMIT, False)
+        history = extract.force_coefficients(STUDY / run)
+        assert np.array_equal(history[:, 0], np.arange(1, cap + 1))
+
+
+def test_the_committed_comparison_is_the_comparison_of_the_committed_runs():
+    for name in NAMES:
+        assert (STUDY / name / "study.toml").read_text() == assess.study_toml(name)
+    module, driver = comparison(), script()
+    assert module.CAPS == driver.CAPS and module.CASES == driver.CASES  # the runs' set-up
+    result, text = module.evaluate()
+    committed = json.loads((STUDY / "comparison.json").read_text())
+    assert same(json.loads(json.dumps(result, allow_nan=False)), committed)
+    assert text == (STUDY / "comparison.md").read_text()
+    assert list(committed["cases"]) == NAMES and committed["runs"]["commit"] == RUNS_COMMIT
+    # The case without lift takes no factor; every other case its own: its compressible run's
+    # last lift over its medium level's, read here from the two histories.
+    for name, case in committed["cases"].items():
+        lift = case["lift"]
+        if name == "0012-a00":
+            assert (lift["factor"], lift["factor_from"]) == (1.0, "none")
+            continue
+        last = {run: extract.force_coefficients(STUDY / name / run)[-1, 2] for run in RATIO}
+        ratio = float(last["mach025"] / last["medium"])
+        assert lift["factor_from"] == "own"
+        assert lift["factor"] == lift["measured_factor"] == pytest.approx(ratio, rel=1e-12)
+        assert lift["with_factor"] == pytest.approx(lift["value"] * ratio, rel=1e-12)
+
+
+def test_the_readme_carries_the_comparison_below_its_rule_as_committed_before_the_runs():
+    raw = (STUDY / "README.md").read_bytes()
+    assert hashlib.sha256(raw.split(b"\n## The result\n")[0]).hexdigest() == RULE
+    readme = raw.decode()
+    block = readme_block((STUDY / "comparison.md").read_text())
+    begin, end = markers("comparison.md")
+    assert f"{begin}\n\n{block}\n{end}" in readme
+    assert with_block(readme, "comparison.md", block) == readme
+    order = ["\n## The result\n", begin, "\n## Files\n", "\n## Changes after the runs\n"]
+    assert [readme.index(mark) for mark in order] == sorted(readme.index(m) for m in order)
+
+
+def test_the_comparison_refuses_runs_from_another_commit_or_set_up_or_that_failed(
+    tmp_path: Path,
+):
+    module = comparison()
+    for record in STUDY.glob("*/*/run.json"):
+        folder = tmp_path / record.parent.relative_to(STUDY)
+        folder.mkdir(parents=True)
+        for name in ("run.json", "case.json"):
+            shutil.copy2(record.parent / name, folder / name)
+    assert module.runs(tmp_path)["commit"] == RUNS_COMMIT
+    edits = {
+        "2412-a04/fine/case.json": [
+            (RUNS_COMMIT, "1" * 40),
+            ('"airfoil": "2412"', '"airfoil": "4412"'),  # filed under another case
+            ('"modified": false', '"modified": true'),
+        ],
+        "2412-a04/fine/run.json": [
+            ('"case": "2412-a04/fine"', '"case": "2412-a08/fine"'),
+            ('"start_from": "2412-a04/medium"', '"start_from": "2412-a08/medium"'),
+        ],
+        "4412-a08/mach025/case.json": [
+            ('"start_from": "4412-a08/medium/3000"', '"start_from": "4412-a04/medium/3000"'),
+        ],
+        "4412-a08/mach025/run.json": [
+            ('"solver": "rhoSimpleFoam"', '"solver": "simpleFoam"'),
+            ('"returncode": 0', '"returncode": 13'),
+            ('"iterations": 6000', '"iterations": 5999'),
+        ],
+    }
+    for path, changes in edits.items():
+        file = tmp_path / path
+        good = file.read_text()
+        for old, new in changes:
+            assert old in good
+            file.write_text(good.replace(old, new))
+            with pytest.raises(ValueError, match=path.rsplit("/", 1)[0]):
+                module.runs(tmp_path)
+        file.write_text(good)
+    missing = tmp_path / "0012-a08" / "coarse" / "run.json"
+    missing.unlink()
+    with pytest.raises(ValueError, match="0012-a08/coarse"):
+        module.runs(tmp_path)
+
+
+def test_an_offset_is_this_project_s_value_less_palmo_s_lift_after_its_factor_drag_in_per_cent():
+    module = comparison()
+    lift = module.lift_offsets(0.5, 1.03, 0.45)
+    assert lift["with_factor"] == pytest.approx(0.515, rel=1e-12)
+    assert lift["offset"] == pytest.approx(0.065, rel=1e-12)
+    assert lift["offset_without_factor"] == pytest.approx(0.05, rel=1e-12)
+    assert module.drag_offset(0.011, 0.010) == pytest.approx(10.0, rel=1e-12)
+    assert module.drag_offset(0.009, 0.010) == pytest.approx(-10.0, rel=1e-12)
+
+
+def test_a_zero_lift_line_carries_the_verdicts_of_both_lifts_it_is_drawn_from():
+    module = comparison()
+    table = palmo.read_table(REFERENCE / "PALMO_NACA_4_series_cl.txt.gz").values
+    verdicts = {"0012": ("pass", "pass"), "2412": ("miss", "no U_num"), "4412": ("pass", "miss")}
+    cases = {
+        f"{airfoil}-a{alpha:02d}": {"lift": {"with_factor": lift, "rule": verdicts[airfoil][k]}}
+        for airfoil in verdicts
+        for k, (alpha, lift) in enumerate([(0, 0.2), (4, 0.6)])
+    }
+    lines = module.zero_lift(cases, table)
+    assert [line["flags"] for line in lines.values()] == [
+        [], [[0, "miss"], [4, "no U_num"]], [[4, "miss"]],
+    ]  # fmt: skip
+    assert lines["2412"]["this_project"] == pytest.approx(-2.0, rel=1e-12)  # -4 x 0.2 / 0.4
+    assert lines["2412"]["palmo"] == pytest.approx(-1.83, abs=0.005)
+    assert lines["2412"]["offset"] == pytest.approx(-2.0 - lines["2412"]["palmo"], rel=1e-12)
+
+
+def test_the_text_reads_right_with_no_value_flagged_and_with_a_drag_ratio_marked():
+    module = comparison()
+    result = json.loads((STUDY / "comparison.json").read_text())
+    result["summary"]["flagged"] = {"lift": 0, "drag": 0, "angles": []}
+    for case in result["cases"].values():
+        case["flag_reason"] = ""
+    result["cases"]["2412-a04"]["drag"]["ratio_marked"] = True
+    text = " ".join(module.markdown(result).split())
+    assert "0 of the 18 values carry the stop rule's flag." in text
+    assert "1 of the 8 ratios is marked." in text and " 1.0118 (marked) " in text
+
+
+def test_each_value_meets_palmo_s_own_point_by_the_rule_read_apart_from_the_script():
+    committed = json.loads((STUDY / "comparison.json").read_text())
+    tables = {
+        quantity: palmo.read_table(REFERENCE / f"PALMO_NACA_4_series_{quantity}.txt.gz").values
+        for quantity in ("cl", "cd")
+    }
+    for name, case in committed["cases"].items():
+        airfoil, alpha = name.split("-a")
+        at = palmo.Point(airfoil, 4.0e6, 0.25, float(alpha))
+        study = assess.assess(STUDY / name / "study.toml")
+        for quantity, compared in (("Cl", case["lift"]), ("Cd", case["drag"])):
+            qoi = study["qoi"][quantity]
+            order = qoi["observed_order"]
+            extrapolated = qoi["phi_ext"] is not None and order is not None and 0.5 <= order <= 4
+            source = "phi_ext" if extrapolated else "fine"
+            assert compared["from"] == source
+            fine = qoi["values"]["fine"]
+            assert compared["value"] == pytest.approx(qoi["phi_ext"] if extrapolated else fine)
+        lift, drag = case["lift"], case["drag"]
+        assert (lift["palmo"], drag["palmo"]) == (tables["cl"][at], tables["cd"][at])
+        assert lift["with_factor"] == pytest.approx(lift["value"] * lift["factor"], rel=1e-12)
+        assert lift["offset"] == pytest.approx(lift["with_factor"] - lift["palmo"], rel=1e-12)
+        without = lift["value"] - lift["palmo"]
+        assert lift["offset_without_factor"] == pytest.approx(without, rel=1e-12)
+        percent = 100.0 * (drag["value"] - drag["palmo"]) / drag["palmo"]
+        assert drag["offset_percent"] == pytest.approx(percent, rel=1e-12)
+    for airfoil, line in committed["zero_lift"].items():
+        ours = [
+            committed["cases"][f"{airfoil}-a{alpha:02d}"]["lift"]["with_factor"] for alpha in (0, 4)
+        ]
+        theirs = [tables["cl"][palmo.Point(airfoil, 4.0e6, 0.25, alpha)] for alpha in (0.0, 4.0)]
+        for side, (at_0, at_4) in (("this_project", ours), ("palmo", theirs)):
+            crossing = -4.0 * at_0 / (at_4 - at_0)  # the 0-4 degree line's zero-lift angle
+            assert line[side] == pytest.approx(crossing, rel=1e-9, abs=1e-12)
+
+
+def test_the_text_gives_the_baseline_in_the_rule_s_own_words():
+    rule = (STUDY / "README.md").read_text().split("\n## The result\n")[0]
+    text = (STUDY / "comparison.md").read_text()
+    baseline = (
+        "(lift at 4 and 8 degrees, drag at all three){} are the baseline that the cambered"
+        " sections' offsets at the same angles are read against"
+    )
+    assert baseline.format(",") in " ".join(rule.split())
+    assert "the NACA 0012's offsets " + baseline.format("") in " ".join(text.split())

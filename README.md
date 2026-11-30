@@ -57,7 +57,8 @@ not public.
 NASA's PALMO database (Cornelius, NASA/TM-20240014546) is open and spans a family of shapes: 52,480
 OVERFLOW runs over 16 NACA 4-series sections, on grids set by a grid study on the NACA 0012; it was
 made for rotorcraft tables and as a machine-learning benchmark. Its cases carry no error bar of
-their own.
+their own. Three of its sections are set beside this project's in
+[studies/palmo](studies/palmo/README.md), by a rule committed before the runs.
 
 What this project adds is a dataset across a family of shapes with a per-case error bar on its lift
 and drag wherever the grids converge, from a generator checked against TMR's grid-converged values,
@@ -78,12 +79,12 @@ mix coarse and fine training data on this kind of airfoil set, so that is not as
 ## Reproduce
 
 Each study's results and figures again with no solver: from the committed runs for the NACA 0012
-check and the timing study, and from the committed manifests for the dataset.
+check, the timing study and the PALMO comparison, and from the committed manifests for the dataset.
 
 ```bash
-uv sync --group plots                        # numpy, foam-verify, matplotlib, ruff and pytest
-make ci                                      # ruff and the tests
-make naca0012 timing dataset-summary plots   # the three studies and their figures
+uv sync --group plots                             # numpy, foam-verify, matplotlib, ruff and pytest
+make ci                                           # ruff and the tests
+make naca0012 timing palmo dataset-summary plots  # the studies and their figures
 ```
 
 The solver runs need podman (the scripts read `ENGINE=docker` too, but docker is untried) and the

@@ -1,0 +1,11 @@
+{
+  "airfoil": "2412",
+  "alpha_deg": 0.0,
+  "reynolds": 4000000.0,
+  "level": "medium",
+  "mach": 0.25,
+  "iterations": 6000,
+  "start_from": "2412-a00/medium/3000",
+  "commit": "38f21c18bd668562d5ecd64f42373caa5c3a11d8",
+  "modified": false
+}

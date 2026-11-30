@@ -1,0 +1,109 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      controlDict;
+}
+// Written by foam-surrogate. Unit chord, unit freestream speed.
+
+application     rhoSimpleFoam;
+startFrom       latestTime;
+startTime       0;
+stopAt          endTime;
+endTime         6000;
+deltaT          1;
+writeControl    timeStep;
+writeInterval   6000;
+purgeWrite      1;
+writeFormat     ascii;
+writePrecision  12;
+writeCompression off;
+timeFormat      general;
+timePrecision   8;
+runTimeModifiable false;
+
+functions
+{
+    forceCoeffs
+    {
+        type            forceCoeffs;
+        libs            (forces);
+        writeControl    timeStep;
+        writeInterval   1;
+        log             no;
+        patches         (airfoil);
+        rho             rhoInf;
+        rhoInf          1.176412770059796;
+        magUInf         86.81254088903968;
+        lRef            1;
+        Aref            1;
+        CofR            (0.25 0 0);
+        pRef            101325;
+        liftDir         (-0.0697564737441253 0.9975640502598242 0);
+        dragDir         (0.9975640502598242 0.0697564737441253 0);
+        pitchAxis       (0 0 -1);   // nose-up positive
+        coefficients    (Cd Cl CmPitch);
+    }
+
+    // Pressure and viscous parts of the force, at the end of the run.
+    forces
+    {
+        type            forces;
+        libs            (forces);
+        writeControl    timeStep;
+        writeInterval   6000;
+        log             no;
+        patches         (airfoil);
+        rho             rhoInf;
+        rhoInf          1.176412770059796;
+        CofR            (0.25 0 0);
+        pRef            101325;
+    }
+
+    residuals
+    {
+        type            solverInfo;
+        libs            (utilityFunctionObjects);
+        fields          (p U nuTilda);
+        writeControl    timeStep;
+        writeInterval   10;
+        log             no;
+    }
+
+    wallShearStress
+    {
+        type            wallShearStress;
+        libs            (fieldFunctionObjects);
+        patches         (airfoil);
+        writeControl    writeTime;
+        log             no;
+    }
+
+    yPlus
+    {
+        type            yPlus;
+        libs            (fieldFunctionObjects);
+        writeControl    writeTime;
+        log             yes;
+    }
+
+    surface
+    {
+        type            surfaces;
+        libs            (sampling);
+        writeControl    writeTime;
+        surfaceFormat   raw;
+        fields          (p wallShearStress);
+        interpolationScheme cell;
+        surfaces
+        {
+            airfoil
+            {
+                type        patch;
+                patches     (airfoil);
+                interpolate false;
+            }
+        }
+    }
+}

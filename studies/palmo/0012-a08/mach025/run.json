@@ -1,0 +1,15 @@
+{
+  "case": "0012-a08/mach025",
+  "start_from": null,
+  "solver": "rhoSimpleFoam",
+  "returncode": 0,
+  "started_unix": 1795952751.1,
+  "wall_seconds": 2622.0,
+  "solver_seconds": 2620.24,
+  "iterations": 6000,
+  "last_time": "6000",
+  "converged": false,
+  "image": "docker.io/opencfd/openfoam-default@sha256:33fb575aa9980d2bc42fd58c75ae698c489293ba30c991380fe3f899c622f319",
+  "cpu": "Intel(R) Core(TM) Ultra 9 290HX Plus",
+  "cpu_count": 24
+}

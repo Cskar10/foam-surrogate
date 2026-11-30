@@ -123,3 +123,9 @@ def test_a_study_points_each_level_at_its_folder_finest_first() -> None:
         ['name = "coarse"', 'path = "runon/coarse"'],
     ]
     assert text.count("[[qoi]]") == 3
+
+
+def test_a_fine_grid_value_of_exactly_zero_gets_no_relative_u_num() -> None:
+    assert assess.relative(0.012, 0.0) is None
+    assert assess.relative(None, 0.5) is None
+    assert assess.relative(0.012, -0.5) == pytest.approx(0.024, rel=1e-12)
