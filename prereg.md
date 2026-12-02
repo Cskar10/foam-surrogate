@@ -449,3 +449,62 @@ above.
   refits for question 2 and the learning curve are not counted. Each is the process's CPU time,
   summed over its 8 threads with their waiting included, so it is an upper bound on what the fit
   needs.
+
+### 2 December 2026: how the numbers and the searches are worked out
+
+Set in the code that works out this file's numbers and runs question 4's searches
+(`foam_surrogate.judge` and `foam_surrogate.search`, and `judge.py` and `search.py` in
+`studies/surrogates`), written and tested on made-up data before any judged prediction or search,
+so that each number can be worked out from this record. None changes a rule above.
+
+- A number with no case to take has no value, and no answer follows from it. A value that a rule
+  needs finite and is not (a prediction, a spread, a score, a label beside its U) stops the count,
+  as does an empty cell where a case must have a value, a number not written in decimal, a U_num
+  or a drag on a grid that is not above zero, a spread, ratio, time or field error below zero, or
+  a flag that is not True or False.
+- Every fit predicts every judged case, the learning curve's prefixes too, though only the test
+  set's predictions enter the curve. Each fine-trained surrogate predicts question 4's candidates
+  in one batch, in the order they are solved; a candidate is judged on its search's own values,
+  and the others are reported beside them.
+- Question 1: |E|/U's maximum, given below 20 cases with a U, has no interval; the intervals are
+  given to medians, percentiles, means, differences and AUROCs. Drag's U is given in per cent of
+  |φ1|.
+- Question 2: the standard deviations of e_S and of e_C have no interval of their own, and their
+  difference has one. Every interval over a population draws the same resamples, so a case's two
+  errors are resampled together. For the medium grid and the out-of-range sets the numbers come
+  without the answer and without the hypothesis's verdict.
+- Question 3: a higher g, σ, d or OODGuard score ranks a prediction as likelier to fail. σ and d
+  alone are given as AUROCs only. A catch rate's cases are the failing predictions, and a false
+  alarm rate's the others: none is left out.
+- Reported without an answer: Spearman's correlation ranks ties at their mean rank, has no
+  interval, is given with its count of cases, and has no value where it is not defined (fewer
+  than two cases, or a column of one value); the coverage takes 1.96 as written; each member's
+  median |E|/U, each learning-curve fit's, the moment's medians and each of S2's fields' median
+  error over the test cases take question 1's kind of interval.
+- Question 4: f is +∞ for a design whose predicted drag is not positive and finite, whatever its
+  other values, before its gate is asked; and for a point that is not a number, which SciPy's
+  polish tries when every f it starts from is +∞, and which is not predicted. A valid drag beside a
+  lift, spread or distance that is not finite has no rule, in the plain search as in the gated
+  one: it ends the attempt without a result, and the run is attempted once more from its seed,
+  both attempts recorded with their logs. An attempt whose ending was not recorded, its process
+  ended, even after its search had finished, is recorded as stopped part-way and is not one of the
+  two; it keeps no log, and the run is searched once more. A run whose best f is +∞ gives no
+  candidate, and its record no best f. A run written before is kept only if it is the same run
+  (its seed, gate, call, bounds, fit, commit and versions) with every call in its logs. The
+  searches start only from a commit that holds the freeze's fits, gates and code, is pushed and
+  has no tracked file modified, which each run's record names, and with SciPy 1.18 only.
+- Question 4's candidates: each takes the solve of the first earlier candidate within 0.001 of it
+  in every scaled input, ends included, with the five inputs scaled as for training; that solve
+  may itself be an earlier candidate's. A search's solves are those run for its own candidates:
+  one that takes an earlier candidate's solve, of its own search or another, adds none. A
+  candidate that is not verified has no re-run flag, and is left out of the unflagged numbers,
+  which so give no count of candidates not verified. Of tied comparison cases, the first is taken.
+  The table of candidates must be what the runs' records give, their values, order and solves
+  included, and a solve must have one re-run; a run whose record is not there is named as
+  missing, and its search gives no count.
+- The break-even: C_up's dataset part is the manifest's solver core-seconds at the levels of
+  record, the caps' and the run-ons' together (990 and 92 core-hours, as the dataset's summary
+  counts them); C_case is the mean core-seconds of the 790 cases at their caps (4,511); with C_inf
+  at or above C_case there is no break-even. S2's N is worked out the same way, from its CPU times
+  alone, with its GPU hours of tuning and training and its GPU seconds per prediction beside it;
+  S1's GPU seconds per prediction are given beside its N.

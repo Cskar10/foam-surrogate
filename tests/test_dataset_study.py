@@ -116,8 +116,7 @@ def test_the_run_order_puts_the_untimed_sets_first_and_training_last_in_sequence
 
 
 def test_the_committed_table_is_the_draw_and_is_never_redrawn_over(tmp_path: Path):
-    pytest.importorskip("scipy")  # the design group; CI installs only the dev group
-    module = script()
+    module = script()  # its draw needs SciPy, which the dev group holds
     assert (STUDY / "design.csv").read_text() == module.table(module.design())
     fresh = tmp_path / "design.csv"
     module.write_design(fresh)

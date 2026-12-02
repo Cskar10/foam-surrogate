@@ -1,4 +1,4 @@
-# S0 and S1
+# S0 and S1, and the code that judges them
 
 The two scalar surrogates of the pre-registration ([prereg.md](../../prereg.md), "The
 surrogates"), fitted from the training and validation cases alone: S0, a Gaussian process per
@@ -80,3 +80,53 @@ not been checked.
 S0 and S1 each predict a set in one batch, in the manifest's order: one case at a time moves a
 prediction slightly (on the validation set, S1's lift by up to about 2e-7, S0's by up to about
 3e-10 and S0's spread by up to about 7e-6 of itself).
+
+## The numbers and the searches, after the freeze
+
+Two more scripts, committed before the freeze ([prereg.md](../../prereg.md), "The freeze"), run
+only after it, each once:
+
+- `judge.py` works out every number of `prereg.md`, its four questions with their intervals and
+  answers and the numbers reported without an answer, over all of each judged set's cases and over
+  its unflagged ones, into `results.json`. The rules are `foam_surrogate.judge`'s: the error bar,
+  Wilson's interval for a share, and the bootstrap, a fresh `numpy.random.default_rng(2026)` for
+  each interval drawing 10,000 resamples in turn. It reads the predictions from `predictions/`:
+  - one file per fit, named surrogate-labels-cases (`S0-fine-500.csv`, `S1-coarse-500.csv`,
+    `S0-fine-064.csv`), with a row for every judged case in the manifest's order, the learning
+    curve's prefixes included: its name, Cl and Cd with their spreads (`Cl_sigma`, `Cd_sigma`),
+    Cm for S0 and S1, each member's Cl and Cd for an ensemble (`Cl_member_0` to `Cd_member_4`),
+    and S2's OODGuard score and flag (`ood_score`, `ood_flag`);
+  - each fine-trained surrogate's predictions of question 4's candidates
+    (`S0-fine-500-candidates.csv`, in `candidates.csv`'s order);
+  - S2's field errors on the test cases (`S2-fine-500-fields.csv`, one column per field).
+
+  The costs come from `fits.json` (S0 and S1), `fits-S2.json` and `timing.json`, the searches'
+  candidates from `search/` and their solves from `rerun/manifest.csv`. It stops at an empty
+  cell where a case must have a value, a number that is not finite or not written in decimal, a
+  U_num or a drag that is not above zero, a spread, ratio, time or field error below zero, a flag
+  that is not `True` or `False`, a missing column, a `candidates.csv` that is not what the runs'
+  records give, or a solve with two re-run rows. A file not yet there leaves its numbers out, and
+  `missing` names it; a run's record too, whose search then gives no count.
+- `search.py` runs question 4's searches on the fine-trained S0, plain and gated, with seeds 0, 1
+  and 2 (`foam_surrogate.search`): SciPy 1.18's `differential_evolution(f, bounds, rng=seed)`,
+  maximising the predicted lift over the predicted drag at Re = 3 million, one design at a time.
+  Into `search/` go each attempt's log (`S0-plain-0-attempt-1.csv`), every design it tried with
+  its prediction and f, and each run's record (`S0-plain-0.json`), with its attempts and its
+  candidate; then `candidates.csv`, the candidates in the order they are solved, each with the
+  earlier candidate whose solve it takes if it lies within 0.001 of one in every scaled input.
+  An attempt that ends without a result is followed by one more. One whose ending was not
+  recorded, its process ended, is found by the next start from `S0-plain-0.attempts.json`,
+  recorded as stopped part-way and searched again. A run written before is kept only if it is
+  the same run (seed, gate, call, bounds, fit, commit and versions) with every call in its logs,
+  and a second process writing in `search/` at the same time is refused. It starts only after
+  the freeze: from a commit that holds the freeze's fits, gates and code, S2's among them, is
+  pushed and has no tracked file modified, which each run's record names. S2's searches join it
+  with S2.
+
+Their tests run on made-up data: hand-worked numbers for the rules (`tests/test_judge.py`), the
+search on made-up surrogates whose optimum is known (`tests/test_search.py`), and `judge.py` end to
+end on a made-up manifest of 17 cases with every file it reads (`tests/test_judge_study.py`).
+Neither script has run on a surrogate's judged predictions or searched a surrogate:
+`tests/test_search_study.py` checks only that S0, rebuilt for the search, predicts the validation
+cases one at a time as its fit did, and that the searches refuse to start before the freeze or
+with another SciPy.

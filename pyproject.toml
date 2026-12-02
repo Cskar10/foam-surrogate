@@ -36,6 +36,8 @@ dev = [
     "pytest>=8.0",
     "hypothesis>=6.100",
     "ruff>=0.8",
+    # Question 4's search (prereg.md) runs scipy's differential evolution; its tests run in CI.
+    "scipy>=1.15",
 ]
 # The figures of the studies (make plots). Not needed to run or to test anything.
 plots = [
