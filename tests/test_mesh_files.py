@@ -1,5 +1,6 @@
 """polyMesh files, PLOT3D grids and the case dictionaries."""
 
+import dataclasses
 import gzip
 import math
 import re
@@ -111,6 +112,56 @@ def test_written_files_round_trip(grid: CGrid, tmp_path: Path):
         block = boundary[boundary.index(f"    {name}\n") :]
         assert re.search(rf"nFaces\s+{n};\s+startFace\s+{start};", block)
     assert "type            wall;" in boundary and "type            empty;" in boundary
+
+
+def test_written_points_are_read_back_exactly_and_a_short_list_is_refused(
+    grid: CGrid, tmp_path: Path
+):
+    mesh = polymesh.build(grid)
+    folder = polymesh.write(mesh, tmp_path)
+    points = polymesh.read_points(tmp_path)
+    assert points.dtype == np.float64 and np.array_equal(points, mesh.points)
+    text = (folder / "points").read_text()
+    last = text.rindex("(", 0, text.rindex(")\n"))
+    (folder / "points").write_text(text[:last] + ")\n")  # the last point gone, the count kept
+    with pytest.raises(ValueError, match="points"):
+        polymesh.read_points(tmp_path)
+
+
+def test_a_written_mesh_differs_from_the_mesh_only_where_one_of_its_files_does(
+    grid: CGrid, tmp_path: Path
+):
+    mesh = polymesh.build(grid)
+    polymesh.write(mesh, tmp_path)
+    assert polymesh.differences(mesh, tmp_path) == []
+    # The same points with two cells' labels swapped: only the owners and neighbours tell.
+    a, b = 3, mesh.n_cells - 4
+    swap = np.arange(mesh.n_cells)
+    swap[[a, b]] = [b, a]
+    relabelled = dataclasses.replace(mesh, owner=swap[mesh.owner], neighbour=swap[mesh.neighbour])
+    polymesh.write(relabelled, tmp_path)
+    assert polymesh.differences(mesh, tmp_path) == ["owner", "neighbour"]
+    # A face turned round (its points in the other order) and a patch moved.
+    turned = mesh.faces.copy()
+    turned[0] = turned[0, ::-1]
+    patches = tuple((n, s + 1, k - 1) if n == "farfield" else (n, s, k) for n, s, k in mesh.patches)
+    polymesh.write(dataclasses.replace(mesh, faces=turned, patches=patches), tmp_path)
+    assert polymesh.differences(mesh, tmp_path) == ["faces", "boundary"]
+    nudged = mesh.points.copy()
+    nudged[5, 0] = np.nextafter(nudged[5, 0], np.inf)
+    polymesh.write(dataclasses.replace(mesh, points=nudged), tmp_path)
+    assert polymesh.differences(mesh, tmp_path) == ["points"]
+    # The boundary is compared as written: a patch's type makes the case two-dimensional.
+    polymesh.write(mesh, tmp_path)
+    boundary = tmp_path / "constant" / "polyMesh" / "boundary"
+    text = boundary.read_text()
+    for old, new in (
+        ("type            empty;", "type            patch;"),
+        ("\n3\n(\n", "\n4\n(\n"),
+    ):
+        assert text.count(old) == 1
+        boundary.write_text(text.replace(old, new))
+        assert polymesh.differences(mesh, tmp_path) == ["boundary"]
 
 
 def test_plot3d_round_trip(grid: CGrid, tmp_path: Path):

@@ -1,0 +1,31 @@
+{
+  "check": "Cl and Cd integrated from each training case's own fine-level fields on the section, against forceCoeffs' last row (prereg.md, The surrogates)",
+  "rule": "within 0.01% of forceCoeffs' value or 0.000001, whichever is larger",
+  "set": "train",
+  "level": "fine",
+  "cases": 500,
+  "within": 500,
+  "judged": true,
+  "largest": {
+    "Cl": {
+      "difference": {
+        "case": "train-487",
+        "value": -7.667200208061331e-13
+      },
+      "of_tolerance": {
+        "case": "train-428",
+        "value": 6.344230696342379e-08
+      }
+    },
+    "Cd": {
+      "difference": {
+        "case": "train-195",
+        "value": -1.2049215791787304e-13
+      },
+      "of_tolerance": {
+        "case": "train-195",
+        "value": 7.81197401709619e-08
+      }
+    }
+  }
+}

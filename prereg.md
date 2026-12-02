@@ -508,3 +508,21 @@ so that each number can be worked out from this record. None changes a rule abov
   at or above C_case there is no break-even. S2's N is worked out the same way, from its CPU times
   alone, with its GPU hours of tuning and training and its GPU seconds per prediction beside it;
   S1's GPU seconds per prediction are given beside its N.
+
+### 2 December 2026: S2's integration, checked before S2 is trained
+
+S2's Cl and Cd ([The surrogates](#the-surrogates)) are integrated by `foam_surrogate.solution`
+from its predictions at the section's faces, the 600 faces of the fine grid's `airfoil` patch:
+over those faces, the pressure times the face's area vector, which points into the section, less
+the face's area times the wall shear stress that OpenFOAM's `wallShearStress` function object
+writes (the stress on the flow); along the lift and drag directions the solver was given, over
+half the span. A CFD face's pressure is its wall cell's, the wall being zeroGradient. Applied to
+each of the 500 training cases' own fine-grid fields, at the fine level of record as the manifest
+takes it (for six cases, the run-on to 6000 iterations) and its last iteration, against
+`forceCoeffs`' row at that iteration (the manifest's fine value, which the code requires), it gave
+Cl and Cd within 0.01% of the value or 0.000001 on every case: the largest differences were
+7.7e-13 in Cl and 1.2e-13 in Cd, and the largest share of a tolerance was 7.8e-8
+(`studies/surrogates/integration.csv` and `integration.json`, written by
+`studies/surrogates/fields.py check`). So S2's Cl and Cd are judged. If S2's surface predictions
+were integrated any other way, that integration would need this check again before S2 is
+trained. Only the training and validation cases' solutions were read.

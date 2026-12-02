@@ -1,4 +1,4 @@
-# S0 and S1, and the code that judges them
+# S0 and S1, S2's data, and the code that judges them
 
 The two scalar surrogates of the pre-registration ([prereg.md](../../prereg.md), "The
 surrogates"), fitted from the training and validation cases alone: S0, a Gaussian process per
@@ -130,3 +130,46 @@ Neither script has run on a surrogate's judged predictions or searched a surroga
 `tests/test_search_study.py` checks only that S0, rebuilt for the search, predicts the validation
 cases one at a time as its fit did, and that the searches refuse to start before the freeze or
 with another SciPy.
+
+## S2's data, and the integration check
+
+`fields.py` reads the fine level of each training and validation case: the rows that head the
+dataset's `manifest.csv`, each checked by name and set, and not a line after them, so no judged
+case's label or solution is read before the freeze. A case is read at its fine level of record,
+as the manifest is: the run-on copy where that ran on to the end (train-124, 144, 204, 418, 428
+and 433, and validation-032, to 6000 iterations), else the level at its cap. It is refused
+unless it is the level the manifest was made from: its `case.json` must be the row's case; its
+written mesh (`points`, `faces`, `owner`, `neighbour` and `boundary`), the one rebuilt in memory
+from the row, exactly; its fields whole and finite; and its last iteration and `forceCoeffs`'
+last Cl and Cd there, the manifest's `fine_iterations`, `Cl_fine` and `Cd_fine`, exactly. The
+reading and the integration are `foam_surrogate.solution`'s.
+
+```bash
+uv run python studies/surrogates/fields.py check   # integration.csv and .json, 8 min
+uv run python studies/surrogates/fields.py cache   # build/fields/: 550 files, 6.6 GB, 9 min
+```
+
+- **The check** (prereg.md, "The surrogates"): before S2 is trained, the integration that will
+  give S2's Cl and Cd, applied to each training case's own fine-level fields, must give
+  `forceCoeffs`' Cl and Cd to within 0.01% of the value or 0.000001, whichever is larger, the
+  ends included. The force is the pressure times each face's area vector, less each face's area
+  times the shear, along the directions the solver was given; a face's pressure is its wall
+  cell's (the wall is zeroGradient), its shear the `wallShearStress` function object's. All 500
+  training cases are within: the largest differences are 7.7e-13 in Cl (train-487) and 1.2e-13 in
+  Cd (train-195), and the largest share of a tolerance is 7.8e-8 (Cd, train-195). So S2's Cl and
+  Cd are judged. `integration.csv` has a row per case, `integration.json` the count and the
+  largest differences.
+- **The cache**, `build/fields/<case>.npz` (not committed): for each of the 550 cases, the centre,
+  velocity (u and v), pressure and nut of its 249,600 cells in OpenFOAM's order, and the area
+  vector, centre, pressure and shear of the section's 600 faces, with `forceCoeffs`' Cl and Cd,
+  all in float64. A cell's centre is its quadrilateral's centroid, where OpenFOAM puts it: on one
+  case (train-002), the solver's own centres (`postProcess -func writeCellCentres`, written to 12
+  significant digits) are within 5.0e-12 chords of these in the box [-1, 2] x [-1, 1] around the
+  section and within 5.0e-10 over the whole domain, where the mean of each cell's corners is up
+  to 7.1e-4 chords off in that box.
+
+Their tests: `tests/test_solution.py` (the integration on hand-worked faces, the centroids, the
+section, and the reader on a level written as the solver leaves one, with its refusals),
+`tests/test_mesh_files.py` (a written mesh compared with the mesh, file by file) and
+`tests/test_fields_study.py` (the script end to end on a made-up dataset: its rule at its ends,
+the manifest read no further than the validation cases, a level refused, run-ons, the cache).

@@ -14,8 +14,10 @@ from __future__ import annotations
 
 import gzip
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -225,6 +227,20 @@ def _header(cls: str, obj: str, note: str = "") -> str:
     return _HEADER.format(cls=cls, obj=obj, note=line)
 
 
+def _boundary(mesh: PolyMesh) -> str:
+    """The ``boundary`` file of ``mesh``: each patch's type, face count and first face."""
+    entries: list[str] = []
+    for name, start, count in mesh.patches:
+        kind = PATCH_TYPES[name]
+        group = f"\n        inGroups        1({kind});" if kind != "patch" else ""
+        entries.append(
+            f"    {name}\n    {{\n        type            {kind};{group}\n"
+            f"        nFaces          {count};\n        startFace       {start};\n    }}\n"
+        )
+    header = _header("polyBoundaryMesh", "boundary")
+    return f"{header}{len(mesh.patches)}\n(\n{''.join(entries)})\n"
+
+
 def write(mesh: PolyMesh, case: str | Path, compress: bool = False) -> Path:
     """Write ``constant/polyMesh`` under ``case`` and return that folder."""
     folder = Path(case) / "constant" / "polyMesh"
@@ -248,18 +264,47 @@ def write(mesh: PolyMesh, case: str | Path, compress: bool = False) -> Path:
     dump("owner", "labelList", mesh.owner, "%d", with_note=True)
     dump("neighbour", "labelList", mesh.neighbour, "%d", with_note=True)
 
-    with open(folder / "boundary", "w", encoding="ascii") as f:
-        f.write(_header("polyBoundaryMesh", "boundary"))
-        f.write(f"{len(mesh.patches)}\n(\n")
-        for name, start, count in mesh.patches:
-            kind = PATCH_TYPES[name]
-            group = f"\n        inGroups        1({kind});" if kind != "patch" else ""
-            f.write(
-                f"    {name}\n    {{\n        type            {kind};{group}\n"
-                f"        nFaces          {count};\n        startFace       {start};\n    }}\n"
-            )
-        f.write(")\n")
+    (folder / "boundary").write_text(_boundary(mesh), encoding="ascii")
     # The structured shape, so that fields can be moved between levels of a family.
     grid = {"ni": mesh.shape[0], "nj": mesh.shape[1], "n_wake": mesh.n_wake, "cells": "folded"}
     (Path(case) / "grid.json").write_text(json.dumps(grid) + "\n")
     return folder
+
+
+def _numbers(path: Path, width: int, dtype: type[np.generic]) -> NDArray[Any]:
+    """A list file's entries, ``width`` numbers each, as ``write`` wrote them; a list whose
+    count is not its length is refused."""
+    text = path.read_text(encoding="ascii")
+    start = re.search(r"^(\d+)\n\(\n", text, flags=re.MULTILINE)
+    if start is None:
+        raise ValueError(f"{path}: no list")
+    count = int(start.group(1))
+    block = text[start.end() : text.rindex(")")]
+    values = np.array(block.replace("(", " ").replace(")", " ").split(), dtype=dtype)
+    if values.size != width * count:
+        raise ValueError(f"{path}: {count} entries declared, {values.size / width:g} written")
+    return values.reshape(count, width)
+
+
+def read_points(case: str | Path) -> Array:
+    """The points of ``constant/polyMesh`` under ``case`` as ``write`` wrote them: 17 significant
+    digits, so exactly the points written. A list whose count is not its length is refused."""
+    return _numbers(Path(case) / "constant" / "polyMesh" / "points", 3, np.float64)
+
+
+def differences(mesh: PolyMesh, case: str | Path) -> list[str]:
+    """The files of ``constant/polyMesh`` under ``case`` that are not ``mesh`` as ``write`` writes
+    it, compared exactly: ``points``, ``faces``, ``owner``, ``neighbour`` and ``boundary``. The
+    points alone do not fix the cells' order, which the fields written on the mesh follow."""
+    folder = Path(case) / "constant" / "polyMesh"
+    faces = _numbers(folder / "faces", 5, np.int64)
+    same = {
+        "points": np.array_equal(read_points(case), mesh.points),
+        "faces": bool((faces[:, 0] == 4).all()) and np.array_equal(faces[:, 1:], mesh.faces),
+        "owner": np.array_equal(_numbers(folder / "owner", 1, np.int64)[:, 0], mesh.owner),
+        "neighbour": np.array_equal(
+            _numbers(folder / "neighbour", 1, np.int64)[:, 0], mesh.neighbour
+        ),
+        "boundary": (folder / "boundary").read_text(encoding="ascii") == _boundary(mesh),
+    }
+    return [name for name, equal in same.items() if not equal]
