@@ -55,6 +55,21 @@ def test_an_oblique_face_at_negative_incidence_is_worked_by_hand():
     assert (cl, cd) == pytest.approx((6.05 + 7.9 * root3, 6.05 * root3 - 7.9), rel=1e-14)
 
 
+def test_the_section_s_vectors_are_its_faces_rows_of_every_face_s_to_the_bit():
+    grid = generate(
+        Naca4(0.04, 0.4, 0.12), GridFamily(unit_surface=6, unit_wake=4, unit_normal=6), 2
+    )
+    mesh = polymesh.build(grid)
+    ((_, start, count),) = [patch for patch in mesh.patches if patch[0] == "airfoil"]
+    area, centre = polymesh.face_vectors(mesh)
+    faces = slice(start, start + count)
+    part_area, part_centre = polymesh.face_vectors(mesh, faces)
+    assert np.array_equal(part_area, area[faces]) and np.array_equal(part_centre, centre[faces])
+    found = solution.section(mesh)
+    assert np.array_equal(found.area, area[faces, :2])
+    assert np.array_equal(found.centre, centre[faces, :2])
+
+
 def test_a_closed_section_under_a_uniform_pressure_feels_no_force():
     # A unit square, each side's area vector pointing into it: a uniform pressure cancels out.
     square = np.array([[0.0, 1.0], [-1.0, 0.0], [0.0, -1.0], [1.0, 0.0]])

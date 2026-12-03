@@ -1,4 +1,4 @@
-# S0 and S1, S2's data, and the code that judges them
+# S0 and S1, S2's data and recipe search, and the code that judges them
 
 The two scalar surrogates of the pre-registration ([prereg.md](../../prereg.md), "The
 surrogates"), fitted from the training and validation cases alone: S0, a Gaussian process per
@@ -161,15 +161,79 @@ uv run python studies/surrogates/fields.py cache   # build/fields/: 550 files, 6
   largest differences.
 - **The cache**, `build/fields/<case>.npz` (not committed): for each of the 550 cases, the centre,
   velocity (u and v), pressure and nut of its 249,600 cells in OpenFOAM's order, and the area
-  vector, centre, pressure and shear of the section's 600 faces, with `forceCoeffs`' Cl and Cd,
-  all in float64. A cell's centre is its quadrilateral's centroid, where OpenFOAM puts it: on one
-  case (train-002), the solver's own centres (`postProcess -func writeCellCentres`, written to 12
-  significant digits) are within 5.0e-12 chords of these in the box [-1, 2] x [-1, 1] around the
-  section and within 5.0e-10 over the whole domain, where the mean of each cell's corners is up
-  to 7.1e-4 chords off in that box.
+  vector, centre, pressure and shear of the section's 600 faces, with `forceCoeffs`' Cl and Cd, all
+  in float64. A run writes them into a folder beside it and swaps that in only when every case is
+  written, so the folder holds one whole run; a swap stopped part-way is finished by the next run
+  before it writes anything. A run holds a lock beside the folder, which a search holds shared while
+  it reads the cache, so neither runs under the other. A cell's centre is its quadrilateral's
+  centroid, where OpenFOAM puts it: on one case (train-002), the solver's own centres (`postProcess
+  -func writeCellCentres`, written to 12 significant digits) are within 5.0e-12 chords of these in
+  the box [-1, 2] x [-1, 1] around the section and within 5.0e-10 over the whole domain, where the
+  mean of each cell's corners is up to 7.1e-4 chords off in that box.
 
 Their tests: `tests/test_solution.py` (the integration on hand-worked faces, the centroids, the
 section, and the reader on a level written as the solver leaves one, with its refusals),
 `tests/test_mesh_files.py` (a written mesh compared with the mesh, file by file) and
 `tests/test_fields_study.py` (the script end to end on a made-up dataset: its rule at its ends,
 the manifest read no further than the validation cases, a level refused, run-ons, the cache).
+
+## S2: its inputs, its training and its recipe search
+
+S2 is an ensemble of five Transolvers (PhysicsNeMo's, at the size of the paper's AirfRANS model:
+8 blocks, width 256, 8 heads, 32 slices and an MLP ratio of 2). What the prereg leaves to the
+code is fixed in its entry of 3 December; in short:
+
+- **Its points** (`foam_surrogate.s2`): a case's cells whose centres lie in the box, in
+  OpenFOAM's order, then its section's 600 faces, all from the fine grid built in memory from the
+  case's design. Each point's position is the Transolver's embedding, and its features are its
+  exact distance to the wall, cos α, sin α, log10 Re, the wall's unit normal into the flow (zero
+  at a cell) and a flag that is 1 at a face. Nothing comes from the solution, so a judged case or
+  a design of question 4's search gets its points the same way.
+- **What it predicts:** u, v, p and ν_t at each cell; p and the wall shear stress's x and y at
+  each face, from which its Cl and Cd are integrated as the integration check above was.
+- **Its training** (`foam_surrogate.s2train`): inputs and outputs standardised over the 500
+  training cases' points; one case a step, with a sample of its cells and every face; the mean
+  squared error of the cells' outputs plus that of the faces'; Adam under PyTorch's one-cycle
+  schedule, as in the authors' AirfRANS code but taken to its end (theirs is given a step a case
+  more than it takes); member m seeded with m; a checkpoint after every epoch, so a run stopped
+  and started again ends as one run straight through. A point's inputs are rounded to float32,
+  standardised and rounded again, by one path for training, validation and every prediction.
+
+```bash
+make setup-ml
+uv run --extra ml python studies/surrogates/s2fit.py search   # build/s2/search/, about 4 h
+```
+
+The recipe search trains member 0 of five candidates for 100 epochs each on the GPU and scores each
+on the 50 validation cases as S1's grid is scored: the base recipe (AirfRANS's box [-2, 4] x [-1.5,
+1.5], 32,768 cells a step, a peak learning rate of 0.001, bfloat16), then the box [-5, 10] x [-5,
+5], 16,384 cells a step, a peak learning rate of 0.0003, and TensorFloat-32, each on its own. The
+lowest score picks the recipe of S2's five members, which train for 400 epochs. A candidate whose
+loss, or whose Cl or Cd on a validation case, is not finite is left out, and the others go on. The
+search runs only on the GPU, from a pushed commit with no tracked file modified and no file of the
+code left out of it. It is one run: its commit, machine and libraries, the cache it reads (each
+file's SHA-256, checked as the file is read, the cache's lock held throughout), its cases and its
+candidates are in `run.json`, and each candidate's start, checkpoint, member and record names the
+run. Every candidate's files, and every box the candidates left to train need, are checked before
+any is trained. It resumes only as the same run; a candidate already searched is read back only if
+its member is the one its record names. Each candidate's folder holds its log, its member and
+`record.json` (its scaling, losses, validation Cl and Cd, score and the member's SHA-256);
+`attempts/` holds the CPU, wall and GPU seconds of each invocation that trains, noted after every
+epoch; `choice.json` holds the scores, the choice, the run and the cost summed. On the GPU (an RTX
+5090 laptop), a step of the base recipe takes 56 ms, an epoch of the 500 training cases 28 s, and a
+member of 400 epochs about 3.1 hours.
+
+A smoke run trains on a few cases, in a folder outside the repository; its options go with
+`--smoke` alone:
+
+```bash
+uv run --extra ml python studies/surrogates/s2fit.py search --smoke /tmp/s2-smoke \
+    --train 64 --validation 4 --epochs 6 --candidates base
+```
+
+Their tests: `tests/test_s2.py` (the points, the distance to the wall, the targets and their
+refusals, the scaling and the rule; numpy only, so CI runs them), `tests/test_s2_training.py` (the
+model, the loss, training on made-up cases with a stop and a resume, prediction) and
+`tests/test_s2fit_study.py` (the search end to end on a made-up dataset, a candidate that is not
+finite, its resume and its cost, its refusals of another run's files or cache, and its guard). The
+last two need the `ml` extra, which CI does not install.

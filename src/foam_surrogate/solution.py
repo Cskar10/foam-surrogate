@@ -66,9 +66,9 @@ def section(mesh: PolyMesh) -> Section:
     """The faces of the ``airfoil`` patch: the third component of a side face's vectors is zero
     and is left out."""
     faces = _faces(mesh)
-    area, centre = polymesh.face_vectors(mesh)
+    area, centre = polymesh.face_vectors(mesh, faces)
     return Section(
-        area=area[faces, :2].copy(), centre=centre[faces, :2].copy(), owner=mesh.owner[faces].copy()
+        area=area[:, :2].copy(), centre=centre[:, :2].copy(), owner=mesh.owner[faces].copy()
     )
 
 

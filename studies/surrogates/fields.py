@@ -25,10 +25,12 @@ from __future__ import annotations
 
 import argparse
 import csv
+import fcntl
 import functools
 import importlib.util
 import json
 import os
+import shutil
 import sys
 from collections.abc import Iterable
 from pathlib import Path
@@ -36,7 +38,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
-from foam_surrogate import extract, polymesh, solution
+from foam_surrogate import extract, manifest, polymesh, solution
 from foam_surrogate.cgrid import LEVELS, CGrid, generate
 from foam_surrogate.polymesh import PolyMesh
 
@@ -80,15 +82,7 @@ def dataset() -> Any:
 def head(lines: Iterable[str]) -> list[dict[str, str]]:
     """The training and validation rows that head the manifest, each checked by name and set
     before it is taken, and not a line after them: no row of a judged set is parsed."""
-    expected = [(f"{kind}-{k:03d}", kind) for kind, count in SETS for k in range(1, count + 1)]
-    reader = csv.DictReader(lines)
-    rows: list[dict[str, str]] = []
-    for name, kind in expected:
-        row = next(reader, None)
-        if row is None or (row["name"], row["set"]) != (name, kind):
-            raise ValueError(f"the manifest: expected {name}, of the {kind} set, next")
-        rows.append(row)
-    return rows
+    return manifest.head(lines, SETS)
 
 
 def rows(root: Path) -> list[dict[str, str]]:
@@ -252,20 +246,49 @@ def check(root: Path = DATASET, out: Path = HERE) -> dict[str, Any]:
     return summary
 
 
+def recover(out: Path) -> None:
+    """Finish a swap of the cache (``cache``'s) that was stopped part-way, so that ``out`` holds
+    one whole run again. Stopped after it moved the last cache aside, the swap is finished with the
+    staged cache, which was whole before that move (a run finishes any such swap before it stages
+    anything); stopped after the staged cache was swapped in, the last one is removed; and with
+    neither, the last one is put back."""
+    staging = out.with_name(out.name + ".staging")
+    old = out.with_name(out.name + ".old")
+    if not old.exists():
+        return
+    if not out.exists():
+        os.replace(staging if staging.exists() else old, out)
+    shutil.rmtree(old, ignore_errors=True)
+
+
 def cache(root: Path = DATASET, out: Path = CACHE) -> list[Path]:
     """Each training and validation case's fine level as ``<case>.npz``: its cell centres,
     velocity (u, v), pressure and nut in OpenFOAM's cell order; its section's area vectors,
-    centres, pressure and shear in the mesh's face order; and ``forceCoeffs``' Cl and Cd."""
-    out.mkdir(parents=True, exist_ok=True)
-    written: list[Path] = []
-    for row in rows(root):
-        level = load(root, row)
-        found, section, case = level.solution, level.section, level.case
-        path = out / f"{case.name}.npz"
-        part = out / f"{case.name}.npz.part"
-        with part.open("wb") as f:
+    centres, pressure and shear in the mesh's face order; and ``forceCoeffs``' Cl and Cd.
+
+    The cases are written into a folder beside ``out`` and swapped in only once every one is
+    written, so that ``out`` holds one whole run: a run stopped part-way leaves the last whole
+    cache as it was, and no file of an earlier run is left beside a later run's; a swap stopped
+    part-way is finished by the next run (``recover``) before it writes anything. One run at a
+    time, under a lock beside ``out``, which a search holds shared while it reads the cache, so
+    that no run swaps a cache in under it."""
+    staging = out.with_name(out.name + ".staging")
+    old = out.with_name(out.name + ".old")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with out.with_name(out.name + ".lock").open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError(f"another run is writing {out}, or a search is reading it") from None
+        recover(out)
+        shutil.rmtree(staging, ignore_errors=True)
+        staging.mkdir()
+        names: list[str] = []
+        for row in rows(root):
+            level = load(root, row)
+            found, section, case = level.solution, level.section, level.case
             np.savez(
-                f,
+                staging / f"{case.name}.npz",
                 name=np.array(case.name),
                 set=np.array(case.set),
                 time=np.array(found.time),
@@ -282,9 +305,12 @@ def cache(root: Path = DATASET, out: Path = CACHE) -> list[Path]:
                 Cl=np.array(level.forces[0]),
                 Cd=np.array(level.forces[1]),
             )
-        os.replace(part, path)
-        written.append(path)
-    return written
+            names.append(f"{case.name}.npz")
+        if out.exists():
+            os.replace(out, old)
+        os.replace(staging, out)
+        shutil.rmtree(old, ignore_errors=True)
+    return [out / name for name in names]
 
 
 def main(argv: list[str] | None = None) -> int:

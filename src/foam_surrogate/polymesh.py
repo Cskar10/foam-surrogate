@@ -147,9 +147,10 @@ def build(grid: CGrid, span: float = 1.0) -> PolyMesh:
     )
 
 
-def face_vectors(mesh: PolyMesh) -> tuple[Array, Array]:
-    """Area vector and centroid of every face (the faces are planar or nearly planar quads)."""
-    p = mesh.points[mesh.faces]  # (n_faces, 4, 3)
+def face_vectors(mesh: PolyMesh, faces: slice | None = None) -> tuple[Array, Array]:
+    """Area vector and centroid of every face, or of ``faces`` alone (the faces are planar or
+    nearly planar quads)."""
+    p = mesh.points[mesh.faces if faces is None else mesh.faces[faces]]  # (n_faces, 4, 3)
     area = 0.5 * np.cross(p[:, 2] - p[:, 0], p[:, 3] - p[:, 1])
     return area, p.mean(axis=1)
 

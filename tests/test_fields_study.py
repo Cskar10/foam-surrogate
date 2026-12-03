@@ -7,13 +7,15 @@ from __future__ import annotations
 
 import csv
 import dataclasses
+import fcntl
 import importlib.util
 import json
 import math
+import os
 import shutil
 from collections.abc import Iterator
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -437,3 +439,102 @@ def test_the_cache_holds_each_training_and_validation_case_s_arrays(tmp_path: Pa
             assert float(arrays["Cl"]) == made[name]["cl"] - d
             assert float(arrays["Cd"]) == made[name]["cd"] - d
             assert arrays["velocity"].dtype == np.float64
+
+
+def test_the_cache_is_swapped_in_whole_so_a_run_stopped_part_way_leaves_the_last_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    module = script()
+    root = tmp_path / "dataset"
+    made = made_up(root, module, {})
+    out = tmp_path / "fields"
+    module.cache(root, out)
+    before = {path.name: path.read_bytes() for path in out.iterdir()}
+    # A file an earlier run left that this one would not write is gone after a whole run.
+    (out / "train-999.npz").write_bytes(b"stale")
+    module.cache(root, out)
+    assert {path.name: path.read_bytes() for path in out.iterdir()} == before
+    # A run that fails on its fourth case leaves the last whole cache as it was, though its
+    # first case's fields have changed since.
+    first = made["train-001"]
+    level = root / "build" / "train-001" / "fine" / "3000"
+    shutil.rmtree(level)
+    write_time(
+        level,
+        case.Flow(ROWS[0][8], ROWS[0][7], iterations=3000),
+        first["pressure"] + 1.0,
+        np.column_stack([first["velocity"], np.zeros(first["grid"].n_cells)]),
+        first["nut"],
+        np.column_stack([first["shear"], np.zeros(len(first["shear"]))]),
+    )
+    load = module.load
+
+    def fails_late(root: Path, row: dict[str, str]) -> Any:
+        if row["name"] == "validation-001":
+            raise ValueError("stopped part-way")
+        return load(root, row)
+
+    monkeypatch.setattr(module, "load", fails_late)
+    with pytest.raises(ValueError, match="part-way"):
+        module.cache(root, out)
+    assert {path.name: path.read_bytes() for path in out.iterdir()} == before
+    monkeypatch.setattr(module, "load", load)
+    assert module.cache(root, out) and {p.name for p in out.iterdir()} == set(before)
+    assert (out / "train-001.npz").read_bytes() != before["train-001.npz"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["dataset", "fields", "fields.lock"]
+
+
+def test_one_cache_run_at_a_time_and_none_while_a_search_reads_the_cache(tmp_path: Path):
+    module = script()
+    root = tmp_path / "dataset"
+    made_up(root, module, {})
+    out = tmp_path / "fields"
+    for held in (fcntl.LOCK_EX, fcntl.LOCK_SH):  # another cache run's; a search's
+        with (tmp_path / "fields.lock").open("a") as handle:
+            fcntl.flock(handle, held | fcntl.LOCK_NB)
+            with pytest.raises(RuntimeError, match="another run"):
+                module.cache(root, out)
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("stop", ["moved aside", "swapped in"])
+def test_a_swap_stopped_part_way_is_finished_before_anything_else(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stop: str
+):
+    module = script()
+    root = tmp_path / "dataset"
+    made_up(root, module, {})
+    out, staging, old = (tmp_path / f"fields{suffix}" for suffix in ("", ".staging", ".old"))
+    module.cache(root, out)
+    replace, rmtree = os.replace, shutil.rmtree
+
+    def stopping_replace(source: Any, target: Any) -> None:
+        if stop == "moved aside" and Path(source) == staging:
+            raise RuntimeError("stopped")
+        replace(source, target)
+
+    def stopping_rmtree(path: Any, ignore_errors: bool = False) -> None:
+        if stop == "swapped in" and Path(path) == old:
+            raise RuntimeError("stopped")
+        rmtree(path, ignore_errors=ignore_errors)
+
+    for finish in ("recover", "cache"):
+        with monkeypatch.context() as patch:
+            patch.setattr(
+                module, "os", SimpleNamespace(**{**vars(os), "replace": stopping_replace})
+            )
+            patch.setattr(
+                module, "shutil", SimpleNamespace(**{**vars(shutil), "rmtree": stopping_rmtree})
+            )
+            with pytest.raises(RuntimeError, match="stopped"):
+                module.cache(root, out)
+        # Stopped after the last cache was moved aside, no cache is there; after the swap, both.
+        assert old.exists() and out.exists() == (stop == "swapped in")
+        newer = staging if stop == "moved aside" else out
+        expected = {path.name: path.read_bytes() for path in newer.iterdir()}
+        if finish == "recover":
+            module.recover(out)
+            assert {path.name: path.read_bytes() for path in out.iterdir()} == expected
+        else:
+            assert {path.name for path in module.cache(root, out)} == set(expected)
+        assert sorted(p.name for p in tmp_path.iterdir()) == ["dataset", "fields", "fields.lock"]

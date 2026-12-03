@@ -526,3 +526,84 @@ Cl and Cd within 0.01% of the value or 0.000001 on every case: the largest diffe
 `studies/surrogates/fields.py check`). So S2's Cl and Cd are judged. If S2's surface predictions
 were integrated any other way, that integration would need this check again before S2 is
 trained. Only the training and validation cases' solutions were read.
+
+
+### 3 December 2026: S2's inputs, training and recipe search, fixed before the search runs
+
+Set in the code that trains S2 and searches its recipe (`foam_surrogate.s2`,
+`foam_surrogate.s2train` and `studies/surrogates/s2fit.py`), written and tested before the recipe
+search, so that S2 can be trained again from this record. To test that code on the GPU, smoke runs
+trained members on up to 64 training cases for up to 6 epochs and scored them on 4 validation cases;
+one restart failed, and the checkpoint's loading was fixed. Nothing was chosen from their numbers.
+None of this changes a rule above. Only the training and validation cases' rows and solutions are
+read.
+
+- **The points.** For each case, the cells whose centres lie in the box, edges included, in
+  OpenFOAM's cell order, then the section's 600 faces. The fine grid is built in memory from the
+  case's design by the dataset's own generator, so a judged case, or a design of question 4's
+  search, is given its points from its grid and set-up alone. Each point's position (x, y) is the
+  Transolver's embedding. Its seven features are its distance to the wall (to the nearest point of
+  the section's faces taken as segments; zero at a face), cos α and sin α, log10 of the Reynolds
+  number, the unit normal out of the section into the flow (zero at a cell), and a flag that is 1 at
+  a face.
+- **The outputs.** At a cell, u, v, p and ν_t; at a face, p and the x and y of the wall shear stress
+  that OpenFOAM's `wallShearStress` writes. Cl and Cd are integrated from a member's faces as the 2
+  December entry says.
+- **The scaling.** Each input and each output is standardised by its mean and standard deviation
+  (ddof = 0) over the 500 training cases' points, pooled: the cells and faces for the inputs, the
+  cells for their outputs, the faces for theirs. A point's inputs, its position then its features,
+  are rounded to float32, standardised in float64 and rounded to float32 again: one path
+  (`s2.inputs`, then `Scalings.given`) for training, validation and every later prediction. The
+  outputs are rounded to float32 before their means and standard deviations are taken, and are
+  standardised in float64 from those float32 values.
+- **The model.** PhysicsNeMo 2.2.2's `Transolver(functional_dim=7, out_dim=7, embedding_dim=2,
+  n_layers=8, n_hidden=256, n_head=8, slice_num=32, mlp_ratio=2, use_te=False)`, its other arguments
+  the defaults. The authors' AirfRANS code also gives each point its distances to an 8 by 8 grid
+  (`unified_pos`); PhysicsNeMo's Transolver offers that only on structured grids, and S2 leaves it
+  out.
+- **The training.** A step takes one training case: the recipe's number of its box cells, drawn
+  uniformly without replacement (all of them if it has fewer), and every face. Its loss is the mean
+  squared error of the cells' four scaled outputs plus that of the faces' three, each point judged
+  on its own outputs only (the authors' weighted loss, with a weight of 1). An epoch takes every
+  training case once, in an order drawn afresh. Adam with PyTorch's defaults but the learning rate,
+  no weight decay, under PyTorch's `OneCycleLR(max_lr=lr, total_steps=epochs * 500)` with its
+  defaults, one step per case. The authors' code gives its schedule `(cases + 1) * epochs` steps and
+  takes `cases * epochs` of them, so it stops short of the lowest rate; S2 takes every step. Member
+  m is seeded with `torch.manual_seed(m)` for its initial weights and a generator of its own seeded
+  m for the order and the cells; PyTorch's deterministic algorithms; float32 weights. A precision of
+  bf16 runs the forward pass under bfloat16 autocast; tf32, in float32 with TensorFloat-32 products.
+  No early stopping: a member is its weights after its last step. One whose mean loss over an epoch
+  is not finite stops there. A checkpoint after every epoch keeps the generator's state, so a run
+  stopped and started again ends as one run straight through (checked on the GPU on 64 training
+  cases, killed in its third epoch: the same weights to the bit). A checkpoint and a member name the
+  run that trains them, and one of another run is refused.
+- **The prediction.** A member is given all of a case's points at once, in its training precision.
+  On the CPU, where its time per prediction is measured, bf16 is the CPU's bfloat16 autocast, and
+  tf32, which only the GPU has, is plain float32.
+- **The recipe search.** Five candidates, each changing one thing of the first: (1) the base,
+  AirfRANS's box [-2, 4] x [-1.5, 1.5], 32,768 cells a step, a peak learning rate of 0.001 and bf16;
+  (2) the box [-5, 10] x [-5, 5]; (3) 16,384 cells a step; (4) a peak learning rate of 0.0003; (5)
+  tf32. Each trains member 0 for 100 epochs and is scored as S1 is: the mean of the validation RMSEs
+  of Cl and of Cd, each in the training cases' standard deviation of it (ddof = 0), Cl and Cd
+  integrated from its faces. A candidate whose mean loss over an epoch, or whose Cl or Cd on a
+  validation case, is not finite has no score and is left out, and the others go on; the lowest
+  score is chosen, and a tie goes to the one listed first, in the order above. The chosen recipe
+  trains S2's five members, 0 to 4, for 400 epochs (the authors' code: 398). The search runs only on
+  the GPU, from a commit that is pushed, with no tracked file modified and no file of the code
+  (`src/`, `studies/`, `pyproject.toml`, `uv.lock`) left out of it. It is one run: its commit, its
+  machine and libraries, the cache it reads (each file's SHA-256, checked as the file is read, with
+  the cache's lock held so that no cache run swaps in another), its cases and its candidates, all in
+  `run.json`. Each candidate's start and record name all of them but the candidates; each checkpoint
+  and member, its recipe, number, size and training cases, and the run's commit, machine and cache.
+  Every candidate's files, and every box the candidates left to train need, are checked before any
+  candidate is trained. Stopped part-way, it resumes only as the same run, and a candidate already
+  searched is read back only with the member its record names.
+- **The cost.** Each invocation of the search keeps its CPU time (its own and its workers'), its
+  wall time and, on the GPU, its wall time as its GPU time, noted after every epoch so that one that
+  is killed keeps its cost to its last epoch; the choice sums them. An invocation that trains
+  nothing, or is refused before it trains anything, keeps no cost. They are the search's part of
+  S2's tuning cost in the break-even.
+- **Why 100 epochs.** A step on the GPU took 56 ms with the base recipe on the real cases (an epoch
+  28 s), so a member of 400 epochs takes about 3.1 hours and five candidates at 400 epochs would
+  take 16 to 20 hours. The ranking after 100 epochs stands in for the ranking after 400; it may not
+  be the same.
