@@ -1,11 +1,12 @@
 """S2's members: the Transolver, its training with checkpoints and a resume, and its prediction.
 These need the [ml] extra (PyTorch and PhysicsNeMo), which CI does not install, so they skip
-there; they run a tiny Transolver on the CPU."""
+there; they run a tiny Transolver on the CPU, bf16 included."""
 
 # torch annotates its modules' methods only in part.
 # pyright: reportUnknownMemberType=false, reportUnknownLambdaType=false
 # pyright: reportUnknownArgumentType=false, reportUnknownVariableType=false
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,14 @@ from foam_surrogate.geometry import Naca4  # noqa: E402
 
 TINY = {"n_layers": 2, "n_hidden": 16, "n_head": 2, "slice_num": 4, "mlp_ratio": 2}
 CELLS, FACES = 60, 8
+
+
+@pytest.fixture(autouse=True)
+def without_onednn() -> Any:
+    """PyTorch's own CPU kernels, not oneDNN's: oneDNN refuses bf16's backward pass on some CPUs
+    (this one's, avx2_vnni_2), so the bf16 tests would otherwise not run here."""
+    with torch.backends.mkldnn.flags(enabled=False):
+        yield
 
 
 def made_up(cases: int = 4, seed: int = 0) -> list[Any]:
@@ -115,24 +124,91 @@ def test_a_member_s_loss_falls_on_made_up_cases(tmp_path: Path):
     assert len(losses) == 30 and losses[-1] < 0.5 * losses[0]
 
 
-def cpu_bf16_backward() -> bool:
-    """Whether this CPU can take a tiny Transolver's bf16 backward pass (oneDNN refuses it on
-    some)."""
-    try:
-        with torch.autocast("cpu", dtype=torch.bfloat16):
-            out = s2train.forward(s2train.transolver(TINY), torch.ones(5, 9))
-        out.float().sum().backward()
-    except RuntimeError:
-        return False
-    return True
+def reference(plan: s2.Recipe, member: int, cases: list[Any]) -> dict[str, Any]:
+    """Member ``member`` of ``plan`` trained as prereg.md's 3 December entry words it, written from
+    its text and not from ``train``: Adam with PyTorch's defaults but the learning rate, so no
+    weight decay; PyTorch's ``OneCycleLR(max_lr=lr, total_steps=epochs * cases)`` with its
+    defaults, stepped once a case; the weights ``torch.manual_seed(member)`` gives, and a generator
+    of the member's own seeded ``member`` for each epoch's order and each step's cells, drawn
+    without replacement, with every face; the forward pass under bfloat16 autocast for bf16; the
+    loss the cells' four outputs' mean squared error plus the faces' three's."""
+    torch.use_deterministic_algorithms(True)
+    torch.manual_seed(member)
+    net = s2train.transolver(TINY)
+    adam = torch.optim.Adam(net.parameters(), lr=plan.lr)
+    steps = plan.epochs * len(cases)
+    cycle = torch.optim.lr_scheduler.OneCycleLR(adam, max_lr=plan.lr, total_steps=steps)
+    draw = torch.Generator().manual_seed(member)
+    for _ in range(plan.epochs):
+        for k in torch.randperm(len(cases), generator=draw).tolist():
+            case = cases[k]
+            n, m = case.cells.shape[0], case.faces.shape[0]
+            cells = torch.randperm(n, generator=draw)[: plan.cells]
+            x = case.x[torch.cat([cells, torch.arange(n, n + m)])]
+            with torch.autocast("cpu", dtype=torch.bfloat16, enabled=plan.precision == "bf16"):
+                out = net(x[None, :, 2:], embedding=x[None, :, :2])[0]
+            out = out.float()
+            taken = cells.numel()
+            on_cells = ((out[:taken, :4] - case.cells[cells]) ** 2).mean()
+            on_faces = ((out[taken:, 4:] - case.faces) ** 2).mean()
+            adam.zero_grad()
+            (on_cells + on_faces).backward()
+            adam.step()
+            cycle.step()
+    return net.state_dict()
 
 
-BF16 = pytest.mark.skipif(
-    not cpu_bf16_backward(), reason="this CPU has no bf16 backward; the GPU smoke run covers it"
-)
+@pytest.mark.parametrize("precision", ["tf32", "bf16"])
+def test_a_member_is_trained_as_the_prereg_s_3_december_entry_words_it(
+    tmp_path: Path, precision: str
+):
+    # Member 2, so that a member seeded as another is told apart; three cases, so that a schedule
+    # of (cases + 1) * epochs steps is too.
+    # Draws from PyTorch's global generator after every epoch leave a member that draws from its
+    # own alone as it was.
+    plan, cases = recipe(epochs=2, precision=precision), made_up(3)
+    trained = s2train.train(plan, 2, cases, tmp_path, size=TINY, log=lambda epoch: torch.rand(7))
+    assert trained is not None
+    found, expected = state(trained.path)["state"], reference(plan, 2, cases)
+    assert found.keys() == expected.keys()
+    assert all(torch.equal(found[k], expected[k]) for k in expected)
 
 
-@pytest.mark.parametrize("precision", ["tf32", pytest.param("bf16", marks=BF16)])
+@pytest.mark.parametrize("precision", ["tf32", "bf16"])
+def test_training_and_prediction_take_tensorfloat_32_products_in_tf32_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, precision: str
+):
+    seen: list[tuple[bool, bool]] = []
+    forward = s2train.forward
+
+    def watching(net: Any, x: Any) -> Any:
+        seen.append((torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32))
+        return forward(net, x)
+
+    monkeypatch.setattr(s2train, "forward", watching)
+    trained = s2train.train(
+        recipe(epochs=1, precision=precision), 0, made_up(2), tmp_path, size=TINY
+    )
+    assert trained is not None
+    net = s2train.load(trained.path, TINY)
+    plain = s2.Scalings(
+        inputs=s2.Standard(np.zeros(9), np.ones(9)),
+        cells=s2.Standard(np.zeros(4), np.ones(4)),
+        faces=s2.Standard(np.zeros(3), np.ones(3)),
+    )
+    s2train.predict(net, made_up(1)[0].x, CELLS, plain, precision)
+    assert len(seen) == 3 and set(seen) == {(precision == "tf32",) * 2}
+
+
+def test_a_checkpoint_is_not_taken_for_a_finished_member(tmp_path: Path):
+    plan, cases = recipe(), made_up()
+    assert s2train.train(plan, 0, cases, tmp_path, size=TINY, stop_after=1) is None
+    (tmp_path / "checkpoint.pt").rename(tmp_path / s2train.MEMBER)
+    with pytest.raises(ValueError, match="not a whole run's member"):
+        s2train.train(plan, 0, cases, tmp_path, size=TINY)
+
+
+@pytest.mark.parametrize("precision", ["tf32", "bf16"])
 def test_a_run_stopped_after_an_epoch_and_resumed_ends_as_one_run_straight_through(
     tmp_path: Path, precision: str
 ):
@@ -305,6 +381,38 @@ def test_the_prediction_is_each_point_s_outputs_unscaled_and_the_latent_is_ln_ml
     assert found.latent == pytest.approx(latent, rel=1e-6, abs=1e-9)
 
 
+def test_settled_pytorch_runs_on_one_cpu_thread():
+    before = torch.get_num_threads()
+    try:
+        torch.set_num_threads(3)
+        s2train.settle(torch.device("cpu"))
+        assert torch.get_num_threads() == 1
+        assert s2train.sync(torch.device("cpu")) is None
+    finally:
+        torch.set_num_threads(before)
+
+
+def test_the_prediction_runs_in_the_member_s_training_precision():
+    torch.manual_seed(3)
+    net = s2train.transolver(TINY)
+    net.eval()
+    x = made_up(1)[0].x
+    plain = s2.Scalings(
+        inputs=s2.Standard(np.zeros(9), np.ones(9)),
+        cells=s2.Standard(np.zeros(4), np.ones(4)),
+        faces=s2.Standard(np.zeros(3), np.ones(3)),
+    )
+    with torch.no_grad():
+        full = net(x[None, :, 2:], embedding=x[None, :, :2])[0].double().numpy()
+        with torch.autocast("cpu", dtype=torch.bfloat16):
+            low = net(x[None, :, 2:], embedding=x[None, :, :2])[0].double().numpy()
+    assert not np.array_equal(full, low)
+    for precision, expected in (("tf32", full), ("bf16", low)):
+        found = s2train.predict(net, x, CELLS, plain, precision)
+        assert np.array_equal(found.cells, expected[:CELLS, :4])
+        assert np.array_equal(found.faces, expected[CELLS:, 4:])
+
+
 def test_a_case_is_given_to_a_member_from_its_points_alone_as_s2_inputs_and_given_scale_them():
     grid = generate(Naca4(0.02, 0.4, 0.12), GridFamily(6, 4, 6, 10), 2)
     found = s2.points(grid, 4.0, 2.0e6, s2.BOXES["airfrans"])
@@ -325,3 +433,47 @@ def test_lift_and_drag_are_integrated_from_the_faces_as_forcecoeffs_integrates_t
     assert s2train.lift_drag(area, 7.5, faces) == solution.coefficients(
         area, faces[:, 0], faces[:, 1:], 7.5
     )
+
+
+def test_a_file_is_on_the_disk_before_its_name_and_its_name_before_it_is_used(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    done: list[tuple[str, str]] = []
+    fsync, replace = os.fsync, os.replace
+
+    def syncing(descriptor: int) -> None:
+        done.append(("fsync", os.readlink(f"/proc/self/fd/{descriptor}")))
+        fsync(descriptor)
+
+    def replacing(source: Any, target: Any) -> None:
+        done.append(("replace", str(target)))
+        replace(source, target)
+
+    monkeypatch.setattr(os, "fsync", syncing)
+    monkeypatch.setattr(os, "replace", replacing)
+    folder = tmp_path.resolve()
+    (folder / "a.part").write_text("a")
+    s2train.durable(folder / "a.part", folder / "a")
+    assert done == [
+        ("fsync", f"{folder}/a.part"),
+        ("replace", f"{folder}/a"),
+        ("fsync", str(folder)),
+    ]
+    assert (folder / "a").read_text() == "a" and not (folder / "a.part").exists()
+
+
+def test_a_member_s_checkpoints_and_file_are_written_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    done: list[tuple[Path, Path]] = []
+    durable = s2train.durable
+
+    def tracking(part: Path, path: Path) -> None:
+        done.append((part, path))
+        durable(part, path)
+
+    monkeypatch.setattr(s2train, "durable", tracking)
+    s2train.train(recipe(epochs=2), 0, made_up(), tmp_path, size=TINY)
+    # A checkpoint after the first epoch, and the member after the last.
+    assert [path.name for _, path in done] == [s2train.CHECKPOINT, s2train.MEMBER]
+    assert all(part == path.with_name(path.name + ".part") for part, path in done)

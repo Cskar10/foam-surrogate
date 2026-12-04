@@ -1,9 +1,14 @@
-"""S2's recipe search (prereg.md, "The surrogates"): each candidate recipe's member 0 trained on the
-500 training cases and scored on the 50 validation cases, and the recipe its rule picks.
+"""S2's recipe search and its members (prereg.md, "The surrogates" and its entries of 3 and 4
+December): each candidate recipe's member 0 trained on the 500 training cases and scored on the 50
+validation cases, and the recipe its rule picks; the search's record; and S2's five members.
 
     uv run --extra ml python studies/surrogates/s2fit.py search     # build/s2/search/
+    uv run --extra ml python studies/surrogates/s2fit.py record     # search-S2.json
+    uv run --extra ml python studies/surrogates/s2fit.py members    # build/s2/members/
     uv run --extra ml python studies/surrogates/s2fit.py search --smoke DIR --train 8 \\
         --validation 4 --epochs 2 --candidates base                 # a few cases, elsewhere
+    uv run --extra ml python studies/surrogates/s2fit.py members --smoke DIR --train 16 \\
+        --epochs 2 --members 2                                      # likewise
 
 S2's inputs come from each case's fine grid, rebuilt in memory from its manifest row, and its
 set-up alone (``s2.points`` and ``s2.inputs``); its targets from the cache of the solved fields
@@ -16,20 +21,24 @@ fixed in the code before the search runs. Each candidate's member 0 trains for
 ``s2.SEARCH_EPOCHS`` epochs (``s2train.train``); its Cl and Cd on each validation case are
 integrated from its prediction at the section's faces, given every point of the case at once. A
 candidate whose loss over an epoch, or whose Cl or Cd on a validation case, is not finite is left
-out, and the others go on. The chosen recipe then trains S2's five members for ``s2.EPOCHS``
-epochs.
+out, and the others go on. ``record`` reads the finished search back, every candidate's record
+checked, and writes it to ``search-S2.json``, committed before the members train. ``members``
+then trains S2's members 0 to 4 with the chosen recipe for ``s2.EPOCHS`` epochs, refused unless
+the committed record is, byte for byte, what ``record`` writes, the cache is the search's and the
+training cases' scaling the chosen candidate's.
 
-The official search (``OUT``) runs only on the GPU, from a commit that is pushed, with no tracked
-file modified and no file of the code (``SOURCES``) left out of it. A search is one run: its
-commit, its machine and libraries, the cache it reads (each file's SHA-256, checked as the file is
-read, with the cache's lock held shared throughout so that no cache run swaps in another), its
-cases and its candidates, all in ``run.json``. Each candidate's start and record name all of them
-but the candidates; each checkpoint and member, its recipe, number, size and training cases, and
-the run's commit, machine and cache. Every candidate's files, and every box the candidates left to
-train need, are checked before any is trained. Stopped part-way, a search resumes only as the same
-run; a candidate already searched is read back only if its member is the one its record names.
-Each invocation that trains keeps its CPU time (its own and its workers'), wall time and GPU time
-(its wall time, on the GPU) in ``attempts/``, noted after every epoch, and the choice sums them.
+The official search (``OUT``) and members (``MEMBERS_OUT``) run only on the GPU, from a commit
+that is pushed, with no tracked file modified and no file of the code (``SOURCES``) left out of
+it, and take none of a smoke run's settings. Each is one run: its commit, its machine and
+libraries, the cache it reads (each file's SHA-256, checked as the file is read, with the cache's
+lock held shared throughout so that no cache run swaps in another), its cases and its candidates
+or recipe, all in ``run.json``. Each member's start and record name all of them but the
+candidates; each checkpoint and member, its recipe, number, size and training cases, and the run's
+commit, machine and cache. Every member's files are checked before any is trained. Stopped
+part-way, a run resumes only as the same run; a member trained already is read back only if its
+file is the one its record names. Each invocation that trains keeps its CPU time (its own and its
+workers'), wall time and GPU time (its wall time, on the GPU) in ``attempts/``, noted after every
+epoch, and the run sums them. What the runs write is on the disk before its name is.
 """
 
 # torch annotates some of its own functions only in part.
@@ -71,6 +80,10 @@ REPO = HERE.parent.parent
 DATASET = HERE.parent / "dataset"
 CACHE = HERE / "build" / "fields"
 OUT = HERE / "build" / "s2" / "search"
+#: S2's members, trained with the recipe the search chose.
+MEMBERS_OUT = HERE / "build" / "s2" / "members"
+#: The finished search's record, committed: its choice, scores, validation and cost.
+RECORDED = HERE / "search-S2.json"
 SETS = manifest.SETS
 MULTIPLIER = LEVELS["fine"]
 SIZE = s2train.SIZE
@@ -85,6 +98,8 @@ ATTEMPTS = "attempts"
 RECORD = "record.json"
 STARTED = "started.json"
 CHOICE = "choice.json"
+TRAINED = "members.json"
+ATTEMPT_KEYS = ("cpu_seconds", "wall_seconds", "gpu_seconds", "ended")
 RULE = (
     "the lowest mean of the validation RMSEs of standardised Cl and Cd; a candidate whose loss "
     "or score is not finite left out; a tie to the one listed first"
@@ -352,6 +367,10 @@ def environment(device: Any) -> dict[str, Any]:
         "cuda": torch.version.cuda,
         "cudnn": torch.backends.cudnn.version() if cuda else None,
         "physicsnemo": physicsnemo.__version__,
+        "host": platform.node(),
+        "driver": s2train.driver(device),
+        "threads": torch.get_num_threads(),
+        "sync": s2train.sync(device),
     }
 
 
@@ -363,7 +382,7 @@ def locked(folder: Path) -> Generator[None]:
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise SystemExit(f"{folder}: another search holds it") from None
+            raise SystemExit(f"{folder}: another run holds it") from None
         yield
 
 
@@ -379,10 +398,15 @@ def reading(cache: Path) -> Generator[None]:
         yield
 
 
+def _text(data: Mapping[str, Any]) -> bytes:
+    """``data`` as this script writes it: strict JSON, indented, in UTF-8."""
+    return (json.dumps(data, indent=2, allow_nan=False) + "\n").encode()
+
+
 def _write(path: Path, data: Mapping[str, Any]) -> None:
     part = path.with_name(path.name + ".part")
-    part.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n")
-    os.replace(part, path)
+    part.write_bytes(_text(data))
+    s2train.durable(part, path)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -410,7 +434,7 @@ def attempt(out: Path, gpu: bool, began: tuple[float, float, str]) -> Generator[
     error."""
     folder = out / ATTEMPTS
     folder.mkdir(exist_ok=True)
-    path = folder / f"{len(list(folder.glob('*.json'))) + 1:03d}.json"
+    path = folder / f"{len(attempts(out)) + 1:03d}.json"
 
     def write(ended: bool) -> None:
         wall = time.perf_counter() - began[1]
@@ -438,10 +462,37 @@ def _unnoted() -> None:
     """An invocation that trains nothing keeps no cost."""
 
 
+def attempts(out: Path) -> list[dict[str, Any]]:
+    """The run's attempts, refused unless they are numbered 001, 002 and on, in turn, and each is
+    a whole one: when it began, its CPU, wall and GPU seconds, and whether it ended."""
+    folder = out / ATTEMPTS
+    found = sorted(folder.glob("*.json")) if folder.exists() else []
+    entries: list[dict[str, Any]] = []
+    for number, path in enumerate(found, 1):
+        if path.name != f"{number:03d}.json":
+            raise SystemExit(f"{path}: the attempts are not numbered 001 on, in turn")
+        try:
+            loaded: Any = json.loads(path.read_text())
+        except json.JSONDecodeError:
+            raise SystemExit(f"{path}: not an attempt's record") from None
+        if not isinstance(loaded, dict) or set(cast(dict[str, Any], loaded)) != {
+            "began",
+            *ATTEMPT_KEYS,
+        }:
+            raise SystemExit(f"{path}: not an attempt's record")
+        entry = cast(dict[str, Any], loaded)
+        seconds: list[Any] = [entry[key] for key in ATTEMPT_KEYS[:3]]
+        numbers = all(type(v) in (int, float) and math.isfinite(v) and v >= 0 for v in seconds)
+        if not (numbers and isinstance(entry["ended"], bool)):
+            raise SystemExit(f"{path}: not an attempt's record")
+        entries.append(entry)
+    return entries
+
+
 def cost(out: Path) -> dict[str, Any]:
-    """The search's cost over every invocation: how many, and their CPU, wall and GPU seconds,
+    """The run's cost over every invocation: how many, and their CPU, wall and GPU seconds,
     summed."""
-    found = [json.loads(path.read_text()) for path in sorted((out / ATTEMPTS).glob("*.json"))]
+    found = attempts(out)
     total: dict[str, Any] = {"attempts": len(found)}
     for key in ("cpu_seconds", "wall_seconds", "gpu_seconds"):
         total[key] = sum(float(entry[key]) for entry in found)
@@ -452,12 +503,123 @@ def cost(out: Path) -> dict[str, Any]:
 # The search
 
 
-def checked(
-    folder: Path, record: Mapping[str, Any], about: Mapping[str, Any], std: s2.Array
-) -> float | None:
-    """A searched candidate's score, read back from its record once its member is there, is the
-    one the record names (its SHA-256) and is this run's (``s2train.finished``), its history is
-    the record's, and the record's score follows from its validation."""
+def guarded(
+    out: Path, official: Path, device: Any, code: Mapping[str, Any] | None
+) -> tuple[Any, dict[str, Any]]:
+    """The device and the code a run in ``out`` runs with. ``official`` (``OUT`` or
+    ``MEMBERS_OUT``) runs only on the GPU, from a pushed commit with nothing of the code modified
+    or left out (``unready``), as the repository's code; any other folder must be outside the
+    repository. PyTorch is then settled to one CPU thread and the GPU to blocking sync
+    (``s2train.settle``), before anything uses the GPU."""
+    import torch
+
+    if device is None:
+        device = torch.device("cuda", 0) if torch.cuda.is_available() else torch.device("cpu")
+    elif device.type == "cuda" and device.index is None:
+        device = torch.device("cuda", 0)
+    if out.resolve() == official.resolve():
+        problems = unready(REPO)
+        if problems:
+            raise SystemExit("this runs from a pushed commit: " + "; ".join(problems))
+        code = code_version(REPO)
+        if device.type != "cuda":
+            raise SystemExit("this runs on the GPU, and there is none")
+    elif out.resolve().is_relative_to(REPO.resolve()):
+        raise SystemExit(f"{out}: a run other than {official} writes outside {REPO}")
+    s2train.settle(device)
+    return device, dict(code_version(REPO) if code is None else code)
+
+
+def plain(out: Path, official: Path, settings: Mapping[str, object]) -> None:
+    """Refuse ``official`` given any of ``settings`` (each None unless given): the official run's
+    cases, recipe, members, files and code are its own."""
+    if out.resolve() == official.resolve():
+        given = sorted(name for name, value in settings.items() if value is not None)
+        if given:
+            raise SystemExit(f"{official} is the official run's, which takes no {', '.join(given)}")
+
+
+def bind(out: Path, whole: Mapping[str, Any]) -> None:
+    """``out``'s run: ``run.json``, written by its first invocation into a folder that holds
+    nothing else but its lock (and ``run.json``'s part, if that invocation was killed as it wrote
+    it); a later one is refused unless it is the same run."""
+    if (out / RUN).exists():
+        if json.loads((out / RUN).read_text()) != whole:
+            raise SystemExit(
+                f"{out / RUN}: another run's (its commit, machine, cache, cases, size or recipes "
+                "differ)"
+            )
+    else:
+        unborn = (".lock", RUN + ".part")
+        left = sorted(path.name for path in out.iterdir() if path.name not in unborn)
+        if left:
+            raise SystemExit(f"{out}: {', '.join(left)} but no {RUN}: not a new run's folder")
+        _write(out / RUN, whole)
+
+
+def pending(
+    folder: Path, started: Mapping[str, Any], about: Mapping[str, Any]
+) -> dict[str, Any] | None:
+    """A member's folder, checked before anything is trained: its record, returned to be read
+    back, if it has one and it is this start's; else None, once its start, if it has one, is this
+    one's and its checkpoint and member are this run's. A checkpoint or member without a start is
+    refused."""
+    if (folder / RECORD).exists():
+        record = json.loads((folder / RECORD).read_text())
+        if {key: record.get(key) for key in started} != started:
+            raise SystemExit(f"{folder / RECORD}: another run's record")
+        return record
+    if (folder / STARTED).exists():
+        if json.loads((folder / STARTED).read_text()) != started:
+            raise SystemExit(f"{folder / STARTED}: another run started here")
+        try:
+            s2train.verify(folder, about)
+        except ValueError as error:
+            raise SystemExit(str(error)) from None
+    elif any((folder / f).exists() for f in (s2train.CHECKPOINT, s2train.MEMBER)):
+        raise SystemExit(f"{folder}: a checkpoint or member without its {STARTED}")
+    return None
+
+
+def logged(
+    folder: Path,
+    label: Mapping[str, Any],
+    recipe: s2.Recipe,
+    member: int,
+    sampled: Sequence[s2train.Sample],
+    *,
+    device: Any,
+    stop_after: int | None,
+    note: Callable[[], None],
+    run: Mapping[str, Any],
+) -> s2train.Trained | None:
+    """``s2train.train`` in ``folder``, each epoch printed and kept in ``log.txt`` under ``label``,
+    and the invocation's cost noted after it."""
+
+    def log(epoch: Mapping[str, float]) -> None:
+        line = json.dumps(safe({**label, **epoch}))
+        print(line, flush=True)
+        with (folder / "log.txt").open("a") as handle:
+            handle.write(line + "\n")
+        note()
+
+    return s2train.train(
+        recipe,
+        member,
+        sampled,
+        folder,
+        size=SIZE,
+        device=device,
+        stop_after=stop_after,
+        log=log,
+        run=run,
+    )
+
+
+def read_back(folder: Path, record: Mapping[str, Any], about: Mapping[str, Any]) -> s2train.Trained:
+    """A trained member, read back from its record once its member is there, is the one the record
+    names (its SHA-256) and is this run's (``s2train.finished``), and its history, and whether it
+    stayed finite, are the record's."""
     member = folder / s2train.MEMBER
     if not member.exists():
         raise SystemExit(f"{folder / RECORD}: its member is gone")
@@ -471,6 +633,29 @@ def checked(
         raise SystemExit(f"{folder / RECORD}: its history is not its member's")
     if record.get("finite") != trained.finite:
         raise SystemExit(f"{folder / RECORD}: its history is not its member's")
+    seconds = record.get("seconds")
+    if not isinstance(seconds, dict) or seconds.get("training") != sum(
+        epoch["seconds"] for epoch in trained.history
+    ):
+        raise SystemExit(f"{folder / RECORD}: its training seconds are not its epochs'")
+    return trained
+
+
+def checked(
+    folder: Path,
+    record: Mapping[str, Any],
+    about: Mapping[str, Any],
+    std: s2.Array,
+    validation_rows: Sequence[Mapping[str, str]],
+) -> float | None:
+    """A searched candidate's score, read back (``read_back``) once its validation is of the
+    validation cases, in order, with their Cl and Cd of record, and its score follows from it."""
+    trained = read_back(folder, record, about)
+    if trained.finite:
+        cases = [(r["name"], float(r["Cl_fine"]), float(r["Cd_fine"])) for r in validation_rows]
+        found = [(v.get("name"), v.get("Cl_fine"), v.get("Cd_fine")) for v in record["validation"]]
+        if found != cases:
+            raise SystemExit(f"{folder / RECORD}: its validation is not the validation cases'")
     expected = scored(record["validation"], std) if trained.finite else None
     if record.get("score") != expected or (not trained.finite and record["validation"]):
         raise SystemExit(f"{folder / RECORD}: its score does not follow from its validation")
@@ -482,7 +667,7 @@ def search(
     *,
     rows: Sequence[dict[str, str]] | None = None,
     candidates: Mapping[str, s2.Recipe] | None = None,
-    cache: Path = CACHE,
+    cache: Path | None = None,
     workers: int = WORKERS,
     device: Any = None,
     stop_after: int | None = None,
@@ -494,20 +679,11 @@ def search(
     ``out`` is ``OUT``, the official search, which runs only on the GPU, from a pushed commit
     with nothing of the code modified or left out (``unready``), as the repository's code; or a
     folder outside the repository."""
-    import torch
-
     began = clock()
-    official = out.resolve() == OUT.resolve()
-    if official:
-        problems = unready(REPO)
-        if problems:
-            raise SystemExit("the search runs from a pushed commit: " + "; ".join(problems))
-        code = code_version(REPO)
-    elif out.resolve().is_relative_to(REPO.resolve()):
-        raise SystemExit(f"{out}: a search other than {OUT} writes outside {REPO}")
-    device = device or torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    if official and device.type != "cuda":
-        raise SystemExit("the search runs on the GPU, and there is none")
+    given = {"rows": rows, "candidates": candidates, "stop_after": stop_after, "code": code}
+    plain(out, OUT, {**given, "cache": cache})
+    device, code = guarded(out, OUT, device, code)
+    cache = CACHE if cache is None else cache
     candidates = dict(CANDIDATES if candidates is None else candidates)
     every = rows is None
     rows = list(manifest.rows(DATASET, SETS) if rows is None else rows)
@@ -518,11 +694,7 @@ def search(
         if every:
             s2.cache_files(cache, names)  # exactly these cases, no others
         digests = cache_digests(cache, names, workers)
-        run = {
-            "code": dict(code_version(REPO) if code is None else code),
-            "environment": environment(device),
-            "cache": cache_identity(digests),
-        }
+        run = {"code": code, "environment": environment(device), "cache": cache_identity(digests)}
         train_names = [row["name"] for row in train_rows]
         identity = {
             **run,
@@ -532,15 +704,7 @@ def search(
             },
             "size": dict(SIZE),
         }
-        whole = {**identity, "candidates": {n: r._asdict() for n, r in candidates.items()}}
-        if (out / RUN).exists():
-            if json.loads((out / RUN).read_text()) != whole:
-                raise SystemExit(
-                    f"{out / RUN}: another run's search (its commit, machine, cache, cases, size "
-                    "or candidates differ)"
-                )
-        else:
-            _write(out / RUN, whole)
+        bind(out, {**identity, "candidates": {n: r._asdict() for n, r in candidates.items()}})
         std = spread(train_rows)
         starts = {
             name: {"candidate": name, "recipe": recipe._asdict(), "member": 0, **identity}
@@ -551,24 +715,13 @@ def search(
         scores: dict[str, float | None] = {}
         todo: list[str] = []
         for name, recipe in candidates.items():
-            folder, started = out / name, starts[name]
+            folder = out / name
             about = s2train.identity(recipe, 0, train_names, SIZE, run)
-            if (folder / RECORD).exists():
-                record = json.loads((folder / RECORD).read_text())
-                if {key: record.get(key) for key in started} != started:
-                    raise SystemExit(f"{folder / RECORD}: another run's record")
-                scores[name] = checked(folder, record, about, std)
+            record = pending(folder, starts[name], about)
+            if record is not None:
+                scores[name] = checked(folder, record, about, std, validation_rows)
                 print(f"{name}: searched already, score {scores[name]}", flush=True)
                 continue
-            if (folder / STARTED).exists():
-                if json.loads((folder / STARTED).read_text()) != started:
-                    raise SystemExit(f"{folder / STARTED}: another run started here")
-                try:
-                    s2train.verify(folder, about)
-                except ValueError as error:
-                    raise SystemExit(str(error)) from None
-            elif any((folder / f).exists() for f in (s2train.CHECKPOINT, s2train.MEMBER)):
-                raise SystemExit(f"{folder}: a checkpoint or member without its {STARTED}")
             todo.append(name)
         boxes: dict[str, tuple[list[Prepared], list[Prepared], s2.Scalings]] = {}
         for name in todo:
@@ -598,25 +751,15 @@ def search(
                     train_samples = samples(train_cases, scaling, device)
                     validation_samples = samples(validation_cases, scaling, device)
                     current = recipe.box
-
-                def log(
-                    epoch: Mapping[str, float], name: str = name, folder: Path = folder
-                ) -> None:
-                    line = json.dumps(safe({"candidate": name, **epoch}))
-                    print(line, flush=True)
-                    with (folder / "log.txt").open("a") as handle:
-                        handle.write(line + "\n")
-                    note()
-
-                trained = s2train.train(
+                trained = logged(
+                    folder,
+                    {"candidate": name},
                     recipe,
                     0,
                     train_samples,
-                    folder,
-                    size=SIZE,
                     device=device,
                     stop_after=stop_after,
-                    log=log,
+                    note=note,
                     run=run,
                 )
                 if trained is None:
@@ -668,34 +811,301 @@ def search(
         return choice
 
 
+# ---------------------------------------------------------------------------------------------
+# The search's record, and the members
+
+
+def recorded(
+    searched: Path,
+    rows: Sequence[Mapping[str, str]],
+    candidates: Mapping[str, s2.Recipe] | None = None,
+) -> dict[str, Any]:
+    """The finished search in ``searched``, read back as a search run again reads it, as the record
+    that is committed: the rule, the scores, the choice and the recipe the members train; each
+    candidate's recipe, scaling, history, validation, score, member's SHA-256 and seconds; the
+    run's commit, machine, cache, cases and size; and its cost. Refused unless it is the search of
+    ``candidates`` (the code's) on ``rows``' training and validation cases, every candidate's record
+    reads back, and its choice is the rule's of those scores with the cost of its attempts."""
+    candidates = dict(CANDIDATES if candidates is None else candidates)
+    run = json.loads((searched / RUN).read_text())
+    train_rows = [row for row in rows if row["set"] == "train"]
+    cases = {
+        "train": [row["name"] for row in train_rows],
+        "validation": [row["name"] for row in rows if row["set"] == "validation"],
+    }
+    searchd = {n: r._asdict() for n, r in candidates.items()}
+    if (run.get("cases"), run.get("size"), run.get("candidates")) != (cases, dict(SIZE), searchd):
+        raise SystemExit(f"{searched / RUN}: not a search of these cases, size and candidates")
+    machine = {key: run[key] for key in ("code", "environment", "cache")}
+    identity = {**machine, "cases": cases, "size": dict(SIZE)}
+    std = spread(train_rows)
+    entries: dict[str, dict[str, Any]] = {}
+    for name, recipe in candidates.items():
+        folder = searched / name
+        if not (folder / RECORD).exists():
+            raise SystemExit(f"{folder}: not searched")
+        record = json.loads((folder / RECORD).read_text())
+        started = {"candidate": name, "recipe": recipe._asdict(), "member": 0, **identity}
+        if {key: record.get(key) for key in started} != started:
+            raise SystemExit(f"{folder / RECORD}: another run's record")
+        about = s2train.identity(recipe, 0, cases["train"], SIZE, machine)
+        checked(folder, record, about, std, [row for row in rows if row["set"] == "validation"])
+        kept = ("recipe", "scaling", "history", "finite", "validation", "score")
+        entries[name] = {key: record[key] for key in (*kept, "member_sha256", "seconds")}
+    scores = {name: entries[name]["score"] for name in candidates}
+    chosen = s2.pick(scores)
+    recipe = candidates[chosen]._replace(epochs=s2.EPOCHS)._asdict()
+    expected = {
+        "rule": RULE,
+        "scores": scores,
+        "chosen": chosen,
+        "recipe": recipe,
+        **machine,
+        "cost": cost(searched),
+    }
+    if json.loads((searched / CHOICE).read_text()) != expected:
+        raise SystemExit(f"{searched / CHOICE}: not the choice its records and attempts give")
+    return {
+        "rule": RULE,
+        "scores": scores,
+        "chosen": chosen,
+        "recipe": recipe,
+        "candidates": entries,
+        **identity,
+        "cost": expected["cost"],
+    }
+
+
+def members(
+    out: Path,
+    *,
+    rows: Sequence[dict[str, str]] | None = None,
+    train: Sequence[dict[str, str]] | None = None,
+    searched: Path | None = None,
+    record: Path | None = None,
+    candidates: Mapping[str, s2.Recipe] | None = None,
+    count: int | None = None,
+    epochs: int | None = None,
+    cache: Path | None = None,
+    workers: int = WORKERS,
+    device: Any = None,
+    stop_after: int | None = None,
+    code: Mapping[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    """Train S2's members 0 to ``count`` - 1 (``s2.MEMBERS`` unless given) with the recipe the
+    search chose, in ``out``, on the training cases (``train``, of ``rows``, in a smoke run), for
+    ``s2.EPOCHS`` epochs (``epochs`` in a smoke run); then write and return ``members.json``. None
+    when ``stop_after`` stopped a member part-way.
+
+    The recipe is that of ``recorded``'s record of the finished search in ``searched`` (``OUT``
+    unless given), whose bytes the committed ``record`` (``RECORDED``) must be. On all of the
+    search's cases, the cache must be the one the search read and the training cases' scaling the
+    chosen candidate's. ``out`` is either ``MEMBERS_OUT``, which takes none of the settings above
+    but ``workers`` and ``device`` and runs only on the GPU, from a pushed commit with nothing of
+    the code modified or left out, or a folder outside the repository. It is one run, as the search
+    is: its commit, machine, cache, training cases, size, recipe and the record's SHA-256, in
+    ``run.json`` and each member's start and record; each member's checkpoint and file name its
+    recipe, number, size and training cases and the run's commit, machine and cache. Every member's
+    files, and the scaling of every member trained already, are checked before any is trained;
+    stopped part-way, it resumes only as the same run. Each invocation that trains keeps its cost,
+    as the search's do, from its start to the end of its training; one that trains nothing keeps
+    none. ``members.json`` names each member's file and SHA-256, the scaling and the
+    cost summed."""
+    began = clock()
+    given = {"rows": rows, "train": train, "candidates": candidates, "epochs": epochs}
+    given |= {"stop_after": stop_after, "code": code, "count": count, "cache": cache}
+    plain(out, MEMBERS_OUT, {**given, "searched": searched, "record": record})
+    device, code = guarded(out, MEMBERS_OUT, device, code)
+    searched = OUT if searched is None else searched
+    record = RECORDED if record is None else record
+    count = s2.MEMBERS if count is None else count
+    cache = CACHE if cache is None else cache
+    every = rows is None
+    rows = list(manifest.rows(DATASET, SETS) if rows is None else rows)
+    expected = recorded(searched, rows, candidates)
+    written = record.read_bytes()
+    if written != _text(expected):
+        raise SystemExit(f"{record}: not what `record` writes of the search in {searched}")
+    recipe = s2.Recipe(**expected["recipe"])
+    if epochs is not None:
+        recipe = recipe._replace(epochs=epochs)
+    names = [row["name"] for row in rows]
+    train_rows = [row for row in rows if row["set"] == "train"] if train is None else list(train)
+    train_names = [row["name"] for row in train_rows]
+    searched_cases = expected["cases"]
+    with locked(out), reading(cache):
+        if every:
+            s2.cache_files(cache, names)  # exactly these cases, no others
+        digests = cache_digests(cache, names, workers)
+        run = {"code": code, "environment": environment(device), "cache": cache_identity(digests)}
+        whole = names == [*searched_cases["train"], *searched_cases["validation"]]
+        if whole and run["cache"] != expected["cache"]:
+            raise SystemExit(f"{cache}: not the cache the search read")
+        identity = {
+            **run,
+            "cases": {"train": train_names},
+            "size": dict(SIZE),
+            "recipe": recipe._asdict(),
+            "search": hashlib.sha256(written).hexdigest(),
+        }
+        bind(out, {**identity, "members": count})
+        attempts(out)
+        begin = time.perf_counter()
+        cases = prepared(train_rows, recipe.box, cache, digests, workers)
+        scaling = scalings(cases).to_json()
+        took = time.perf_counter() - begin
+        print(f"{recipe.box} box: {len(cases)} cases ready in {took:.0f} s", flush=True)
+        chosen = expected["candidates"][expected["chosen"]]["scaling"]
+        if train_names == searched_cases["train"] and scaling != chosen:
+            raise SystemExit("the training cases' scaling is not the search's")
+        # Every member's files checked before any is trained: one with its record read back, its
+        # scaling the training cases'; one trained but not recorded is recorded, at no cost.
+        starts = {m: {"member": m, **identity} for m in range(count)}
+        abouts = {m: s2train.identity(recipe, m, train_names, SIZE, run) for m in range(count)}
+        todo: list[int] = []
+        for m in range(count):
+            folder = out / f"member-{m}"
+            found = pending(folder, starts[m], abouts[m])
+            if found is not None:
+                read_back(folder, found, abouts[m])
+                if found.get("scaling") != scaling:
+                    raise SystemExit(f"{folder / RECORD}: its scaling is not the training cases'")
+                print(f"member {m}: trained already", flush=True)
+                continue
+            try:
+                trained = s2train.finished(folder, abouts[m])
+            except ValueError as error:
+                raise SystemExit(str(error)) from None
+            if trained is None:
+                todo.append(m)
+                continue
+            _write(folder / RECORD, kept(starts[m], scaling, trained))
+            print(f"member {m}: trained already, now recorded", flush=True)
+        stopped = False
+        if todo:
+            with attempt(out, device.type == "cuda", began) as note:
+                sampled = samples(cases, s2.Scalings.from_json(scaling), device)
+                for m in todo:
+                    folder = out / f"member-{m}"
+                    folder.mkdir(exist_ok=True)
+                    if not (folder / STARTED).exists():
+                        _write(folder / STARTED, starts[m])
+                    trained = logged(
+                        folder,
+                        {"member": m},
+                        recipe,
+                        m,
+                        sampled,
+                        device=device,
+                        stop_after=stop_after,
+                        note=note,
+                        run=run,
+                    )
+                    if trained is None:
+                        print(f"member {m}: stopped after epoch {stop_after}", flush=True)
+                        stopped = True
+                        break
+                    _write(folder / RECORD, kept(starts[m], scaling, trained))
+                    last = trained.history[-1]["loss"]
+                    print(f"member {m}: trained, its last loss {last}", flush=True)
+        if stopped:
+            return None
+        result = {
+            "recipe": recipe._asdict(),
+            "members": ensemble(out, count),
+            "scaling": scaling,
+            **run,
+            "search": identity["search"],
+            "cost": cost(out),
+        }
+        _write(out / TRAINED, result)
+        return result
+
+
+def kept(
+    start: Mapping[str, Any], scaling: Mapping[str, Any], trained: s2train.Trained
+) -> dict[str, Any]:
+    """A trained member's record: its start, the scaling, its history, whether it stayed finite,
+    its file's SHA-256 and its training seconds."""
+    return {
+        **start,
+        "scaling": dict(scaling),
+        "history": safe(trained.history),
+        "finite": trained.finite,
+        "member_sha256": digest(trained.path),
+        "seconds": {"training": sum(epoch["seconds"] for epoch in trained.history)},
+    }
+
+
+def ensemble(out: Path, count: int) -> list[dict[str, Any]]:
+    """The members of ``out`` as ``members.json`` names them, from their records."""
+    found: list[dict[str, Any]] = []
+    for m in range(count):
+        entry = json.loads((out / f"member-{m}" / RECORD).read_text())
+        found.append(
+            {
+                "member": m,
+                "file": f"member-{m}/{s2train.MEMBER}",
+                "sha256": entry["member_sha256"],
+                "finite": entry["finite"],
+                "epochs": len(entry["history"]),
+            }
+        )
+    return found
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.add_argument("command", choices=("search",))
+    parser.add_argument("command", choices=("search", "record", "members"))
     parser.add_argument("--smoke", type=Path, help="a folder outside the repository: a few cases")
-    parser.add_argument("--train", type=int, help="with --smoke: training cases (8)")
-    parser.add_argument("--validation", type=int, help="with --smoke: validation cases (4)")
-    parser.add_argument("--epochs", type=int, help="with --smoke: epochs a candidate (2)")
+    parser.add_argument("--train", type=int, help="with --smoke: training cases (8; members 16)")
+    parser.add_argument("--validation", type=int, help="with --smoke, search: validation cases (4)")
+    parser.add_argument("--epochs", type=int, help="with --smoke: epochs a member (2)")
     parser.add_argument(
-        "--candidates", nargs="+", choices=list(CANDIDATES), help="with --smoke: these only"
+        "--candidates", nargs="+", choices=list(CANDIDATES), help="with --smoke, search: these"
     )
+    parser.add_argument("--members", type=int, help="with --smoke, members: how many (2)")
     args = parser.parse_args(argv)
-    smoke_only = (args.train, args.validation, args.epochs, args.candidates)
+    smoke_only = (args.train, args.validation, args.epochs, args.candidates, args.members)
     if args.smoke is None:
         if any(value is not None for value in smoke_only):
-            raise SystemExit("--train, --validation, --epochs and --candidates go with --smoke")
-        choice = search(OUT)
+            raise SystemExit(
+                "--train, --validation, --epochs, --candidates and --members go with --smoke"
+            )
+        if args.command == "search":
+            result = search(OUT)
+        elif args.command == "members":
+            result = members(MEMBERS_OUT)
+        else:
+            _write(RECORDED, recorded(OUT, manifest.rows(DATASET, SETS)))
+            written = json.loads(RECORDED.read_text())
+            result = {key: written[key] for key in ("scores", "chosen", "recipe", "cost")}
     else:
+        if args.command == "record":
+            raise SystemExit("record takes no --smoke: it reads the official search alone")
+        if args.command == "search" and args.members is not None:
+            raise SystemExit("--members goes with members")
+        searching = (args.validation, args.candidates)
+        if args.command == "members" and any(value is not None for value in searching):
+            raise SystemExit("--validation and --candidates go with search")
         if args.smoke.resolve().is_relative_to(REPO.resolve()):
             raise SystemExit(f"a smoke run writes outside the repository, {REPO}")
         rows = manifest.rows(DATASET, SETS)
         train = [row for row in rows if row["set"] == "train"]
         validation = [row for row in rows if row["set"] == "validation"]
-        chosen = train[: args.train or 8] + validation[: args.validation or 4]
         epochs = args.epochs or 2
-        smoke = {n: CANDIDATES[n]._replace(epochs=epochs) for n in args.candidates or CANDIDATES}
-        choice = search(args.smoke, rows=chosen, candidates=smoke)
-    if choice is not None:
-        print(json.dumps(choice, indent=2), flush=True)
+        if args.command == "search":
+            chosen = train[: args.train or 8] + validation[: args.validation or 4]
+            smoke = {
+                n: CANDIDATES[n]._replace(epochs=epochs) for n in args.candidates or CANDIDATES
+            }
+            result = search(args.smoke, rows=chosen, candidates=smoke)
+        else:
+            result = members(
+                args.smoke, train=train[: args.train or 16], count=args.members or 2, epochs=epochs
+            )
+    if result is not None:
+        print(json.dumps(result, indent=2), flush=True)
     return 0
 
 

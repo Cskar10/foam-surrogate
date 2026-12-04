@@ -19,8 +19,10 @@ and resumed ends as one run straight through.
 from __future__ import annotations
 
 import contextlib
+import ctypes
 import math
 import os
+import re
 import time
 from collections.abc import Generator, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -106,6 +108,59 @@ def loss(
     return on_cells + s2.SURFACE_WEIGHT * on_faces, on_cells, on_faces
 
 
+#: The CUDA driver's context flag by which the CPU waits for the GPU blocked on a synchronisation
+#: primitive, not spinning (``CU_CTX_SCHED_BLOCKING_SYNC``).
+BLOCKING_SYNC = 0x04
+
+
+def _driver(name: str, *args: Any) -> None:
+    status = getattr(ctypes.CDLL("libcuda.so.1"), name)(*args)
+    if status != 0:
+        raise RuntimeError(f"the CUDA driver's {name} returned {status}")
+
+
+def _context(device: torch.device) -> tuple[ctypes.c_int, int]:
+    """The CUDA driver's handle of ``device``, which must name its index, and its primary
+    context's flags."""
+    index = cast(int | None, device.index)
+    if index is None:
+        raise ValueError(f"{device}: name the GPU's index")
+    handle, flags, active = ctypes.c_int(), ctypes.c_uint(), ctypes.c_int()
+    _driver("cuInit", 0)
+    _driver("cuDeviceGet", ctypes.byref(handle), index)
+    _driver("cuDevicePrimaryCtxGetState", handle, ctypes.byref(flags), ctypes.byref(active))
+    return handle, flags.value
+
+
+def settle(device: torch.device) -> None:
+    """Run S2 with one CPU thread for PyTorch and, on the GPU, the CPU waiting for it blocked,
+    not spinning: about half a core busy beside the GPU instead of three, and the same results
+    (prereg.md, 4 December). Called before anything has used the GPU; the context's other flags
+    are kept."""
+    torch.set_num_threads(1)
+    if device.type == "cuda":
+        handle, flags = _context(device)
+        _driver("cuDevicePrimaryCtxSetFlags_v2", handle, (flags & ~0x07) | BLOCKING_SYNC)
+
+
+def sync(device: torch.device) -> int | None:
+    """How the CPU waits for ``device``: its primary context's scheduling flags
+    (``BLOCKING_SYNC`` once ``settle`` has run); None off the GPU."""
+    if device.type != "cuda":
+        return None
+    return _context(device)[1] & 0x07
+
+
+def driver(device: torch.device) -> str | None:
+    """The NVIDIA driver's version on the GPU, as its kernel module gives it; None off it."""
+    if device.type != "cuda":
+        return None
+    found = re.search(r"\s(\d+\.\d+(?:\.\d+)?)\s", Path("/proc/driver/nvidia/version").read_text())
+    if found is None:
+        raise RuntimeError("no NVIDIA driver version in /proc/driver/nvidia/version")
+    return found.group(1)
+
+
 @contextlib.contextmanager
 def tf32(enabled: bool) -> Generator[None]:
     """TensorFloat-32 products on the GPU, or none, for the duration."""
@@ -137,10 +192,27 @@ class Trained:
         return bool(self.history) and math.isfinite(self.history[-1]["loss"])
 
 
+def _fsync(path: Path) -> None:
+    descriptor = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def durable(part: Path, path: Path) -> None:
+    """``part``, written in full, put in ``path``'s place: its bytes on the disk before its name,
+    and its name there before this returns, so that a crash of the machine leaves one whole file
+    or the other."""
+    _fsync(part)
+    os.replace(part, path)
+    _fsync(path.parent)
+
+
 def _save(path: Path, payload: dict[str, Any]) -> None:
     part = path.with_name(path.name + ".part")
     torch.save(payload, part)
-    os.replace(part, path)
+    durable(part, path)
 
 
 def identity(
@@ -178,11 +250,25 @@ def verify(folder: Path, about: Mapping[str, Any]) -> None:
 
 
 def finished(folder: Path, about: Mapping[str, Any]) -> Trained | None:
-    """The finished member in ``folder``, refused unless it is ``about``'s; None if none is."""
+    """The finished member in ``folder``; None if there is none. Refused unless it is ``about``'s
+    and its history is a whole run's: its epochs numbered 1 to n, and either n the recipe's epochs
+    with every loss finite, or every loss but the last finite (a member that stopped there)."""
     final = folder / MEMBER
     if not final.exists():
         return None
-    return Trained(final, _read(final, about, "member")["history"])
+    history: list[dict[str, float]] = _read(final, about, "member")["history"]
+    epochs = int(about["recipe"]["epochs"])
+    losses = [float(entry["loss"]) for entry in history]
+    numbered = [entry["epoch"] for entry in history] == list(range(1, len(history) + 1))
+    whole = len(losses) == epochs and all(math.isfinite(loss) for loss in losses)
+    stopped = (
+        0 < len(losses) <= epochs
+        and all(math.isfinite(loss) for loss in losses[:-1])
+        and not math.isfinite(losses[-1])
+    )
+    if not (numbered and (whole or stopped)):
+        raise ValueError(f"{final}: not a whole run's member ({len(losses)} of {epochs} epochs)")
+    return Trained(final, history)
 
 
 def train(

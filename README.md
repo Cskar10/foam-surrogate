@@ -8,8 +8,8 @@ PhysicsNeMo Transolver) to judge them the way a CFD result is judged.
 ## The result so far
 
 The Gaussian process and the MLP ensemble are fitted
-([studies/surrogates](studies/surrogates/README.md)); the Transolver's code is written, and its
-recipe is chosen next, on the validation set. None of them predicts
+([studies/surrogates](studies/surrogates/README.md)); the Transolver's recipe is chosen on the
+validation set, and its five members are trained next. None of them predicts
 a case it is judged on until all three are fitted and frozen, as [the pre-registration](prereg.md)
 sets out. Before that, every case got its own grid study.
 

@@ -14,6 +14,7 @@ import importlib.util
 import json
 import multiprocessing
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -34,10 +35,10 @@ from foam_surrogate.cgrid import generate  # noqa: E402
 STUDY = Path(__file__).resolve().parent.parent / "studies" / "surrogates"
 TINY = {"n_layers": 2, "n_hidden": 16, "n_head": 2, "slice_num": 4, "mlp_ratio": 2}
 #: Two candidates, the second of which scores lower (checked below), so a rule that takes the
-#: first listed is caught.
+#: first listed is caught; and the second in bf16, so a validation in another precision is too.
 CANDIDATES = {
     "a": s2.Recipe(box="airfrans", cells=300, epochs=2, lr=0.003, precision="tf32"),
-    "b": s2.Recipe(box="airfrans", cells=300, epochs=2, lr=0.01, precision="tf32"),
+    "b": s2.Recipe(box="airfrans", cells=300, epochs=2, lr=0.01, precision="bf16"),
 }
 COLUMNS = ("name", "set", "seed", "family", "m", "p", "t", "alpha_deg", "reynolds")
 DESIGNS = (
@@ -48,6 +49,16 @@ DESIGNS = (
     ("validation-002", "validation", "2", "4-digit", "0.01", "0.2", "0.13", "1.0", "2500000.0"),
 )
 CODE = {"commit": "1" * 40, "modified": False}
+
+
+@pytest.fixture(autouse=True)
+def cpu_as_found() -> Any:
+    """PyTorch's own CPU kernels, not oneDNN's, which refuses bf16's backward pass on some CPUs
+    (this one's); and PyTorch's CPU threads as they were, as a run settles them to one."""
+    threads = torch.get_num_threads()
+    with torch.backends.mkldnn.flags(enabled=False):
+        yield
+    torch.set_num_threads(threads)
 
 
 def script() -> ModuleType:
@@ -117,6 +128,47 @@ def settings(rows: list[dict[str, str]], tmp_path: Path, **changes: Any) -> dict
     }
 
 
+def reading(rows: list[dict[str, str]]) -> Any:
+    """A stand-in for ``manifest.rows`` that gives the made-up rows."""
+
+    def found(root: Path, sets: Any = None) -> list[dict[str, str]]:
+        return rows
+
+    return found
+
+
+def searched(module: ModuleType, tmp_path: Path, rows: list[dict[str, str]]) -> dict[str, Any]:
+    """The made-up search, run in ``search/`` and its record written to ``search-S2.json``."""
+    module.search(tmp_path / "search", **settings(rows, tmp_path))
+    record = module.recorded(tmp_path / "search", rows, CANDIDATES)
+    module._write(tmp_path / "search-S2.json", record)
+    return record
+
+
+def for_members(rows: list[dict[str, str]], tmp_path: Path, **changes: Any) -> dict[str, Any]:
+    """The members' arguments for the made-up cases and search, two epochs each, on the CPU."""
+    return {
+        "rows": rows,
+        "searched": tmp_path / "search",
+        "record": tmp_path / "search-S2.json",
+        "candidates": CANDIDATES,
+        "epochs": 2,
+        "cache": tmp_path / "cache",
+        "workers": 1,
+        "device": torch.device("cpu"),
+        "code": CODE,
+        **changes,
+    }
+
+
+def weights(path: Path) -> dict[str, Any]:
+    return torch.load(path, weights_only=False)["state"]
+
+
+def same(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    return a.keys() == b.keys() and all(torch.equal(a[k], b[k]) for k in a)
+
+
 def without_cost(choice: dict[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in choice.items() if key != "cost"}
 
@@ -178,6 +230,7 @@ def test_each_candidate_s_member_0_is_trained_scored_on_validation_and_the_rule_
     for name, record in records.items():
         assert record["member"] == 0 and record["code"] == CODE and record["finite"]
         assert record["environment"]["device"] == "cpu" and record["environment"]["gpu"] is None
+        assert record["environment"]["threads"] == 1 and record["environment"]["sync"] is None
         assert len(record["history"]) == 2
         net = s2train.load(tmp_path / "out" / name / s2train.MEMBER, TINY)
         predicted, actual = [], []
@@ -386,7 +439,7 @@ module.pooled(wait, [f"{str(ready)}-{{k}}" for k in range(8)], 2)
 
 
 @pytest.mark.parametrize(
-    "change", ["score", "history", "member", "member's run", "member's weights"]
+    "change", ["score", "history", "finite", "member", "member's run", "member's weights"]
 )
 def test_a_record_is_read_back_only_with_its_own_member_history_and_score(
     tmp_path: Path, change: str
@@ -401,6 +454,8 @@ def test_a_record_is_read_back_only_with_its_own_member_history_and_score(
         record["score"] = record["score"] / 2
     elif change == "history":
         record["history"][0]["loss"] = record["history"][0]["loss"] * 2
+    elif change == "finite":
+        record["finite"] = False
     elif change == "member":
         (folder / s2train.MEMBER).unlink()
     else:
@@ -582,17 +637,37 @@ def test_the_search_starts_only_from_a_pushed_commit_with_nothing_modified(
     rows = made_up(module, tmp_path / "cache")
     monkeypatch.setattr(module, "REPO", repo)
     monkeypatch.setattr(module, "OUT", tmp_path / "official")
+    monkeypatch.setattr(module, "MEMBERS_OUT", tmp_path / "official-members")
+    cpu = torch.device("cpu")
     with pytest.raises(SystemExit, match="GPU"):
+        module.search(module.OUT, device=cpu)
+    with pytest.raises(SystemExit, match="GPU"):
+        module.members(module.MEMBERS_OUT, device=cpu)
+    # The official runs take no other settings: their cases, recipes, members and files are theirs.
+    with pytest.raises(SystemExit, match="takes no cache, candidates, code, rows$"):
         module.search(module.OUT, **settings(rows, tmp_path))
+    with pytest.raises(SystemExit, match="takes no count, epochs$"):
+        module.members(module.MEMBERS_OUT, count=1, epochs=1, device=cpu)
+    with pytest.raises(SystemExit, match="takes no stop_after, train$"):
+        module.members(module.MEMBERS_OUT, train=rows[:2], stop_after=1, device=cpu)
+    with pytest.raises(SystemExit, match="takes no stop_after$"):
+        module.search(module.OUT, stop_after=1, device=cpu)
+    with pytest.raises(SystemExit, match="takes no cache, candidates, code, epochs, record, rows"):
+        module.members(module.MEMBERS_OUT, **for_members(rows, tmp_path))
     (repo / "a.txt").write_text("c\n")
     with pytest.raises(SystemExit, match="a.txt differs"):
-        module.search(module.OUT, **settings(rows, tmp_path))
+        module.search(module.OUT, device=cpu)
     with pytest.raises(SystemExit, match="a.txt differs"):
-        module.main(["search"])
-    assert not module.OUT.exists()
+        module.members(module.MEMBERS_OUT, device=cpu)
+    for command in ("search", "members"):
+        with pytest.raises(SystemExit, match="a.txt differs"):
+            module.main([command])
+    assert not module.OUT.exists() and not module.MEMBERS_OUT.exists()
     # Any other search writes outside the repository.
     with pytest.raises(SystemExit, match="outside"):
         module.search(repo / "elsewhere", **settings(rows, tmp_path))
+    with pytest.raises(SystemExit, match="outside"):
+        module.members(repo / "elsewhere", **for_members(rows, tmp_path))
     assert not (repo / "elsewhere").exists()
 
 
@@ -605,14 +680,581 @@ def test_a_smoke_run_s_options_go_with_smoke_alone_and_it_writes_outside_the_rep
         raise AssertionError("the search ran")
 
     monkeypatch.setattr(module, "search", tripwire)
-    for option in (
-        ["--train", "8"],
-        ["--validation", "2"],
-        ["--epochs", "1"],
-        ["--candidates", "base"],
-    ):
-        with pytest.raises(SystemExit, match="with --smoke"):
-            module.main(["search", *option])
-    for inside in (module.REPO / "smoke", module.CACHE, module.OUT / "smoke"):
-        with pytest.raises(SystemExit, match="outside"):
-            module.main(["search", "--smoke", str(inside)])
+    monkeypatch.setattr(module, "members", tripwire)
+    for command in ("search", "members", "record"):
+        for option in (
+            ["--train", "8"],
+            ["--validation", "2"],
+            ["--epochs", "1"],
+            ["--candidates", "base"],
+            ["--members", "2"],
+        ):
+            with pytest.raises(SystemExit, match="with --smoke"):
+                module.main([command, *option])
+    for command in ("search", "members"):
+        for inside in (module.REPO / "smoke", module.CACHE, module.OUT / "smoke"):
+            with pytest.raises(SystemExit, match="outside"):
+                module.main([command, "--smoke", str(inside)])
+    elsewhere = str(tmp_path / "smoke")
+    with pytest.raises(SystemExit, match="record takes no --smoke"):
+        module.main(["record", "--smoke", elsewhere])
+    with pytest.raises(SystemExit, match="--members goes with members"):
+        module.main(["search", "--smoke", elsewhere, "--members", "2"])
+    for option in (["--validation", "2"], ["--candidates", "base"]):
+        with pytest.raises(SystemExit, match="go with search"):
+            module.main(["members", "--smoke", elsewhere, *option])
+
+
+# ---------------------------------------------------------------------------------------------
+# The search's pins
+
+
+@pytest.mark.parametrize("command", ["search", "members"])
+def test_a_run_s_folder_is_one_invocation_s_at_a_time(tmp_path: Path, command: str):
+    module = script()
+    rows = made_up(module, tmp_path / "cache")
+    if command == "members":
+        searched(module, tmp_path, rows)
+    out = tmp_path / "out"
+    out.mkdir()
+    with (out / ".lock").open("w") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with pytest.raises(SystemExit, match="another run holds it"):
+            if command == "search":
+                module.search(out, **settings(rows, tmp_path))
+            else:
+                module.members(out, **for_members(rows, tmp_path))
+    assert sorted(p.name for p in out.iterdir()) == [".lock"]
+
+
+@pytest.mark.parametrize("command", ["search", "members"])
+def test_on_the_official_rows_the_cache_must_hold_exactly_their_cases(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: str
+):
+    module = script()
+    rows = made_up(module, tmp_path / "cache")
+    if command == "members":
+        searched(module, tmp_path, rows)
+    monkeypatch.setattr(module.manifest, "rows", reading(rows))
+    shutil.copy(tmp_path / "cache" / "train-001.npz", tmp_path / "cache" / "test-001.npz")
+    with pytest.raises(ValueError, match="test-001.npz beside the expected cases"):
+        if command == "search":
+            kwargs = {k: v for k, v in settings(rows, tmp_path).items() if k != "rows"}
+            module.search(tmp_path / "out", **kwargs)
+        else:
+            kwargs = {k: v for k, v in for_members(rows, tmp_path).items() if k != "rows"}
+            module.members(tmp_path / "out", **kwargs)
+
+
+def test_an_invocation_that_fails_keeps_its_cost_to_the_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    module = script()
+    rows = made_up(module, tmp_path / "cache")
+    train = s2train.train
+    noted: list[float] = []
+
+    def noting(*args: Any, log: Any, **kwargs: Any) -> Any:
+        def logged(epoch: dict[str, float]) -> None:
+            log(epoch)
+            [path] = (tmp_path / "out" / "attempts").glob("*.json")
+            noted.append(strict(path)["wall_seconds"])
+
+        return train(*args, log=logged, **kwargs)
+
+    def failing(*args: Any, **kwargs: Any) -> Any:
+        time.sleep(0.5)
+        raise RuntimeError("the validation failed")
+
+    monkeypatch.setattr(s2train, "train", noting)
+    monkeypatch.setattr(module, "validated", failing)
+    with pytest.raises(RuntimeError, match="the validation failed"):
+        module.search(tmp_path / "out", **settings(rows, tmp_path))
+    [path] = (tmp_path / "out" / "attempts").glob("*.json")
+    final = strict(path)
+    assert final["ended"] is False and len(noted) == 2
+    assert final["wall_seconds"] >= noted[-1] + 0.5
+
+
+@pytest.mark.parametrize("command", ["search", "members"])
+def test_an_invocation_s_clock_starts_as_it_does(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: str
+):
+    module = script()
+    rows = made_up(module, tmp_path / "cache")
+    if command == "members":
+        searched(module, tmp_path, rows)
+    guarded = module.guarded
+
+    def slow(*args: Any, **kwargs: Any) -> Any:
+        time.sleep(1.0)
+        return guarded(*args, **kwargs)
+
+    monkeypatch.setattr(module, "guarded", slow)
+    began = time.perf_counter()
+    if command == "search":
+        module.search(tmp_path / "out", **settings(rows, tmp_path))
+    else:
+        module.members(tmp_path / "out", **for_members(rows, tmp_path, count=1))
+    took = time.perf_counter() - began
+    [path] = (tmp_path / "out" / "attempts").glob("*.json")
+    assert strict(path)["wall_seconds"] > took - 0.5
+
+
+# ---------------------------------------------------------------------------------------------
+# The search's record
+
+
+def test_the_record_is_the_finished_search_s_choice_with_each_candidate_s_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    module = script()
+    rows = made_up(module, tmp_path / "cache")
+    choice = module.search(tmp_path / "out", **settings(rows, tmp_path))
+    found = module.recorded(tmp_path / "out", rows, CANDIDATES)
+    for name in CANDIDATES:
+        record = strict(tmp_path / "out" / name / "record.json")
+        kept = ("recipe", "scaling", "history", "finite", "validation", "score")
+        for key in (*kept, "member_sha256", "seconds"):
+            assert found["candidates"][name][key] == record[key]
+        assert record["validation"] and record["score"] is not None
+    for key in ("rule", "scores", "chosen", "recipe", "cost", "code", "environment", "cache"):
+        assert found[key] == choice[key]
+    assert found["chosen"] == "b" and found["recipe"]["epochs"] == s2.EPOCHS == 400
+    assert found["cases"] == {
+        "train": ["train-001", "train-002", "train-003"],
+        "validation": ["validation-001", "validation-002"],
+    }
+    assert found["size"] == TINY
+    # As the command writes it: the official search's, into the committed file.
+    monkeypatch.setattr(module, "OUT", tmp_path / "out")
+    monkeypatch.setattr(module, "RECORDED", tmp_path / "search-S2.json")
+    monkeypatch.setattr(module, "CANDIDATES", CANDIDATES)
+    monkeypatch.setattr(module.manifest, "rows", reading(rows))
+    assert module.main(["record"]) == 0
+    assert strict(tmp_path / "search-S2.json") == found
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "score",
+        "member",
+        "run",
+        "validation's names",
+        "validation's labels",
+        "seconds",
+        "chosen",
+        "cost",
+        "candidates",
+        "cases",
+        "unfinished",
+    ],
+)
+def test_a_search_is_recorded_only_if_every_record_choice_and_cost_checks(
+    tmp_path: Path, change: str
+):
+    module = script()
+    rows = made_up(module, tmp_path / "cache")
+    module.search(tmp_path / "out", **settings(rows, tmp_path))
+    out, candidates, given = tmp_path / "out", dict(CANDIDATES), list(rows)
+    if change == "score":
+        record = strict(out / "a" / "record.json")
+        record["score"] = record["score"] / 2
+        (out / "a" / "record.json").write_text(json.dumps(record))
+        expected = "score does not follow"
+    elif change == "member":
+        saved = torch.load(out / "a" / s2train.MEMBER, weights_only=False)
+        saved["state"] = {key: value + 1 for key, value in saved["state"].items()}
+        torch.save(saved, out / "a" / s2train.MEMBER)
+        expected = "not the member its record names"
+    elif change == "run":
+        record = strict(out / "a" / "record.json")
+        record["code"] = {"commit": "2" * 40, "modified": False}
+        (out / "a" / "record.json").write_text(json.dumps(record))
+        expected = "another run's record"
+    elif change in ("validation's names", "validation's labels", "seconds"):
+        # Each leaves the record's score as it follows from its validation.
+        record = strict(out / "a" / "record.json")
+        if change == "validation's names":
+            record["validation"][0]["name"] = record["validation"][1]["name"]
+        elif change == "validation's labels":
+            for entry in record["validation"]:
+                entry["Cl"], entry["Cl_fine"] = entry["Cl"] + 0.5, entry["Cl_fine"] + 0.5
+        else:
+            record["seconds"]["training"] = 0.0
+        assert module.scored(record["validation"], module.spread(rows[:3])) == pytest.approx(
+            record["score"], rel=1e-9
+        )
+        (out / "a" / "record.json").write_text(json.dumps(record))
+        expected = "training seconds" if change == "seconds" else "not the validation cases'"
+    elif change in ("chosen", "cost"):
+        target = out / ("choice.json" if change == "chosen" else "attempts/001.json")
+        data = strict(target)
+        if change == "chosen":
+            data["chosen"] = "a"
+        else:
+            data["cpu_seconds"] = data["cpu_seconds"] + 1
+        target.write_text(json.dumps(data))
+        expected = "not the choice"
+    elif change == "candidates":
+        candidates["b"] = candidates["b"]._replace(lr=0.02)
+        expected = "not a search of these"
+    elif change == "cases":
+        given = [row for row in rows if row["name"] != "train-003"]
+        expected = "not a search of these"
+    else:
+        (out / "b" / "record.json").unlink()
+        expected = "not searched"
+    with pytest.raises(SystemExit, match=expected):
+        module.recorded(out, given, candidates)
+
+
+# ---------------------------------------------------------------------------------------------
+# The members
+
+
+def test_the_members_are_the_chosen_recipe_s_members_0_to_4_on_the_training_cases_scaled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    module = script()
+    rows = made_up(module, tmp_path / "cache")
+    record = searched(module, tmp_path, rows)
+    taken: list[tuple[Any, int, list[Any]]] = []
+    train = s2train.train
+
+    def taking(recipe: Any, member: int, sampled: Any, folder: Path, **kwargs: Any) -> Any:
+        taken.append((recipe, member, list(sampled)))
+        return train(recipe, member, sampled, folder, **kwargs)
+
+    monkeypatch.setattr(s2train, "train", taking)
+    result = module.members(tmp_path / "members", **for_members(rows, tmp_path))
+    plan = CANDIDATES["b"]._replace(epochs=2)
+    assert record["recipe"] == CANDIDATES["b"]._replace(epochs=s2.EPOCHS)._asdict()
+    assert [member for _, member, _ in taken] == list(range(s2.MEMBERS)) == [0, 1, 2, 3, 4]
+    assert all(recipe == plan for recipe, _, _ in taken)
+    # The training cases alone, each scaled by the training cases' points: the inputs rounded to
+    # float32, standardised in float64 and rounded again; the cells' and the faces' outputs, each
+    # by their own.
+    train_rows = [row for row in rows if row["set"] == "train"]
+    found = []
+    for row in train_rows:
+        case = module.FIELDS.case_of(row)
+        grid = generate(module.FIELDS.dataset().section(case), module.FIELDS.dataset().FAMILY, 1)
+        points = s2.points(grid, case.alpha_deg, case.reynolds, s2.BOXES["airfrans"])
+        with np.load(tmp_path / "cache" / f"{case.name}.npz") as cached:
+            cells, faces = s2.targets(cached, points)
+        found.append((s2.inputs(points), cells.astype(np.float32), faces.astype(np.float32)))
+    pooled = [s2.Standard.of(f[k] for f in found) for k in range(3)]
+
+    def scaled(values: Any, by: Any) -> Any:
+        return ((values.astype(np.float64) - by.mean) / by.std).astype(np.float32)
+
+    sampled = taken[0][2]
+    assert [s.name for s in sampled] == [row["name"] for row in train_rows]
+    for sample, (x, cells, faces) in zip(sampled, found, strict=True):
+        assert np.array_equal(sample.x.numpy(), scaled(x, pooled[0]))
+        assert np.array_equal(sample.cells.numpy(), scaled(cells, pooled[1]))
+        assert np.array_equal(sample.faces.numpy(), scaled(faces, pooled[2]))
+    # Member m is what training member m of that recipe on those cases gives.
+    check = train(plan, 3, sampled, tmp_path / "check", size=TINY)
+    assert check is not None
+    third = weights(tmp_path / "members" / "member-3" / s2train.MEMBER)
+    assert same(third, weights(check.path))
+    assert not same(third, weights(tmp_path / "members" / "member-0" / s2train.MEMBER))
+    # members.json: each member's file and SHA-256, the scaling (the chosen candidate's), the run,
+    # the record it trained from, and the cost.
+    assert strict(tmp_path / "members" / "members.json") == result
+    assert result["recipe"] == plan._asdict()
+    for m, entry in enumerate(result["members"]):
+        path = tmp_path / "members" / entry["file"]
+        assert entry["member"] == m and path == tmp_path / "members" / f"member-{m}" / "member.pt"
+        assert entry["sha256"] == module.digest(path) and entry["finite"] and entry["epochs"] == 2
+        kept = strict(tmp_path / "members" / f"member-{m}" / "record.json")
+        assert kept["member"] == m and kept["recipe"] == plan._asdict()
+        assert kept["cases"] == {"train": [row["name"] for row in train_rows]}
+        assert kept["search"] == result["search"] and kept["code"] == CODE
+    assert result["scaling"] == record["candidates"]["b"]["scaling"]
+    assert result["search"] == module.digest(tmp_path / "search-S2.json")
+    assert result["cache"] == record["cache"] and result["code"] == CODE
+    assert result["environment"]["threads"] == 1
+    assert result["environment"]["host"] == platform.node()
+    assert result["environment"]["driver"] is None  # on the CPU
+    [path] = (tmp_path / "members" / "attempts").glob("*.json")
+    assert result["cost"]["attempts"] == 1
+    assert result["cost"]["cpu_seconds"] == strict(path)["cpu_seconds"] > 0
+
+
+def test_members_stopped_part_way_resume_and_end_as_one_run_straight_through(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    module = script()
+    rows = made_up(module, tmp_path / "cache")
+    searched(module, tmp_path, rows)
+    kwargs = for_members(rows, tmp_path, count=2)
+    straight = module.members(tmp_path / "straight", **kwargs)
+    assert module.members(tmp_path / "resumed", stop_after=1, **kwargs) is None
+    assert (tmp_path / "resumed" / "member-0" / "checkpoint.pt").exists()
+    with pytest.raises(SystemExit, match="another run"):
+        module.members(tmp_path / "resumed", **{**kwargs, "code": {"commit": "2" * 40}})
+    resumed = module.members(tmp_path / "resumed", **kwargs)
+    assert straight is not None and resumed is not None
+
+    def without_files(result: dict[str, Any]) -> dict[str, Any]:
+        # A member's file keeps its epochs' seconds, so its SHA-256 is its run's alone.
+        kept = [{k: v for k, v in entry.items() if k != "sha256"} for entry in result["members"]]
+        return {**without_cost(result), "members": kept}
+
+    assert without_files(resumed) == without_files(straight)
+    for m in range(2):
+        member = f"member-{m}/member.pt"
+        assert same(weights(tmp_path / "straight" / member), weights(tmp_path / "resumed" / member))
+    assert resumed["cost"]["attempts"] == 2
+    # Run again, it trains nothing and keeps no cost.
+
+    def tripwire(*args: Any, **kwargs: Any) -> None:
+        raise AssertionError("a member was trained again")
+
+    monkeypatch.setattr(s2train, "transolver", tripwire)
+    written = (tmp_path / "resumed" / "members.json").read_bytes()
+    assert module.members(tmp_path / "resumed", **kwargs) == resumed
+    assert (tmp_path / "resumed" / "members.json").read_bytes() == written
+    # A record whose scaling is not the training cases' is refused before anything trains, even
+    # when every record agrees on it.
+    for changed in ([1], [0, 1]):
+        paths = [tmp_path / "resumed" / f"member-{m}" / "record.json" for m in changed]
+        before = [path.read_bytes() for path in paths]
+        for path in paths:
+            shifted = strict(path)
+            shifted["scaling"]["inputs"]["mean"][0] += 1.0
+            path.write_text(json.dumps(shifted))
+        with pytest.raises(SystemExit, match="its scaling is not the training cases'"):
+            module.members(tmp_path / "resumed", **kwargs)
+        for path, text in zip(paths, before, strict=True):
+            path.write_bytes(text)
+    # A record whose history is not its member's is refused.
+    path = tmp_path / "resumed" / "member-0" / "record.json"
+    before = path.read_bytes()
+    changed = strict(path)
+    changed["history"][0]["loss"] *= 2
+    path.write_text(json.dumps(changed))
+    with pytest.raises(SystemExit, match="its history is not its member's"):
+        module.members(tmp_path / "resumed", **kwargs)
+    path.write_bytes(before)
+    # A member whose file is not the one its record names is refused.
+    saved = torch.load(tmp_path / "resumed" / "member-1" / "member.pt", weights_only=False)
+    saved["state"] = {key: value + 1 for key, value in saved["state"].items()}
+    torch.save(saved, tmp_path / "resumed" / "member-1" / "member.pt")
+    with pytest.raises(SystemExit, match="not the member its record names"):
+        module.members(tmp_path / "resumed", **kwargs)
+
+
+def test_a_member_whose_loss_is_not_finite_is_recorded_so_and_the_others_go_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    module = script()
+    rows = made_up(module, tmp_path / "cache")
+    searched(module, tmp_path, rows)
+    train = s2train.train
+
+    def diverging(recipe: Any, member: int, sampled: Any, *args: Any, **kwargs: Any) -> Any:
+        # Member 1 is given targets that are not finite, its recipe unchanged.
+        if member == 1:
+            sampled = [dataclasses.replace(s, cells=s.cells * float("nan")) for s in sampled]
+        return train(recipe, member, sampled, *args, **kwargs)
+
+    monkeypatch.setattr(s2train, "train", diverging)
+    kwargs = for_members(rows, tmp_path, count=3)
+    result = module.members(tmp_path / "members", **kwargs)
+    assert result is not None
+    assert [entry["finite"] for entry in result["members"]] == [True, False, True]
+    assert [entry["epochs"] for entry in result["members"]] == [2, 1, 2]
+    kept = strict(tmp_path / "members" / "member-1" / "record.json")
+    assert kept["finite"] is False and kept["history"][-1]["loss"] == "nan"
+    # Run again, every member is read back as it is.
+    assert without_cost(module.members(tmp_path / "members", **kwargs)) == without_cost(result)
+
+
+@pytest.mark.parametrize("change", ["record", "record's bytes", "cache", "scaling"])
+def test_the_members_train_only_what_the_search_chose_on_its_cases_and_scaling(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: str
+):
+    module = script()
+    rows = made_up(module, tmp_path / "cache")
+    record = searched(module, tmp_path, rows)
+    if change == "record":
+        record["recipe"]["lr"] = record["recipe"]["lr"] / 2
+        module._write(tmp_path / "search-S2.json", record)
+        expected = "not what `record` writes"
+    elif change == "record's bytes":
+        # Equal once read, but not the record as written: the cells become a float.
+        path = tmp_path / "search-S2.json"
+        text = path.read_text()
+        assert text.count('"cells": 300,') >= 1
+        path.write_text(text.replace('"cells": 300,', '"cells": 300.0,'))
+        assert json.loads(path.read_text()) == record
+        expected = "not what `record` writes"
+    elif change == "cache":
+        rewrite(tmp_path / "cache" / "train-002.npz", time=np.array(6000.0))
+        expected = "not the cache the search read"
+    else:
+        scalings = module.scalings
+
+        def shifted(train: Any) -> Any:
+            found = scalings(train)
+            inputs = s2.Standard(found.inputs.mean + 1e-9, found.inputs.std)
+            return s2.Scalings(inputs=inputs, cells=found.cells, faces=found.faces)
+
+        monkeypatch.setattr(module, "scalings", shifted)
+        expected = "scaling is not the search's"
+    with pytest.raises(SystemExit, match=expected):
+        module.members(tmp_path / "members", **for_members(rows, tmp_path))
+    assert not (tmp_path / "members" / "member-0" / "member.pt").exists()
+    # Refused before it trains, it keeps no cost.
+    assert not (tmp_path / "members" / "attempts").exists()
+
+
+def test_the_members_recipe_is_the_record_s_400_epochs_unless_a_smoke_run_says_otherwise(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    module = script()
+    rows = made_up(module, tmp_path / "cache")
+    record = searched(module, tmp_path, rows)
+    taken: list[Any] = []
+
+    class Taken(Exception):
+        pass
+
+    def taking(recipe: Any, *args: Any, **kwargs: Any) -> Any:
+        taken.append(recipe)
+        raise Taken
+
+    monkeypatch.setattr(s2train, "train", taking)
+    kwargs = {k: v for k, v in for_members(rows, tmp_path).items() if k != "epochs"}
+    with pytest.raises(Taken):
+        module.members(tmp_path / "members", **kwargs)
+    assert taken == [s2.Recipe(**record["recipe"])] and taken[0].epochs == 400
+
+
+def test_a_member_trained_but_not_recorded_is_recorded_at_no_cost(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    module = script()
+    rows = made_up(module, tmp_path / "cache")
+    searched(module, tmp_path, rows)
+    kwargs = for_members(rows, tmp_path, count=2)
+    first = module.members(tmp_path / "members", **kwargs)
+    assert first is not None
+    (tmp_path / "members" / "member-1" / "record.json").unlink()
+    (tmp_path / "members" / "members.json").unlink()
+
+    def tripwire(*args: Any, **kwargs: Any) -> None:
+        raise AssertionError("a member was trained again")
+
+    monkeypatch.setattr(s2train, "transolver", tripwire)
+    again = module.members(tmp_path / "members", **kwargs)
+    assert again == first
+    assert [p.name for p in (tmp_path / "members" / "attempts").iterdir()] == ["001.json"]
+    # A member's file of one epoch of two, as a checkpoint renamed would be, is not taken for a
+    # finished member.
+    (tmp_path / "members" / "member-1" / "record.json").unlink()
+    path = tmp_path / "members" / "member-1" / "member.pt"
+    saved = torch.load(path, weights_only=False)
+    saved["history"] = saved["history"][:1]
+    torch.save(saved, path)
+    with pytest.raises(SystemExit, match="not a whole run's member"):
+        module.members(tmp_path / "members", **kwargs)
+
+
+@pytest.mark.parametrize(
+    "change", ["left over", "numbered", "malformed", "keys", "seconds", "ended"]
+)
+def test_a_run_s_attempts_are_its_own_numbered_in_turn_and_whole(tmp_path: Path, change: str):
+    module = script()
+    rows = made_up(module, tmp_path / "cache")
+    searched(module, tmp_path, rows)
+    kwargs = for_members(rows, tmp_path, count=1)
+    out = tmp_path / "members"
+    if change == "left over":
+        (out / "attempts").mkdir(parents=True)
+        (out / "attempts" / "001.json").write_text(json.dumps({"cpu_seconds": 1.0}))
+        expected = "not a new run's folder"
+    else:
+        assert module.members(out, stop_after=1, **kwargs) is None
+        first = out / "attempts" / "001.json"
+        entry = strict(first)
+        expected = "not an attempt's record"
+        if change == "numbered":
+            first.rename(out / "attempts" / "002.json")
+            expected = "not numbered 001 on"
+        elif change == "malformed":
+            first.write_text("{")
+        elif change == "keys":
+            del entry["began"]
+        elif change == "seconds":
+            entry["cpu_seconds"] = -1.0
+        else:
+            entry["ended"] = "yes"
+        if change in ("keys", "seconds", "ended"):
+            first.write_text(json.dumps(entry))
+    with pytest.raises(SystemExit, match=expected):
+        module.members(out, **kwargs)
+
+
+def test_more_members_in_a_run_s_folder_are_another_run(tmp_path: Path):
+    module = script()
+    rows = made_up(module, tmp_path / "cache")
+    searched(module, tmp_path, rows)
+    out = tmp_path / "members"
+    assert module.members(out, stop_after=1, **for_members(rows, tmp_path, count=1)) is None
+    with pytest.raises(SystemExit, match="another run's"):
+        module.members(out, **for_members(rows, tmp_path, count=2))
+
+
+def test_a_run_killed_as_it_wrote_its_run_json_starts_again(tmp_path: Path):
+    module = script()
+    rows = made_up(module, tmp_path / "cache")
+    searched(module, tmp_path, rows)
+    out = tmp_path / "members"
+    out.mkdir()
+    (out / "run.json.part").write_text('{"code": ')
+    assert module.members(out, **for_members(rows, tmp_path, count=1)) is not None
+    assert not (out / "run.json.part").exists()
+
+
+def test_a_member_recorded_with_another_scaling_is_refused_before_any_member_trains(
+    tmp_path: Path,
+):
+    module = script()
+    rows = made_up(module, tmp_path / "cache")
+    searched(module, tmp_path, rows)
+    out = tmp_path / "members"
+    kwargs = for_members(rows, tmp_path, count=2)
+    assert module.members(out, **kwargs) is not None
+    shutil.rmtree(out / "member-1")
+    (out / "members.json").unlink()
+    path = out / "member-0" / "record.json"
+    shifted = strict(path)
+    shifted["scaling"]["inputs"]["mean"][0] += 1.0
+    path.write_text(json.dumps(shifted))
+    with pytest.raises(SystemExit, match="its scaling is not the training cases'"):
+        module.members(out, **kwargs)
+    assert not (out / "member-1").exists()
+    assert [p.name for p in (out / "attempts").iterdir()] == ["001.json"]
+
+
+def test_what_the_script_writes_is_on_the_disk_before_its_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    module = script()
+    done: list[tuple[Path, Path]] = []
+    durable = s2train.durable
+
+    def tracking(part: Path, path: Path) -> None:
+        done.append((part, path))
+        durable(part, path)
+
+    monkeypatch.setattr(s2train, "durable", tracking)
+    module._write(tmp_path / "a.json", {"a": 1})
+    assert done == [(tmp_path / "a.json.part", tmp_path / "a.json")]
+    assert strict(tmp_path / "a.json") == {"a": 1}

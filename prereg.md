@@ -607,3 +607,52 @@ read.
   28 s), so a member of 400 epochs takes about 3.1 hours and five candidates at 400 epochs would
   take 16 to 20 hours. The ranking after 100 epochs stands in for the ranking after 400; it may not
   be the same.
+
+### 4 December 2026: S2's recipe, recorded, and its members' run
+
+The recipe search ran on 3 December from commit `a5647ea`, from 17:46 to 21:42 in one invocation on
+the GPU, and chose the base recipe by the rule above: base 0.370, tf32 0.480, lr-0.0003 0.508,
+wide-box 0.721 and cells-16384 0.808. `studies/surrogates/search-S2.json` records the search as
+`s2fit.py record` reads it back, every candidate's record checked (its member, history, training
+seconds, its validation's cases and their Cl and Cd of record, and its score): each candidate's
+recipe, scaling, history, validation Cl and Cd, score, and its member's SHA-256 and seconds; the
+run's commit, machine, cache and cases; and the cost, 3.93 GPU-hours and 12.75 CPU core-hours. It is
+committed before the members train. None of this changes a rule above.
+
+- **The members.** `s2fit.py members` trains members 0 to 4 of the recorded recipe for 400 epochs,
+  each as the 3 December entry trains a member; one whose mean loss over an epoch is not finite
+  stops there, is recorded so, and the others go on. If one does, S2's Cl and Cd are not judged, and
+  that is reported, as when its integration check fails (above); S0 and S1 are judged as before. It
+  refuses to train unless the committed record is, byte for byte, what `record` writes of the
+  search, the cache is the one the search read (by its SHA-256), and the 500 training cases' scaling
+  is the chosen candidate's, to the bit; the official run takes none of a smoke run's settings. Like
+  the search, it is one run: its commit, machine, cache, training cases, size, recipe and the
+  record's SHA-256 are in `run.json` and in each member's start and record; it resumes only as the
+  same run; and it runs only on the GPU, from a pushed commit with nothing of the code modified or
+  left out. Before any member trains, every member's files are checked, and every member trained
+  already is read back with the training cases' scaling; one whose file is not a whole run's (its
+  epochs numbered from 1, all of them with every loss finite, or stopped at the first loss that is
+  not) is refused. Each invocation that trains keeps its cost, as the search's do, from its start to
+  the end of its training; one that trains nothing, or only records a member trained already, keeps
+  none. `members.json` names each member's file and SHA-256, the scaling and the summed cost: the
+  members' part of S2's training cost in the break-even.
+- **One CPU thread.** From the members on, `s2fit.py` trains S2 with PyTorch on one CPU thread and,
+  on the GPU, the CPU waiting for it blocked rather than spinning (the CUDA driver's
+  `CU_CTX_SCHED_BLOCKING_SYNC`, set by `s2train.settle` with the context's other flags kept); a
+  run's environment records both, with the host and the NVIDIA driver. This is S2's training alone:
+  the threads S2 predicts with, and is timed with on the CPU, are not set here. The 3 December
+  search ran from `a5647ea` with PyTorch's defaults, 24 threads and a spinning wait, and its cost
+  shows 3.25 cores in use on average beside the GPU; a search run again from this code would settle
+  too. Most of that was waiting: on synthetic cases of the real sizes, 300 steps of the base recipe
+  used 2.93 to 2.95 cores an epoch with the defaults and 0.49 to 0.53 with both changes, took the
+  same time (5.73 to 5.84 s for 100 steps after the first epoch, 6.15 to 6.30 s in the first), and
+  gave the same weights and losses to the bit. Smoke runs of `members` on 64 real cases used 0.49
+  and 0.50 cores while they trained. The search's CPU time is thus an upper bound on what its
+  training needed; the members' should be close to what theirs needs, with their cases' preparation
+  on 8 processes counted as well.
+- **The training's code.** It is unchanged but for its reading back of a member, which now refuses
+  one that is not a whole run's, and its saving of a checkpoint or member, whose bytes now reach the
+  disk before its name does, as do those of every file `s2fit.py` writes, so that a crash of the
+  machine leaves each file whole, as a kill does. Its rules are now also checked against a loop
+  written from the 3 December entry's words, in bf16 as in tf32, with PyTorch's own CPU kernels in
+  place of oneDNN's, which refuses bf16's backward pass on this machine's CPU.

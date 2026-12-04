@@ -1,4 +1,4 @@
-# S0 and S1, S2's data and recipe search, and the code that judges them
+# S0 and S1, S2's data, recipe search and members, and the code that judges them
 
 The two scalar surrogates of the pre-registration ([prereg.md](../../prereg.md), "The
 surrogates"), fitted from the training and validation cases alone: S0, a Gaussian process per
@@ -177,7 +177,7 @@ section, and the reader on a level written as the solver leaves one, with its re
 `tests/test_fields_study.py` (the script end to end on a made-up dataset: its rule at its ends,
 the manifest read no further than the validation cases, a level refused, run-ons, the cache).
 
-## S2: its inputs, its training and its recipe search
+## S2: its inputs, its training, its recipe search and its members
 
 S2 is an ensemble of five Transolvers (PhysicsNeMo's, at the size of the paper's AirfRANS model:
 8 blocks, width 256, 8 heads, 32 slices and an MLP ratio of 2). What the prereg leaves to the
@@ -201,7 +201,9 @@ code is fixed in its entry of 3 December; in short:
 
 ```bash
 make setup-ml
-uv run --extra ml python studies/surrogates/s2fit.py search   # build/s2/search/, about 4 h
+uv run --extra ml python studies/surrogates/s2fit.py search    # build/s2/search/, about 4 h
+uv run --extra ml python studies/surrogates/s2fit.py record    # search-S2.json, seconds
+uv run --extra ml python studies/surrogates/s2fit.py members   # build/s2/members/, about 16 h
 ```
 
 The recipe search trains member 0 of five candidates for 100 epochs each on the GPU and scores each
@@ -223,17 +225,39 @@ epoch; `choice.json` holds the scores, the choice, the run and the cost summed. 
 5090 laptop), a step of the base recipe takes 56 ms, an epoch of the 500 training cases 28 s, and a
 member of 400 epochs about 3.1 hours.
 
+The search ran on 3 December from `a5647ea` (17:46 to 21:42) and chose the base recipe: base 0.370,
+tf32 0.480, lr-0.0003 0.508, wide-box 0.721, cells-16384 0.808. `record` reads the finished search
+back as a search run again would (every candidate's member, history, validation and score; the
+choice by the rule; the cost, its attempts') and writes it into `search-S2.json`, committed before
+the members train, with each candidate's history and validation Cl and Cd. `members` trains members
+0 to 4 of the recorded recipe for 400 epochs. It refuses unless the committed record is, byte for
+byte, the one `record` writes of the search, the cache the one the search read and the training
+cases' scaling the chosen candidate's; its official run takes none of a smoke run's settings; every
+member trained already is read back, with that scaling, before any trains; and it is one run as the
+search is: `run.json`, each member's folder (its log, checkpoint, member and `record.json`),
+`attempts/` and, at the end, `members.json` with each member's file and SHA-256, the scaling and the
+cost. Both settle PyTorch to one CPU thread and the GPU to blocking sync (`s2train.settle`): the
+search's default threads kept 3.25 cores busy beside the GPU, nearly all of it waiting, where one
+thread and a blocking wait keep about half a core busy, with the same results to the bit (prereg.md,
+4 December). What they write reaches the disk before its name does, so that a crash of the machine,
+like a kill, leaves each file whole.
+
 A smoke run trains on a few cases, in a folder outside the repository; its options go with
 `--smoke` alone:
 
 ```bash
 uv run --extra ml python studies/surrogates/s2fit.py search --smoke /tmp/s2-smoke \
     --train 64 --validation 4 --epochs 6 --candidates base
+uv run --extra ml python studies/surrogates/s2fit.py members --smoke /tmp/s2-members \
+    --train 64 --epochs 4 --members 2
 ```
 
 Their tests: `tests/test_s2.py` (the points, the distance to the wall, the targets and their
 refusals, the scaling and the rule; numpy only, so CI runs them), `tests/test_s2_training.py` (the
-model, the loss, training on made-up cases with a stop and a resume, prediction) and
+model, the loss, training against a loop written from the prereg's words in bf16 and tf32, a stop
+and a resume, prediction in the training's precision, one CPU thread) and
 `tests/test_s2fit_study.py` (the search end to end on a made-up dataset, a candidate that is not
-finite, its resume and its cost, its refusals of another run's files or cache, and its guard). The
-last two need the `ml` extra, which CI does not install.
+finite, its resume, lock and cost, its refusals of another run's files or cache, and its guard; the
+record and its refusals; the members end to end, their inputs' scaling, their resume and their
+refusals of a record, cache or scaling that is not the search's). The last two need the `ml` extra,
+which CI does not install.
