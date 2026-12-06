@@ -15,9 +15,9 @@ It reads, under the repository's root:
   ``Cd_member_4``), and S2's OODGuard score and flag (``ood_score``, ``ood_flag``). Beside them,
   each fine-trained surrogate's predictions of question 4's candidates
   (``S0-fine-500-candidates.csv``: a row for each candidate, in ``candidates.csv``'s order, with
-  its name, Cl and Cd), and S2's field errors (``S2-fine-500-fields.csv``: a row for each test
-  case in the manifest's order, with its name and each field's error, ``judge.relative_l2``,
-  under the names in ``FIELDS``).
+  its name, Cl and Cd, both empty where the surrogate could not predict it), and S2's field
+  errors (``S2-fine-500-fields.csv``: a row for each test case in the manifest's order, with its
+  name and each field's error, ``judge.relative_l2``, under the names in ``FIELDS``).
 - Each fine-trained surrogate's gate, set on the validation set: ``gate.json`` (S0 and S1) and
   ``gate-S2.json``.
 - Each fine-trained surrogate's cost: the CPU seconds of its tuning and training, as the script
@@ -250,10 +250,7 @@ class Inputs:
         if found is None:
             self.missing[f"{surrogate} gate"] = path.name
             return False, None
-        thresholds = found[quantity]["gate"]
-        if thresholds is None:
-            return True, None
-        return True, Gate(*(amount(thresholds, key, path.name) for key in ("sigma_95", "d_95")))
+        return True, search.gate_of(found[quantity]["gate"], path.name)
 
 
 def populations(inputs: Inputs, kinds: tuple[str, ...]) -> Iterator[tuple[str, str, Mask]]:
@@ -340,8 +337,12 @@ def verified(row: dict[str, str]) -> Json | None:
     }
 
 
-def lift_to_drag(row: dict[str, str]) -> Json:
-    """A prediction of a candidate: its Cl, Cd and L/D (none where its drag is zero)."""
+def lift_to_drag(row: dict[str, str]) -> Json | None:
+    """A prediction of a candidate: its Cl, Cd and L/D (none where its drag is zero); None where
+    the surrogate could not predict it, its Cl and Cd both empty (S2, for a design whose grid
+    cannot be built)."""
+    if all(row[q] == "" for q in QUANTITIES):
+        return None
     cl, cd = (number(row[q], f"{row['name']} {q}") for q in QUANTITIES)
     return {"Cl": cl, "Cd": cd, "L/D": cl / cd if cd != 0.0 else None}
 
@@ -362,7 +363,10 @@ def searched(inputs: Inputs) -> list[tuple[str, str]]:
 
 def runs(inputs: Inputs) -> dict[tuple[str, str], dict[int, Json | None]] | None:
     """Question 4's run records, by search and seed, for each search that prereg.md runs; None if
-    not one is there. A record that is not there is None, and noted as missing."""
+    not one is there. A record that is not there is None, and noted as missing. A record is
+    refused unless it is its run's: its name and seed, and its gate, none for a plain search and
+    its surrogate's gate file's for a gated one; a gated run whose gate file is not there to check
+    it by is refused too."""
     folder = inputs.here / "search"
     names = [f"{s}-{kind}-{seed}" for s, kind in searched(inputs) for seed in search.SEEDS]
     if not any((folder / f"{name}.json").exists() for name in names):
@@ -376,6 +380,15 @@ def runs(inputs: Inputs) -> dict[tuple[str, str], dict[int, Json | None]] | None
             found: Json = json.loads(path.read_text())
             if (found.get("name"), found.get("seed")) != (name, int(seed)):
                 raise ValueError(f"search/{path.name}: written for another run")
+            gates = {q: inputs.gate(surrogate, q) for q in QUANTITIES}
+            if kind == "gated" and not all(there for there, _ in gates.values()):
+                raise ValueError(
+                    f"search/{path.name}: a gated run, and {GATES[surrogate]} is not there to"
+                    " check it by"
+                )
+            chosen = {q: gate for q, (_, gate) in gates.items()} if kind == "gated" else None
+            if found.get("gate") != search.gate_record(chosen):
+                raise ValueError(f"search/{path.name}: searched with another gate than its own")
             record = found
         else:
             inputs.missing[name] = f"search/{path.name}"

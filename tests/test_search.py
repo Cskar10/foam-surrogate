@@ -8,10 +8,14 @@ as prereg.md fixes them."""
 import csv
 import fcntl
 import json
+import math
 import os
+import shutil
 import warnings
+from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -226,6 +230,168 @@ def test_a_run_is_written_once_with_its_log_of_every_call_and_its_candidate(tmp_
         search.write_run(tmp_path, "S9-plain-0", unused, 0, None, about)
 
 
+def test_a_run_written_before_is_kept_by_later_code_only_as_the_code_s_rule_allows(tmp_path: Path):
+    made = {"commit": "a" * 40, "modified": False}
+    record = search.write_run(
+        tmp_path, "S9-plain-0", bowl, 0, None, {}, code=search.Code(made, lambda found: [])
+    )
+    assert (
+        record["code"] == made and json.loads((tmp_path / "S9-plain-0.json").read_text()) == record
+    )
+    # A later start, with other code, hands the rule the code the run was made with, and keeps
+    # the run as it was written.
+    seen: list[dict[str, object]] = []
+
+    def taking(found: Mapping[str, object]) -> list[str]:
+        seen.append(dict(found))
+        return []
+
+    later = {"commit": "b" * 40, "modified": False}
+    assert (
+        search.write_run(tmp_path, "S9-plain-0", unused, 0, None, {}, search.Code(later, taking))
+        == record
+    )
+    assert seen == [made]
+
+    def refusing(found: Mapping[str, object]) -> list[str]:
+        return ["src/x.py has changed since its commit aaaaaaaaaaaa", "and another"]
+
+    with pytest.raises(
+        ValueError, match=r"S9-plain-0.json: not this code's: src/x.py has .*; and an"
+    ):
+        search.write_run(tmp_path, "S9-plain-0", unused, 0, None, {}, search.Code(later, refusing))
+    assert json.loads((tmp_path / "S9-plain-0.json").read_text()) == record
+
+
+def test_a_run_s_attempts_journaled_before_count_only_as_the_code_s_rule_allows(tmp_path: Path):
+    made = {"commit": "a" * 40, "modified": False}
+    tried: list[int] = []
+
+    def refused_then_stopped(design: np.ndarray) -> search.Prediction:
+        tried.append(1)
+        if len(tried) == 1:
+            return nan_lift(design)  # attempt 1 ends without a result
+        raise KeyboardInterrupt  # attempt 2 is stopped by hand
+
+    with pytest.raises(KeyboardInterrupt):
+        search.write_run(
+            tmp_path, "S9-plain-0", refused_then_stopped, 0, None, {}, search.Code(made, no_rule)
+        )
+    journal = tmp_path / "S9-plain-0.attempts.json"
+    held = journal.read_text()
+    assert [a["code"] for a in json.loads(held)] == [made, made]  # each with its code
+    # Started again by code whose rule does not take attempt 1's: refused, before anything runs
+    # or is changed.
+    later = {"commit": "b" * 40, "modified": False}
+    seen: list[dict[str, object]] = []
+
+    def refusing(found: Mapping[str, object]) -> list[str]:
+        seen.append(dict(found))
+        return ["src/x.py has changed since its commit aaaaaaaaaaaa"]
+
+    with pytest.raises(
+        ValueError, match=r"S9-plain-0.attempts.json: attempt 1 is not this code's: src/x.py has"
+    ):
+        search.write_run(tmp_path, "S9-plain-0", unused, 0, None, {}, search.Code(later, refusing))
+    assert seen == [made] and journal.read_text() == held
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "S9-plain-0-attempt-1.csv",
+        "S9-plain-0.attempts.json",
+    ]
+    # By code whose rule takes them: attempt 2 was stopped part-way, and one more is made, by
+    # this code.
+    record = search.write_run(
+        tmp_path, "S9-plain-0", nan_lift, 0, None, {}, search.Code(later, no_rule)
+    )
+    assert [(a["ended"], a["code"]) for a in record["attempts"]] == [
+        ("without a result", made),
+        ("stopped part-way", made),
+        ("without a result", later),
+    ]
+    assert record["code"] == later
+
+
+def test_an_attempt_stopped_part_way_by_other_code_is_refused_before_its_log_is_removed(
+    tmp_path: Path,
+):
+    # Its process ended after its log was written and before its ending was: by code whose rule
+    # does not take it, the run is refused before the log is removed or anything runs, though
+    # the attempt is not one of the run's two.
+    made = {"commit": "a" * 40, "modified": False}
+    journal = tmp_path / "S9-plain-0.attempts.json"
+    journal.write_text(json.dumps([{"attempt": 1, "code": made, "ended": None}]))
+    log = tmp_path / "S9-plain-0-attempt-1.csv"
+    log.write_text("its log\n")
+    held = journal.read_text()
+
+    def refusing(found: Mapping[str, object]) -> list[str]:
+        return ["src/x.py has changed since its commit aaaaaaaaaaaa"]
+
+    later = {"commit": "b" * 40, "modified": False}
+    with pytest.raises(
+        ValueError, match=r"S9-plain-0.attempts.json: attempt 1 is not this code's: src/x.py has"
+    ):
+        search.write_run(tmp_path, "S9-plain-0", unused, 0, None, {}, search.Code(later, refusing))
+    assert journal.read_text() == held and log.read_text() == "its log\n"
+
+
+def test_a_run_whose_attempts_all_ended_before_its_record_is_written_as_the_code_s_rule_allows(
+    tmp_path: Path,
+):
+    made = {"commit": "a" * 40, "modified": False}
+    ended: list[dict[str, Any]] = [
+        {"attempt": k, "code": made, "ended": "without a result", "reason": "x"}
+        | {"log": f"S9-plain-0-attempt-{k}.csv", "calls": 0, "warnings": []}
+        | {"cpu_seconds": 0.0, "wall_seconds": 0.0}
+        for k in (1, 2)
+    ]
+    for k in (1, 2):
+        (tmp_path / f"S9-plain-0-attempt-{k}.csv").write_text(",".join(search.LOG) + "\n")
+    (tmp_path / "S9-plain-0.attempts.json").write_text(json.dumps(ended))
+    later = {"commit": "b" * 40, "modified": False}
+
+    def refusing(found: Mapping[str, object]) -> list[str]:
+        return ["src/x.py has changed since its commit aaaaaaaaaaaa"]
+
+    with pytest.raises(ValueError, match="attempt 1 is not this code's"):
+        search.write_run(tmp_path, "S9-plain-0", unused, 0, None, {}, search.Code(later, refusing))
+    assert not (tmp_path / "S9-plain-0.json").exists()
+    record = search.write_run(
+        tmp_path, "S9-plain-0", unused, 0, None, {}, search.Code(later, no_rule)
+    )
+    assert record["attempts"] == ended and record["code"] == later and record["result"] is None
+
+
+def no_rule(found: Mapping[str, object]) -> list[str]:
+    """A code's rule that takes every run written before as its own."""
+    return []
+
+
+def test_a_gate_is_read_from_its_gate_file_only_as_finite_thresholds_of_at_least_zero():
+    found = search.gate_of({"sigma_95": 0.004, "d_95": 1}, "gate.json")
+    assert found is not None and found == Gate(sigma=0.004, distance=1.0)
+    assert isinstance(found.sigma, float) and isinstance(found.distance, float)
+    assert search.gate_of(None, "gate.json") is None  # no gate on that quantity
+    assert search.gate_of({"sigma_95": 0.0, "d_95": 0.0}, "gate.json") == Gate(0.0, 0.0)
+    for key, value in (
+        ("sigma_95", -0.1),
+        ("d_95", -1e-12),
+        ("sigma_95", math.nan),
+        ("d_95", math.inf),
+        ("sigma_95", True),
+        ("d_95", "0.5"),
+        ("sigma_95", None),
+    ):
+        thresholds: dict[str, object] = {"sigma_95": 0.004, "d_95": 1.0}
+        thresholds[key] = value
+        with pytest.raises(ValueError, match=f"gate-S2.json: {key} is {value!r}, not a finite"):
+            search.gate_of(thresholds, "gate-S2.json")
+    with pytest.raises(ValueError, match="gate.json: d_95 is None"):
+        search.gate_of({"sigma_95": 0.004}, "gate.json")
+    with pytest.raises(ValueError, match=r"gate.json: sigma_95 is None"):
+        search.gate_of([0.004, 1.0], "gate.json")
+
+
 def test_a_run_whose_best_f_is_not_finite_is_written_without_a_candidate(tmp_path: Path):
     def no_drag(design: np.ndarray) -> search.Prediction:
         return search.Prediction(1.0, 0.0, 0.0, 0.0, 0.0)
@@ -336,7 +502,7 @@ def test_another_process_writing_in_the_runs_folder_is_refused(tmp_path: Path):
         with pytest.raises(RuntimeError, match="another process"):
             search.write_run(tmp_path, "S9-plain-0", unused, seed=0, gates=None, about={})
         with pytest.raises(RuntimeError, match="another process"):
-            search.write_candidates(tmp_path, scalar.Scaling.of(np.eye(5)))
+            search.write_candidates(tmp_path, {}, scalar.Scaling.of(np.eye(5)))
     finally:
         os.close(held)
     assert list(tmp_path.iterdir()) == []
@@ -352,15 +518,23 @@ def test_the_candidates_are_listed_in_solve_order_each_with_the_solve_it_takes(t
     # S0's plain runs find the optimum (S0 has no gated run here), but the third, written with no
     # candidate; S2's plain run finds an optimum m 0.02 away, and S2's gated run, whose gate flags
     # nothing, the same as S0's plain ones.
-    for seed in (0, 1):
-        search.write_run(tmp_path, f"S0-plain-{seed}", bowl, seed=seed, gates=None, about={})
-    (tmp_path / "S0-plain-2.json").write_text(json.dumps({"candidate": None}))
-    search.write_run(tmp_path, "S2-plain-0", shifted(0.02), seed=0, gates=None, about={})
-    search.write_run(
+    records = {
+        f"S0-plain-{seed}": search.write_run(
+            tmp_path, f"S0-plain-{seed}", bowl, seed=seed, gates=None, about={}
+        )
+        for seed in (0, 1)
+    }
+    records["S0-plain-2"] = {"candidate": None}
+    records["S2-plain-0"] = search.write_run(
+        tmp_path, "S2-plain-0", shifted(0.02), seed=0, gates=None, about={}
+    )
+    records["S2-gated-0"] = search.write_run(
         tmp_path, "S2-gated-0", bowl, seed=0, gates={"Cl": None, "Cd": Gate(0.0, 9.0)}, about={}
     )
+    # A record in the folder that is not one of the runs given is no candidate's.
+    shutil.copy(tmp_path / "S2-gated-0.json", tmp_path / "S2-gated-1.json")
     train = np.array([[0.0, 0.2, 0.08, -4.0, 6.0], [0.06, 0.6, 0.18, 10.0, 7.0]])
-    rows = search.write_candidates(tmp_path, scalar.Scaling.of(train))
+    rows = search.write_candidates(tmp_path, records, scalar.Scaling.of(train))
     assert [r["name"] for r in rows] == ["S0-plain-0", "S0-plain-1", "S2-plain-0", "S2-gated-0"]
     assert [r["solve"] for r in rows] == ["S0-plain-0", "S0-plain-0", "S2-plain-0", "S0-plain-0"]
     with (tmp_path / "candidates.csv").open() as f:
@@ -368,16 +542,15 @@ def test_the_candidates_are_listed_in_solve_order_each_with_the_solve_it_takes(t
 
 
 def test_a_candidate_s_design_is_read_by_name_not_by_its_place_in_the_record(tmp_path: Path):
-    def record(name: str, m: float) -> None:
+    def record(m: float) -> dict[str, Any]:
         design = {"m": m, "p": 0.4, "t": 0.15, "alpha_deg": 5.0}
         prediction = {"cl": 1.0, "cd": 0.01, "cl_sigma": 0.0, "cd_sigma": 0.0, "distance": 0.0}
         candidate = {"design": design, "prediction": prediction, "flagged": None, "f": -100.0}
-        (tmp_path / f"{name}.json").write_text(json.dumps({"candidate": candidate}, sort_keys=True))
+        return json.loads(json.dumps({"candidate": candidate}, sort_keys=True))
 
     # 0.0003 apart in m, 0.005 of its training range: two solves, whatever the records' order.
-    record("S0-plain-0", 0.0400)
-    record("S0-plain-1", 0.0403)
+    records = {"S0-plain-0": record(0.0400), "S0-plain-1": record(0.0403)}
     train = np.array([[0.0, 0.2, 0.08, -4.0, 6.0], [0.06, 0.6, 0.18, 10.0, 7.0]])
-    rows = search.write_candidates(tmp_path, scalar.Scaling.of(train))
+    rows = search.write_candidates(tmp_path, records, scalar.Scaling.of(train))
     assert [r["solve"] for r in rows] == ["S0-plain-0", "S0-plain-1"]
     assert [r["m"] for r in rows] == ["0.04", "0.0403"]

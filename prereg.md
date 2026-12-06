@@ -656,3 +656,84 @@ committed before the members train. None of this changes a rule above.
   machine leaves each file whole, as a kill does. Its rules are now also checked against a loop
   written from the 3 December entry's words, in bf16 as in tf32, with PyTorch's own CPU kernels in
   place of oneDNN's, which refuses bf16's backward pass on this machine's CPU.
+
+### 6 December 2026: S2 in question 4's search, the searches across commits, and the timing
+
+Set in the code that runs question 4's searches, works out the numbers from their runs and times the
+surrogates' predictions (`foam_surrogate.s2ensemble`, `foam_surrogate.guard` and
+`foam_surrogate.search`, and `search.py`, `judge.py` and `timing.py` in `studies/surrogates`),
+written and tested on made-up surrogates before any judged prediction or any search, and before S2's
+validation predictions but for trials of its time and device on the first three validation cases
+(below), so that each can be worked out from this record. It changes three rules of the 2 December
+entry, under which nothing had run: for starting the searches, for keeping a run written before and
+for a candidate a surrogate cannot predict (below). S2's training code (`foam_surrogate.s2`,
+`foam_surrogate.s2train` and `studies/surrogates/s2fit.py`) is unchanged since its members trained,
+from `e88d7aa`.
+
+- **S2's Cl and Cd are judged.** Its integration check passed (the 2 December entry), and each of
+  its five members trained for 400 epochs with every loss finite (`s2fit.py members`, 4 and 5
+  December). So S2 is searched, and no path of the code takes its Cl and Cd as not judged.
+- **S2 in the search.** For each design the optimiser tries, the dataset's own generator builds
+  its fine grid in memory: `studies/dataset/generate.py`'s section and grid family, `cgrid.generate`
+  at the fine level, then `polymesh.build`, once, as S2's points are worked out, as for a case. A
+  design whose grid either of them refuses has f = +∞ and is not predicted; no other error is
+  taken for a grid that cannot be built. Of 324 designs spread over the search's box in m, p and
+  t, every grid was built. S2 then predicts the design from that grid, Re = 3 million and the
+  design's α as it predicts a case: its points in its recipe's box, each member given all of them
+  at once in bf16 autocast, each member's Cl and Cd integrated from its faces; the prediction is
+  the members' mean Cl and Cd, and σ their standard deviation (ddof = 1), with the design's
+  distance d to the training set as for S0. A member whose prediction at the faces, or whose Cl
+  or Cd from it, is not finite gives neither, as on a validation case (the 3 December entry), so
+  S2's mean Cl and Cd have no value; its drag is then not finite, and f = +∞ by the rule above.
+  Each member is read from the bytes of its file whose SHA-256 is the one `fits-S2.json` names,
+  not from the file read again. S2 is searched on the GPU: a prediction took about 1.0 s there
+  (about 0.4 s of it for the grid and inputs on the CPU, about 0.12 s for each member) and about
+  79 s on one CPU core (79.07 and 79.36 s, in a trial on two validation cases). The bf16 sums
+  differ between the two: on validation-001 S2's Cl was 0.55230 on the GPU and 0.55198 on the
+  CPU. So every prediction of S2 that is judged or searched is made on the GPU: those of the
+  validation set that set its gate, those of the judged sets, and those of the searches' designs
+  and candidates; on the CPU it is only timed. S2's adapter (`foam_surrogate.s2ensemble`, and
+  `search.py`'s `S2Search`) reads its members onto no device by default: each caller names one, and
+  members found on another are refused. Its gated search takes its gate from `gate-S2.json`; with no
+  gate on lift or on drag there is none.
+- **A run written before, after a later commit.** A run's record names the commit it was made from,
+  and whether any file of the code differed from it. A run written before is kept only if it is the
+  same run (its seed, gate, call, bounds, fit and versions, with every call in its logs, as the
+  2 December entry has it) and was made by this code, where that entry asked for the same commit:
+  with nothing modified, from a commit that is an ancestor of HEAD, with none of the files the
+  searches read changed since (the code under `src/`, every Python file under `studies/`,
+  `pyproject.toml`, `uv.lock`, the dataset's design and manifest, and the freeze's fits and gates).
+  A record names its commit by the commit's full id; one named otherwise (a branch, HEAD or an
+  abbreviation) is not this code's. So a commit of the runs' records, of the candidates or of the
+  judged predictions does not stop the searches, and a change to what they read does. Each attempt
+  of a run records the code it was made with, and a start that finds a run's attempts recorded
+  before its record goes on only if each is this code's by the same rule; otherwise it stops, before
+  anything runs, so that no attempt of other code is counted as one of the run's two. They start
+  only from a commit that is pushed, with no tracked file modified and no file of the code (under
+  `src/`, a Python file under `studies/`, `pyproject.toml` or `uv.lock`) left out of git; an
+  untracked file of the code did not stop them before. `candidates.csv` holds the candidates of the
+  runs a start wrote or kept, and no other record in `search/`.
+- **A gate, read alike by the search and the numbers.** A gate file's thresholds on a quantity are
+  each a finite number of at least 0, or null where there is no gate on it; anything else is
+  refused, by the searches before any run is written (they read both gates, and S2's members,
+  first) as by the numbers. The numbers refuse a run whose record holds another gate than its
+  search's: none for a plain search, its surrogate's gate file's for a gated one; and a gated run
+  whose surrogate's gate file is not there to check it by.
+- **A candidate a surrogate cannot predict.** In a surrogate's predictions of question 4's
+  candidates, a candidate whose Cl and Cd are both empty is one it could not predict (S2, for a
+  design whose grid cannot be built), and is reported as not predicted; one of the two empty is
+  refused.
+- **The timing.** `studies/surrogates/timing.py` writes `timing.json`. A prediction is what a
+  surrogate gives a case from its inputs alone: S0 and S1, Cl, Cd and Cm with their spreads, from
+  the five inputs; S2, Cl and Cd with their spreads, and d, from the case's design and set-up, its
+  grid, points and inputs included. Each surrogate predicts each of the 50 validation cases alone,
+  in the manifest's order, after one prediction of the first that is not timed; its time per
+  prediction is their mean, and each case's time is kept beside it. On the CPU every thread of
+  the process, the worker threads its libraries started already among them, is held to one core,
+  with one thread for PyTorch and for the BLAS and OpenMP libraries, from before the surrogates
+  are built there; so a prediction's time, the process's CPU time, is one core's (with only the
+  calling thread held there, a library's idle workers added their own CPU time on other cores).
+  On the GPU it is the wall time, the GPU waited for at both ends. S1 runs on the GPU only for
+  this. The timing runs with nothing else on the GPU, and only from a commit that is pushed, with
+  no tracked file modified and no file of the code left out of git, as the searches do;
+  `timing.json` records that commit and the core the CPU's timing ran on.

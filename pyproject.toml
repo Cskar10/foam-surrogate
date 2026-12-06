@@ -13,7 +13,8 @@ license-files = ["LICENSE"]
 authors = [{ name = "Chris Skarakis" }]
 keywords = ["cfd", "openfoam", "airfoil", "surrogate-model", "physics-ai", "uncertainty", "grid-convergence", "gci"]
 # The core (geometry, meshing, case writing, runner, extraction, verification) needs only numpy and
-# foam-verify's GCI engine, pinned to its v0.1.0 tag.
+# foam-verify's GCI engine, pinned to its v0.1.0 tag. Question 4's search (foam_surrogate.search,
+# which the numbers script imports too) needs SciPy as well, in the dev group.
 dependencies = [
     "numpy>=1.26",
     "foam-verify @ git+https://github.com/Cskar10/foam-verify@v0.1.0",

@@ -145,9 +145,14 @@ DESIGNS = {
 }
 
 
+#: The gate of each made-up gated search, as its record holds it (``gate.json``'s and
+#: ``gate-S2.json``'s, below).
+GATED = {"Cl": {"sigma": 0.01, "distance": 1.0}, "Cd": None}
+
+
 def record(name: str, endings: list[str], cl: float | None, design: str | None) -> dict[str, Any]:
     """A run's record as ``foam_surrogate.search.write_run`` writes it, cut to what the numbers
-    read: its name, seed and attempts, and its candidate (lift ``cl``, drag 0.01, at one of
+    read: its name, seed, gate and attempts, and its candidate (lift ``cl``, drag 0.01, at one of
     ``DESIGNS``), if it has one."""
     candidate: dict[str, Any] | None = None
     if cl is not None and design is not None:
@@ -156,7 +161,8 @@ def record(name: str, endings: list[str], cl: float | None, design: str | None) 
         candidate |= {"flagged": None, "f": -cl / 0.01}
     attempts = [{"attempt": k + 1, "ended": ended} for k, ended in enumerate(endings)]
     seed = int(name.rsplit("-", 1)[1])
-    return {"name": name, "seed": seed, "attempts": attempts, "candidate": candidate}
+    gate = GATED if "-gated-" in name else None
+    return {"name": name, "seed": seed, "gate": gate, "attempts": attempts, "candidate": candidate}
 
 
 #: Question 4: each run, its attempts' endings, and its candidate's predicted lift and design.
@@ -253,12 +259,13 @@ def build(root: Path) -> None:
     }
     (here / "timing.json").write_text(json.dumps(timing))
     (here / "search").mkdir()
+    records: dict[str, dict[str, Any]] = {}
     for name, endings, cl, design in RUNS:
-        found = record(name, endings, cl, design)
-        (here / "search" / f"{name}.json").write_text(json.dumps(found))
+        records[name] = record(name, endings, cl, design)
+        (here / "search" / f"{name}.json").write_text(json.dumps(records[name]))
     read = read_csv(root / "studies" / "dataset" / "manifest.csv")
     scale = scalar.Scaling.of(scalar.inputs([row for row in read if row["set"] == "train"]))
-    candidates = search.write_candidates(here / "search", scale)
+    candidates = search.write_candidates(here / "search", records, scale)
     # S0's and S1's predictions of every candidate in one batch: S1 predicts a lift of 0.9 for
     # each, and S0 1.5 for S0-plain-0, whose search's own value is 1.0.
     s0_batch = [{"name": c["name"], "Cl": c["Cl"], "Cd": c["Cd"]} for c in candidates]
@@ -427,6 +434,66 @@ def test_question_4_names_each_run_not_there_and_gives_its_search_no_count(tmp_p
     assert found["question4"] is None
     assert found["missing"]["question 4's searches"] == "search/"
     assert not found["missing"].keys() & {name for name, *_ in RUNS}
+
+
+def test_question_4_reports_a_candidate_a_surrogate_could_not_predict_as_not_predicted(
+    tmp_path: Path,
+):
+    build(tmp_path)
+    folder = tmp_path / "studies" / "surrogates" / "predictions"
+    candidates = read_csv(tmp_path / "studies" / "surrogates" / "search" / "candidates.csv")
+    # S2 could not predict S0-gated-0 (its grid could not be built): both values empty.
+    s2 = [{"name": c["name"], "Cl": "1.0", "Cd": "0.0125"} for c in candidates]
+    s2[2] |= {"Cl": "", "Cd": ""}
+    write_csv(folder / "S2-fine-500-candidates.csv", s2)
+    found = {c["name"]: c for c in script().numbers(tmp_path)["question4"]["candidates"]}
+    assert [c["name"] for c in candidates][2] == "S0-gated-0"
+    assert found["S0-gated-0"]["predictions"]["S2"] is None
+    assert found["S0-plain-0"]["predictions"]["S2"] == {"Cl": 1.0, "Cd": 0.0125, "L/D": 80.0}
+    # One of the two empty is no rule's.
+    for kept in ("Cl", "Cd"):
+        s2[2] = {"name": "S0-gated-0", "Cl": "", "Cd": ""} | {kept: "1.0"}
+        write_csv(folder / "S2-fine-500-candidates.csv", s2)
+        with pytest.raises(ValueError, match="S0-gated-0 C[ld]: '' is not a number"):
+            script().numbers(tmp_path)
+
+
+def test_question_4_refuses_a_run_searched_with_another_gate_than_its_gate_file_s(tmp_path: Path):
+    build(tmp_path)
+    folder = tmp_path / "studies" / "surrogates" / "search"
+    for name, gate in (
+        ("S0-plain-0", GATED),  # a plain run with a gate
+        ("S0-gated-0", None),  # a gated run without one
+        ("S0-gated-1", {"Cl": {"sigma": 1.0, "distance": 0.01}, "Cd": None}),  # swapped
+        ("S2-gated-2", {"Cl": None, "Cd": GATED["Cl"]}),  # drag gated on lift's thresholds
+    ):
+        path = folder / f"{name}.json"
+        held = path.read_text()
+        path.write_text(json.dumps(json.loads(held) | {"gate": gate}))
+        with pytest.raises(ValueError, match=f"search/{name}.json: searched with another gate"):
+            script().numbers(tmp_path)
+        path.write_text(held)
+    script().numbers(tmp_path)
+
+
+def test_question_4_refuses_a_gated_run_whose_gate_file_is_not_there_to_check_it_by(
+    tmp_path: Path,
+):
+    build(tmp_path)
+    here = tmp_path / "studies" / "surrogates"
+    # S0's gated runs gave candidates and S2's none: each refused by its gate file's name, not
+    # left out of the runs while its candidates stay in candidates.csv.
+    for surrogate, name in (("S0", "gate.json"), ("S2", "gate-S2.json")):
+        path = here / name
+        held = path.read_text()
+        path.unlink()
+        with pytest.raises(
+            ValueError,
+            match=f"search/{surrogate}-gated-0.json: a gated run, and {name} is not there to check",
+        ):
+            script().numbers(tmp_path)
+        path.write_text(held)
+    script().numbers(tmp_path)
 
 
 def test_question_4_refuses_candidates_that_are_not_the_runs_and_a_solve_with_two_rows(

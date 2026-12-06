@@ -7,7 +7,8 @@ Reynolds number, so that S0 and S2 are searched alike; ``studies/surrogates/sear
 them from their committed fits. Every design the optimiser tries is logged with its prediction and
 f: the run's log, committed with its candidate before any candidate is solved. ``write_run``
 writes a run once, with each of its attempts, and ``write_candidates`` the candidates of the runs
-written, in the order they are solved.
+it is given, in the order they are solved. ``gate_of`` reads a surrogate's gate on a quantity
+from its gate file, for the gated search and for the numbers alike.
 """
 
 # SciPy's optimiser is typed only in part (its result's fields), which a strict type check reports
@@ -28,7 +29,7 @@ from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -79,6 +80,16 @@ class Unbuildable(Exception):
 class Refused(Exception):
     """A prediction the prereg has no rule for, which ends the run without a result. Not a
     ValueError: SciPy's optimiser turns those into an error of its own."""
+
+
+@dataclass(frozen=True)
+class Code:
+    """The code a run is made with, which its record names (``version``), and the rule that
+    takes a run written before as this code's (``since``): given the code that run was made
+    with, why it is not this code's; nothing, if it is."""
+
+    version: Mapping[str, Any]
+    since: Callable[[Mapping[str, Any]], list[str]]
 
 
 Predict = Callable[[NDArray[np.float64]], Prediction]
@@ -143,6 +154,27 @@ def flagged(prediction: Prediction, gates: Mapping[str, Gate | None]) -> bool:
         for quantity, gate in gates.items()
         if gate is not None
     )
+
+
+def gate_of(found: object, where: str) -> Gate | None:
+    """A surrogate's gate on one quantity as its gate file holds it (``where``): its thresholds
+    ``{"sigma_95": ..., "d_95": ...}``, each a finite number of at least 0, or null where it has
+    no gate on that quantity; anything else is refused."""
+    if found is None:
+        return None
+    given = cast("dict[str, object]", found) if isinstance(found, dict) else {}
+    thresholds: list[float] = []
+    for key in ("sigma_95", "d_95"):
+        value = given.get(key)
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, int | float)
+            or not math.isfinite(value)
+            or value < 0.0
+        ):
+            raise ValueError(f"{where}: {key} is {value!r}, not a finite number of at least 0")
+        thresholds.append(float(value))
+    return Gate(*thresholds)
 
 
 def run(predict: Predict, seed: int, gates: Mapping[str, Gate | None] | None = None) -> Run:
@@ -304,30 +336,46 @@ def write_run(
     seed: int,
     gates: Mapping[str, Gate | None] | None,
     about: dict[str, Any],
+    code: Code | None = None,
 ) -> dict[str, Any]:
     """Run a search once and write it into ``out`` as ``name``: each attempt's log
     (``name-attempt-1.csv``) and the run's record (``name.json``: the optimiser's result, the
-    candidate, the gate, the attempts and ``about``, the fit searched and the versions).
+    candidate, the gate, the attempts, ``about``, the fit searched and the versions, and the
+    ``code`` it is made with).
 
     An attempt that ends without a result is followed by another from the same seed, until one
     ends with a result or ``ATTEMPTS`` have ended without one. The attempts are recorded as they
     start and as they end without a result (``name.attempts.json``, until the run is written);
     one that ends with a result is recorded with the run. So the next start finds an attempt
     whose ending was not recorded, its process ended, even after its search: it is recorded as
-    stopped part-way, is not one of the ``ATTEMPTS``, and keeps no log. A run written before is
-    checked to be this one (``check``) and returned as it is. Another process writing in ``out``
-    at the same time is refused."""
+    stopped part-way, is not one of the ``ATTEMPTS``, and keeps no log. Each attempt records the
+    ``code`` it is made with, and a start that finds attempts recorded before refuses the run,
+    before anything runs, unless each is this code's by ``code``'s rule. A run written before is
+    checked to be this one (``check``), and this code's by ``code``'s rule, and is returned as it
+    is. Another process writing in ``out`` at the same time is refused."""
     with exclusive(out):
         done, progress = out / f"{name}.json", out / f"{name}.attempts.json"
         gate = gate_record(gates)
         if done.exists():
             record: dict[str, Any] = json.loads(done.read_text())
             check(record, out, name, seed, gate, about)
+            if code is not None:
+                problems = code.since(record.get("code") or {})
+                if problems:
+                    raise ValueError(f"{name}.json: not this code's: " + "; ".join(problems))
             progress.unlink(missing_ok=True)
             return record
         attempts: list[dict[str, Any]] = (
             json.loads(progress.read_text()) if progress.exists() else []
         )
+        made: dict[str, Any] = {} if code is None else {"code": dict(code.version)}
+        for attempt in attempts:
+            problems = [] if code is None else code.since(attempt.get("code") or {})
+            if problems:
+                raise ValueError(
+                    f"{progress.name}: attempt {attempt['attempt']} is not this code's: "
+                    + "; ".join(problems)
+                )
         for attempt in attempts:
             if attempt["ended"] is None:
                 attempt["ended"] = "stopped part-way"
@@ -335,12 +383,12 @@ def write_run(
         found: Run | None = None
         while sum(attempt["ended"] == "without a result" for attempt in attempts) < ATTEMPTS:
             number = len(attempts) + 1
-            attempts.append({"attempt": number, "ended": None})
+            attempts.append({"attempt": number, **made, "ended": None})
             write_json(progress, attempts)
             cpu, wall = time.process_time(), time.perf_counter()
             tried = run(predict, seed, gates)
             write_log(out / log_name(name, number), tried.calls)
-            ended: dict[str, Any] = {"attempt": number}
+            ended: dict[str, Any] = {"attempt": number, **made}
             if tried.result is None:
                 ended |= {"ended": "without a result", "reason": tried.refused}
             else:
@@ -377,6 +425,7 @@ def write_run(
             },
             "candidate": None if result is None else call_record(result.candidate),
             **about,
+            **({} if code is None else {"code": dict(code.version)}),
         }
         write_json(done, record)
         progress.unlink()
@@ -420,16 +469,13 @@ CANDIDATES: tuple[str, ...] = (
 )
 
 
-def write_candidates(out: Path, scale: Scaling) -> list[dict[str, str]]:
-    """Every candidate of the runs written in ``out`` (``candidate_rows``), written as
-    ``candidates.csv``."""
+def write_candidates(
+    out: Path, records: Mapping[str, dict[str, Any]], scale: Scaling
+) -> list[dict[str, str]]:
+    """The candidates of the runs ``records`` (each run's record by its name: those a start of
+    the searches wrote or kept, not whatever else is in ``out``), in the order they are solved
+    (``candidate_rows``), written into ``out`` as ``candidates.csv``."""
     with exclusive(out):
-        records = {
-            f"{surrogate}-{kind}-{seed}": json.loads(path.read_text())
-            for surrogate, kind in SEARCHES
-            for seed in SEEDS
-            if (path := out / f"{surrogate}-{kind}-{seed}.json").exists()
-        }
         rows = candidate_rows(records, scale)
         with (out / "candidates.csv").open("w", newline="") as f:
             writer = csv.DictWriter(f, CANDIDATES, lineterminator="\n")
