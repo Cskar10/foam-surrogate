@@ -21,3 +21,5 @@ processor*/
 # again until they are removed.
 studies/surrogates/.staging-*/
 studies/surrogates/.fits-replaced/
+# So does studies/surrogates/s2gate.py, with S2's gate and fit.
+studies/surrogates/.s2gate-*/

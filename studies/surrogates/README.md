@@ -102,47 +102,49 @@ only after it, each once:
   - S2's field errors on the test cases (`S2-fine-500-fields.csv`, one column per field).
 
   The costs come from `fits.json` (S0 and S1), `fits-S2.json` and `timing.json`, the searches'
-  candidates from `search/` and their solves from `rerun/manifest.csv`. It stops at an empty
-  cell where a case must have a value, a number that is not finite or not written in decimal, a
-  U_num or a drag that is not above zero, a spread, ratio, time or field error below zero, a flag
-  that is not `True` or `False`, a missing column, a `candidates.csv` that is not what the runs'
-  records give, a solve with two re-run rows, or a gated run whose surrogate's gate file is not
-  there to check it by. A file not yet there leaves its numbers out, and `missing` names it; a
-  run's record too, whose search then gives no count.
-- `search.py` runs question 4's searches on the fine-trained S0 and on S2, each plain and gated,
-  with seeds 0, 1 and 2 (`foam_surrogate.search`): SciPy 1.18's
-  `differential_evolution(f, bounds, rng=seed)`, maximising the predicted lift over the predicted
-  drag at Re = 3 million, one design at a time. S0 is rebuilt from its committed file. S2's Cl
-  and Cd are judged (its integration check passed and its five members stayed finite), so it is
-  searched: its members are read onto the GPU, each from the bytes of its file whose SHA-256 is
-  the one `fits-S2.json` names (`foam_surrogate.s2ensemble`), and for each design the dataset's
-  generator builds its fine grid in memory, from which S2 predicts as it predicts a case: the
-  members' mean Cl and Cd, σ their standard deviation, and the design's distance d. A design whose
-  grid or mesh the generator refuses has f = +∞ and is not predicted; a member whose prediction
-  at the faces is not finite gives no Cl or Cd, as on a validation case, so S2's drag is not
-  finite and f = +∞ too. Each gated search takes its surrogate's gate from `gate.json` or
-  `gate-S2.json`, read as `judge.py` reads it (`foam_surrogate.search.gate_of`); a surrogate with
-  no gate on lift or drag has none. Both surrogates are built, S2 on the device named (`S2Search`
-  and `s2ensemble.load` take none by default, and refuse members found on another), and both gates
-  read before any run is written, so a file of theirs that is refused stops the searches before they
-  start.
-  Into `search/` go each attempt's log (`S0-plain-0-attempt-1.csv`), every design it tried with
-  its prediction and f, and each run's record (`S0-plain-0.json`), with its attempts, its
-  candidate and the commit it was made from; then `candidates.csv`, the candidates of the runs
-  this start wrote or kept, in the order they are solved, each with the earlier candidate whose
-  solve it takes if it lies within 0.001 of one in every scaled input. An attempt that ends
-  without a result is followed by one more. One whose ending was not recorded, its process
-  ended, is found by the next start from `S0-plain-0.attempts.json`, recorded as stopped
-  part-way and searched again. A run written before is kept only if it is the same run (seed,
-  gate, call, bounds, fit and versions) with every call in its logs, made with nothing modified
-  from a commit, named by its full id, that is an ancestor of HEAD, none of what the searches read
-  having changed since (`READS`: the code, the dataset's design and manifest, the fits and gates;
-  `foam_surrogate.guard`): so committing the records, the candidates or the judged predictions
-  does not stop the searches, and changing their code does. Each attempt records its code too,
-  and a start that finds a run's attempts recorded before goes on only if each is this code's.
-  A second process writing in `search/` at the same time is refused. It starts only after the
-  freeze: from a commit that holds the freeze's fits, gates and code, S2's among them, is pushed,
-  and has no tracked file modified and no file of the code left out of git.
+  candidates from `search/` and their solves from `rerun/manifest.csv`. It stops at an empty cell
+  where a case must have a value, a number that is not finite or not written in decimal, a U_num or
+  a drag that is not above zero, a spread, ratio, time or field error below zero, a flag that is not
+  `True` or `False`, a missing column, a case whose m and p are there or not against its family
+  (empty exactly for the 230xx cases), a `candidates.csv` that is not what the runs' records give, a
+  solve with two re-run rows, a re-run row that is no candidate's solve or whose design (m, p, t, α
+  and Re) is not its candidate's, a gated run whose surrogate's gate file is not there to check it
+  by, a record of a gated search whose surrogate's gate file has no gate on lift or drag (a search
+  prereg.md does not run), even alone, or a `manifest-caps.csv` whose cases are not the manifest's.
+  The manifest's design and flow are read as every number is. A file not yet there leaves its
+  numbers out, and `missing` names it; a run's record too, whose search then gives no count. -
+  `search.py` runs question 4's searches on the fine-trained S0 and on S2, each plain and gated,
+  with seeds 0, 1 and 2 (`foam_surrogate.search`): SciPy 1.18's `differential_evolution(f, bounds,
+  rng=seed)`, maximising the predicted lift over the predicted drag at Re = 3 million, one design at
+  a time. S0 is rebuilt from its committed file. S2's Cl and Cd are judged (its integration check
+  passed and its five members stayed finite), so it is searched: its members are read onto the GPU,
+  each from the bytes of its file whose SHA-256 is the one `fits-S2.json` names
+  (`foam_surrogate.s2ensemble`), and for each design the dataset's generator builds its fine grid in
+  memory, from which S2 predicts as it predicts a case: the members' mean Cl and Cd, σ their
+  standard deviation, and the design's distance d. A design whose grid or mesh the generator refuses
+  has f = +∞ and is not predicted; a member whose prediction at the faces is not finite gives no Cl
+  or Cd, as on a validation case, so S2's drag is not finite and f = +∞ too. Each gated search takes
+  its surrogate's gate from `gate.json` or `gate-S2.json`, read as `judge.py` reads it
+  (`foam_surrogate.search.gate_of`); a surrogate with no gate on lift or drag has none. Both
+  surrogates are built, S2 on the device named (`S2Search` and `s2ensemble.load` take none by
+  default, and refuse members found on another), and both gates read before any run is written, so a
+  file of theirs that is refused stops the searches before they start. Into `search/` go each
+  attempt's log (`S0-plain-0-attempt-1.csv`), every design it tried with its prediction and f, and
+  each run's record (`S0-plain-0.json`), with its attempts, its candidate and the commit it was made
+  from; then `candidates.csv`, the candidates of the runs this start wrote or kept, in the order
+  they are solved, each with the earlier candidate whose solve it takes if it lies within 0.001 of
+  one in every scaled input. An attempt that ends without a result is followed by one more. One
+  whose ending was not recorded, its process ended, is found by the next start from
+  `S0-plain-0.attempts.json`, recorded as stopped part-way and searched again. A run written before
+  is kept only if it is the same run (seed, gate, call, bounds, fit and versions) with every call in
+  its logs, made with nothing modified from a commit, named by its full id, that is an ancestor of
+  HEAD, none of what the searches read having changed since (`READS`: the code, the dataset's design
+  and manifest, the fits and gates; `foam_surrogate.guard`): so committing the records, the
+  candidates or the judged predictions does not stop the searches, and changing their code does.
+  Each attempt records its code too, and a start that finds a run's attempts recorded before goes on
+  only if each is this code's. A second process writing in `search/` at the same time is refused. It
+  starts only after the freeze: from a commit that holds the freeze's fits, gates and code, S2's
+  among them, is pushed, and has no tracked file modified and no file of the code left out of git.
 
 Their tests run on made-up data: hand-worked numbers for the rules (`tests/test_judge.py`), the
 search on made-up surrogates whose optimum is known (`tests/test_search.py`), and `judge.py` end to
@@ -171,10 +173,12 @@ CPU time; on the GPU (S1 and S2), the wall time with the GPU waited for. S2's pr
 starts from its design and set-up: its grid, its points and inputs, the five members and the
 integration. It runs with nothing else on the GPU, once S2's fit is written, and only from a commit
 that is pushed, with no tracked file modified and no file of the code left out of git, as the
-searches do (`foam_surrogate.guard`); `timing.json` records that commit and the core the CPU's
-timing ran on. `tests/test_surrogate_timing.py` checks its rules on made-up surrogates whose clocks
-only their predictions move, each thread given its own cores back afterwards, and each surrogate
-built on the device it is timed on.
+searches do (`foam_surrogate.guard`); `timing.json` records that commit, the core the CPU's timing
+ran on, and each fit it timed by its file and SHA-256 (`fits-S2.json` names S2's members'), and is
+not written if one of those files is not the same after the timing as before it.
+`tests/test_surrogate_timing.py` checks its rules on made-up surrogates whose clocks only their
+predictions move, each thread given its own cores back afterwards, and each surrogate built on the
+device it is timed on.
 
 ## S2's data, and the integration check
 
@@ -306,3 +310,44 @@ finite, its resume, lock and cost, its refusals of another run's files or cache,
 record and its refusals; the members end to end, their inputs' scaling, their resume and their
 refusals of a record, cache or scaling that is not the search's). The last two need the `ml` extra,
 which CI does not install.
+
+## S2's gate, its OODGuard and its fit
+
+```bash
+uv run --extra ml python studies/surrogates/s2gate.py   # with nothing else on the GPU, ~10 min
+```
+
+`s2gate.py` sets S2's gate and OODGuard from its five members and writes S2's fit's record
+(prereg.md, question 3, and its 7 December entry). On the GPU, S2 predicts each of the 50
+validation cases as it predicts a judged case, from the case's fine grid built in memory and its
+set-up alone, and each of the 500 training cases for its latents. The gate's thresholds come from
+the validation predictions by `fit.py`'s rule, as S0's and S1's did. Each member's `OODGuard`
+(PhysicsNeMo's, knn_k 10, sensitivity 1.5) is filled with that member's latents of the training
+cases and held on the CPU (`foam_surrogate.s2ensemble.Guards`): a case's score is the members'
+mean `score_geometry`, flagged above the mean of their thresholds. It writes, in this order and only
+once every check has passed:
+
+- `guards-S2.pt`: the five guards, each one's latents and threshold;
+- `validation-S2.csv`: each validation case's name, flag and d, S2's Cl and Cd with their spreads,
+  each member's Cl and Cd, and the OODGuard's score and flag;
+- `gate-S2.json`: the gate's thresholds on lift and drag with its counts, as `gate.json` holds
+  S0's and S1's, and how many cases the OODGuard flags;
+- `summary-S2.md`: the gate, the guards and the cost in words;
+- `fits-S2.json`, last: S2's fit as the search, the timing and the numbers read it (each member's
+  file and SHA-256, the recipe, size and scaling; the guards' file, SHA-256 and thresholds; the
+  search record's and the members' run's SHA-256s; the cost the break-even counts, the recipe
+  search's and the members' CPU and GPU seconds), and this run's commit, versions and times.
+
+It refuses members that are not the recorded search's recipe trained whole (`members.json` and
+`run.json` one run's records, from a commit with nothing of the code modified, of members 0 to 4,
+each from its own file and trained the recipe's epochs with every loss finite, on the training cases
+and the cache that `search-S2.json`, by its SHA-256, searched on, with the recipe, size and scaling
+it chose), reads each record once and each member from the bytes whose SHA-256 `members.json` names,
+reads no row of the manifest past the validation cases, and stops at a validation prediction or a
+latent that is not finite. It runs only on the GPU, from a pushed commit with nothing of the code
+modified or left out, which it records as it starts, one run at a time, and only where none of its
+outputs is there yet: S2's gate is set once. A run stopped part-way leaves its staging folder
+(`.s2gate-*`), and the next will not start until it, and any file moved from it, is removed.
+`tests/test_s2gate_study.py` runs it end to end on five tiny made-up members: the predictions, the
+gate by the rule, each guard against PhysicsNeMo's own and the flag on the members' mean, the fit's
+record, and its refusals.

@@ -6,6 +6,11 @@ prediction or the Cl or Cd from it is not finite. Its prediction takes no random
 members' mean, and its spread their standard deviation (``scalar.ensemble``), worked out by its
 callers; neither is finite where a member's Cl and Cd are not.
 
+S2's OODGuard (prereg.md, question 3) is one PhysicsNeMo ``OODGuard`` a member (``Guards``),
+filled with that member's latents of the training cases and held on the CPU: a case's score is
+the mean over the members of each guard's ``score_geometry`` of the member's latent for it, and
+the case is flagged when that exceeds the mean of the members' thresholds.
+
 The record (``studies/surrogates/fits-S2.json``) names each member's file under the members'
 folder (``member-0/member.pt`` and on, members 0 to 4 in turn) with its SHA-256, the recipe the
 members were trained with (its box and precision), their size, and the training cases' scaling.
@@ -27,6 +32,7 @@ from typing import Any, cast
 
 import numpy as np
 import torch
+from physicsnemo.experimental.guardrails.embedded import OODGuard
 from physicsnemo.models.transolver import Transolver
 
 from foam_surrogate import s2, s2train
@@ -58,11 +64,13 @@ class Ensemble:
             for net in self.nets
         ]
 
-    def coefficients(self, found: s2.Points, alpha_deg: float) -> s2.Array:
+    def outputs(self, found: s2.Points, alpha_deg: float) -> tuple[s2.Array, s2.Array]:
         """Each member's Cl and Cd for a case at ``alpha_deg`` degrees, integrated from its
-        prediction at the section's faces: one row a member, in order; NaN for both where that
-        prediction, or the Cl or Cd from it, is not finite."""
+        prediction at the section's faces (NaN for both where that prediction, or the Cl or Cd
+        from it, is not finite), and its latent (``s2train.Prediction``'s): one row a member, in
+        order, from one prediction each."""
         rows: list[tuple[float, float]] = []
+        latents: list[s2.Array] = []
         for predicted in self.predictions(found):
             cl = cd = math.nan
             if np.isfinite(predicted.faces).all():
@@ -70,7 +78,14 @@ class Ensemble:
                 if not (math.isfinite(cl) and math.isfinite(cd)):
                     cl = cd = math.nan
             rows.append((cl, cd))
-        return np.array(rows)
+            latents.append(predicted.latent)
+        return np.array(rows), np.array(latents)
+
+    def coefficients(self, found: s2.Points, alpha_deg: float) -> s2.Array:
+        """Each member's Cl and Cd for a case at ``alpha_deg`` degrees (``outputs``'): one row a
+        member, in order; NaN for both where its prediction at the faces, or the Cl or Cd from it,
+        is not finite."""
+        return self.outputs(found, alpha_deg)[0]
 
 
 def load(folder: Path, record: Mapping[str, Any], device: torch.device) -> Ensemble:
@@ -99,3 +114,86 @@ def load(folder: Path, record: Mapping[str, Any], device: torch.device) -> Ensem
         precision=recipe["precision"],
         device=device,
     )
+
+
+#: Each member's OODGuard as prereg.md builds it, but for its buffer, which holds the training
+#: cases' latents (500), and their width (256 features, the members' width): a case's 10 nearest
+#: training latents, and a threshold of 1.5 times the 99th percentile of the training latents' own.
+KNN_K = 10
+SENSITIVITY = 1.5
+GUARD = {"knn_k": KNN_K, "sensitivity": SENSITIVITY}
+
+
+@dataclass(frozen=True, eq=False)
+class Guards:
+    """S2's OODGuard: one PhysicsNeMo ``OODGuard`` a member, filled by ``collect`` with that
+    member's latents of the training cases, in order, and its threshold from
+    ``compute_threshold``: 1.5 times the 99th percentile of each training latent's mean distance
+    to its 10 nearest others, each latent first divided by its length plus 1e-8 (PhysicsNeMo's
+    scaling to unit length). Held on the CPU, where PhysicsNeMo's
+    nearest-neighbour search is SciPy's exact one (on the GPU, without cuML, it would be its own
+    in float32), and its global bounds check left off (prereg.md, question 3)."""
+
+    guards: tuple[OODGuard, ...]
+
+    @classmethod
+    def fill(cls, latents: s2.Array) -> Guards:
+        """The guards of ``latents`` (members, training cases, 256): each member's latents of the
+        training cases, in their order."""
+        guards: list[OODGuard] = []
+        for member in latents:
+            guard: Any = OODGuard(
+                buffer_size=len(member),
+                geometry_embed_dim=member.shape[1],
+                knn_k=KNN_K,
+                sensitivity=SENSITIVITY,
+            )
+            guard.collect(geometry_latent=torch.from_numpy(np.asarray(member, dtype=np.float64)))
+            guard.compute_threshold()
+            guards.append(guard)
+        return cls(tuple(guards))
+
+    def thresholds(self) -> s2.Array:
+        """Each member's threshold, in order."""
+        return np.array([float(cast(Any, guard).knn_threshold) for guard in self.guards])
+
+    def score(self, latents: s2.Array) -> float:
+        """A case's score from each member's latent for it (members, 256): the mean over the
+        members of each guard's ``score_geometry``, the mean distance from the member's latent to
+        its 10 nearest training latents, each divided by its length plus 1e-8."""
+        if len(latents) != len(self.guards):
+            raise ValueError(f"{len(latents)} latents for {len(self.guards)} members' guards")
+        scores: list[float] = []
+        for guard, latent in zip(self.guards, latents, strict=True):
+            given = torch.from_numpy(np.asarray(latent, dtype=np.float64)[None])
+            scores.append(float(cast(Any, guard).score_geometry(given)[0]))
+        return float(np.mean(scores))
+
+    def flags(self, score: float) -> bool:
+        """Whether a case of score ``score`` is flagged: above the mean of the members'
+        thresholds."""
+        return score > float(np.mean(self.thresholds()))
+
+    def save(self, path: Path) -> None:
+        """The guards as PyTorch holds them (each one's latents, pointer and threshold)."""
+        torch.save({"settings": GUARD, "guards": [g.state_dict() for g in self.guards]}, path)
+
+    @classmethod
+    def load(cls, path: Path, sha256: str) -> Guards:
+        """The guards of a file written by ``save``, refused unless its SHA-256 is ``sha256``,
+        read from the bytes checked."""
+        data = path.read_bytes()
+        if hashlib.sha256(data).hexdigest() != sha256:
+            raise ValueError(f"{path.name}: not the file its record names (its SHA-256)")
+        saved = torch.load(io.BytesIO(data), map_location="cpu", weights_only=True)
+        if saved["settings"] != GUARD:
+            raise ValueError(f"{path.name}: guards of {saved['settings']}, not {GUARD}")
+        guards: list[OODGuard] = []
+        for state in saved["guards"]:
+            buffer, width = state["geo_embeddings"].shape
+            guard: Any = OODGuard(
+                buffer_size=buffer, geometry_embed_dim=width, knn_k=KNN_K, sensitivity=SENSITIVITY
+            )
+            guard.load_state_dict(state)
+            guards.append(guard)
+        return cls(tuple(guards))

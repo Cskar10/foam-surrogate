@@ -737,3 +737,65 @@ from `e88d7aa`.
   this. The timing runs with nothing else on the GPU, and only from a commit that is pushed, with
   no tracked file modified and no file of the code left out of git, as the searches do;
   `timing.json` records that commit and the core the CPU's timing ran on.
+
+### 7 December 2026: S2's gate and OODGuard, its fit's record, and what the numbers refuse
+
+Set in the code that sets S2's gate and OODGuard and writes its fit's record
+(`studies/surrogates/s2gate.py`, and `foam_surrogate.s2ensemble`'s `Guards`), written and tested
+on made-up members before S2 predicts the validation set, but for the 6 December entry's trials on
+its first three cases, and before any judged prediction or search. It fixes what the text above
+and the earlier entries leave to that code; no rule of theirs changes. S2's training code is
+unchanged from `e88d7aa`.
+
+- **S2's validation predictions and its gate.** S2 predicts each of the 50 validation cases on the
+  GPU as it predicts a judged case (the 6 December entry): the case's fine grid built in memory from
+  its manifest row, as `s2fit.py` built it for training; its points and inputs from that grid and
+  its set-up alone; each member's Cl and Cd integrated from its prediction at the faces. The
+  prediction is the members' mean, σ their standard deviation (ddof = 1), and d the case's distance
+  to the training set, as for S0 and S1. The gate's thresholds come from these by the rule that set
+  S0's and S1's (`fit.py`'s `gate_record`), and `gate-S2.json` holds them as `gate.json` holds
+  theirs. A validation prediction, or a training or validation case's latent, that is not finite
+  stops the run before any file is written, since neither the rule nor the guards have a place for
+  one; that would be reported here before anything else is done.
+- **The OODGuard.** Each member's guard is filled by `collect()` with that member's latents of the
+  500 training cases, in the manifest's order, each case predicted on the GPU as a validation case
+  is. A latent is the mean over the case's points, taken in float64, of the features at the input of
+  `ln_mlp2` in the forward pass's precision (bf16 autocast); the guard keeps it in its own buffer's
+  type, float32, as it is built. The guards are held, and score, on the CPU, where PhysicsNeMo's
+  nearest-neighbour search is SciPy's exact one (on the GPU it would be cuML's or PyTorch's).
+  PhysicsNeMo scales each latent to unit length by dividing it by its length plus 1e-8, which is how
+  question 3's "scaled to unit length" is read. Each member's threshold is its guard's own, from
+  `compute_threshold()`; a case's score is the mean over the members of `score_geometry()`, and it
+  is flagged when that exceeds the mean of the five thresholds. `guards-S2.pt` holds the five
+  guards, each one's latents and threshold, with knn_k and sensitivity, and is read back only if its
+  SHA-256 is the one its record names and its settings are these. `gate-S2.json` gives how many
+  validation cases the OODGuard flags beside the gate's counts; `validation-S2.csv` holds S2's
+  validation predictions, each member's Cl and Cd among them, and each case's OODGuard score and
+  flag.
+- **S2's fit's record.** `fits-S2.json` is S2's fit as the search, the timing and the numbers read
+  it: each member's file and SHA-256 as `members.json` names them, with the recipe, size and scaling
+  they were trained with; the guards' file, SHA-256, constructor and thresholds; the SHA-256s of the
+  search's record and of the members' run; S2's cost; and the commit, versions and times of the run
+  that wrote it. It is written only for the members of the recorded recipe trained whole:
+  `members.json` and `run.json` one run's records, from a commit with nothing of the code modified,
+  of members 0 to 4 in turn, each from its own file and trained the recipe's epochs with every loss
+  finite, on the training cases and the cache that the committed `search-S2.json` (by its SHA-256)
+  searched on, with the recipe, size and scaling it chose. Each record is read once, so what is
+  checked is what is recorded. The cost the break-even counts is S2's tuning and training: the
+  recipe search's CPU time and the members' run's, as `search-S2.json` and `members.json` record
+  them, with their GPU time beside; this run's own time, its predictions for the gate and the
+  guards, is not counted. It runs only on the GPU, from a pushed commit with nothing of the code
+  modified or left out, which it records as it starts, one run at a time, and only where none of its
+  outputs is there yet: S2's gate is set once. It writes into a staging folder and moves the files
+  into place once every check has passed, `fits-S2.json` last.
+- **The timing's fits.** `timing.json` names each fit it times by its file and that file's SHA-256:
+  S0's and S1's in `fits/`, and `fits-S2.json`, which names its members' SHA-256s. A fit's file that
+  is not the same after the timing as before it stops the timing before `timing.json` is written.
+- **What the numbers refuse.** `judge.py` reads the manifest's design and flow as it reads any
+  number (finite, written in decimal, the Reynolds number above zero), with m and p empty exactly
+  for the 230xx cases, whose mean line the designation fixes. It refuses a file that lacks a column
+  it reads, a `manifest-caps.csv` whose cases are not the manifest's in its order, a re-run row that
+  is no candidate's solve or whose design (m, p, t, α and Re) is not that candidate's, and a record
+  of a search that prereg.md does not run (a gated search whose surrogate's gate file has a gate on
+  neither lift nor drag), even when it is the only record there. These only refuse files; a file it
+  reads is worked out as before.

@@ -203,6 +203,30 @@ def test_question_2_beats_the_coarse_grid_when_every_case_s_error_is_smaller():
     assert found.hypothesis == "not supported"
 
 
+def test_two_candidates_0_001_apart_in_a_scaled_input_take_one_solve():
+    # 0.001 exactly in m: one design. A little more: two.
+    designs = np.array([[0.0, 0.5, 0.5, 0.5, 0.5], [0.001, 0.5, 0.5, 0.5, 0.5]])
+    assert judge.solves(designs) == [0, 0]
+    designs[1, 0] = 0.0011
+    assert judge.solves(designs) == [0, 1]
+
+
+def test_question_2_s_scatter_needs_two_cases_with_phi_ext_and_no_more():
+    # Two cases with phi_ext: e_S 1 and 3 steps (sd sqrt(2)), e_C 4 and 6 (sd sqrt(2) too).
+    phi_ext = STEP * np.array([100.0, -50.0, np.nan])
+    predicted, coarse = errors_about(phi_ext, [1, 3, 0], [4, 6, 0])
+    predicted[2], coarse[2] = 0.5, 0.4
+    found = judge.question2(predicted, coarse, phi_ext)
+    assert (found.cases, found.left_out) == (2, 1)
+    assert found.sd_surrogate == pytest.approx(math.sqrt(2.0) * STEP)
+    assert found.sd_grid == pytest.approx(math.sqrt(2.0) * STEP)
+    assert found.sd_difference.value == pytest.approx(0.0, abs=1e-15)
+    # One: no standard deviation with ddof = 1, and so no scatter's difference.
+    one = judge.question2(predicted[:1], coarse[:1], phi_ext[:1])
+    assert (one.sd_surrogate, one.sd_grid, one.sd_difference.value) == (None, None, None)
+    assert (one.sd_difference.cases, one.sd_difference.left_out) == (1, 0)
+
+
 def test_question_2_is_worse_when_every_case_s_error_is_larger():
     phi_ext = STEP * np.array([100.0, -50.0, 30.0, 200.0, -80.0])
     predicted, coarse = errors_about(phi_ext, [5, 7, 6, 5, 8], [4, 6, 5, 3, 7])

@@ -29,13 +29,17 @@ It reads, under the repository's root:
   re-runs (``rerun/manifest.csv``: a row for every solve, in the dataset manifest's columns,
   named by its candidate, its fine values empty where the solve failed).
 
-A value a file must hold and does not is refused: an empty cell, a number that is not finite or
-not written in decimal, a U_num or a drag that is not above zero, a spread, ratio, time or field
-error below zero, a flag that is not True or False, a column, a JSON number, a ``candidates.csv``
-that is not what the runs' records give, or a solve with two re-run rows. A file that is not there
-yet leaves its numbers out, and ``missing`` in the output names it; a run's record too, whose
-search then gives no count. It writes ``results.json`` beside this file. It reads every judged
-set's labels, so it runs only after the freeze (prereg, "The freeze").
+A value a file must hold and does not is refused: an empty cell, a number that is not finite or not
+written in decimal, a U_num or a drag that is not above zero, a spread, ratio, time or field error
+below zero, a flag that is not True or False, a column, a JSON number, a case whose m and p are
+there or not against its family (empty exactly for the 230xx cases), a ``candidates.csv`` that is
+not what the runs' records give, a solve with two re-run rows, a re-run row that is no solve's or
+whose design is not its candidate's, a ``manifest-caps.csv`` that is not the manifest's cases, or a
+record of a gated search whose surrogate's gate file has a gate on neither lift nor drag (a search
+prereg.md does not run). A file that is not there yet leaves its numbers out, and ``missing`` in the
+output names it; a run's record too, whose search then gives no count. It writes ``results.json``
+beside this file. It reads every judged set's labels, so it runs only after the freeze (prereg, "The
+freeze").
 
 Usage: uv run python studies/surrogates/judge.py
 """
@@ -81,6 +85,24 @@ FIELDS = ("box_u", "box_v", "box_p", "box_nut", "surface_p", "surface_tau_x", "s
 POPULATIONS = ("all", "unflagged")
 #: A number as a cell holds it, in decimal as Python writes a float: no space, underscore or word.
 DECIMAL = re.compile(r"[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?")
+#: The columns of a case's design and flow (m and p empty together for the 230xx cases).
+DESIGN = ("m", "p", "t", "alpha_deg", "reynolds")
+#: The columns read from a case's row: of the dataset's manifest, of a re-run's row and of the
+#: manifest at the caps.
+LABELS = tuple(
+    f"{q}_{column}"
+    for q in QUANTITIES
+    for column in ("fine", "u_num", "fine_u_it_ratio", "fine_tail_ratio")
+)
+MANIFEST = (
+    *("name", "set", "family", "flagged", *DESIGN, "core_seconds", *LABELS),
+    *(f"{q}_{level}" for q in QUANTITIES for level in ("coarse", "medium", "phi_ext")),
+    *("Cm_fine", "Cm_u_num"),
+)
+RERUN = ("name", "flagged", *DESIGN, *LABELS)
+#: The section families, and the one whose mean line its designation fixes (no m or p).
+FAMILIES = ("4-digit", "230xx")
+CAPS = ("name", "core_seconds")
 
 Json = dict[str, Any]
 
@@ -144,6 +166,25 @@ def amount(found: object, key: str, where: str) -> float:
     return float(value)
 
 
+def designs(rows: list[dict[str, str]]) -> Array:
+    """``scalar.inputs`` of rows whose design and flow are finite numbers written in decimal, the
+    Reynolds number above zero; m and p empty exactly where a row's family is 230xx, whose mean
+    line its designation fixes."""
+    for row in rows:
+        if row["family"] not in FAMILIES:
+            raise ValueError(f"{row['name']}: family {row['family']!r}, not one of {FAMILIES}")
+        for key in DESIGN:
+            if key in ("m", "p") and row["family"] == "230xx":
+                if row[key] != "":
+                    raise ValueError(
+                        f"{row['name']} {key}: {row[key]!r}, where a 230xx case has none"
+                    )
+                continue
+            low = 0.0 if key == "reynolds" else -math.inf
+            number(row[key], f"{row['name']} {key}", low=low, above=key == "reynolds")
+    return scalar.inputs(rows)
+
+
 def truth(rows: list[dict[str, str]], name: str) -> Mask:
     """A column of flags, each True or False."""
     for row in rows:
@@ -182,8 +223,11 @@ class Inputs:
         self.root = root
         self.here = root / "studies" / "surrogates"
         dataset = root / "studies" / "dataset"
-        self.rows = read_csv(dataset / "manifest.csv")
-        self.caps = read_csv(dataset / "manifest-caps.csv")
+        self.rows = read_csv(dataset / "manifest.csv", MANIFEST)
+        self.caps = read_csv(dataset / "manifest-caps.csv", CAPS)
+        if [row["name"] for row in self.caps] != [row["name"] for row in self.rows]:
+            raise ValueError("manifest-caps.csv: not the manifest's cases, in its order")
+        designs(self.rows)
         self.train = [row for row in self.rows if row["set"] == "train"]
         self.judged = [row for row in self.rows if row["set"] in JUDGED]
         self.names = [row["name"] for row in self.judged]
@@ -368,7 +412,17 @@ def runs(inputs: Inputs) -> dict[tuple[str, str], dict[int, Json | None]] | None
     its surrogate's gate file's for a gated one; a gated run whose gate file is not there to check
     it by is refused too."""
     folder = inputs.here / "search"
-    names = [f"{s}-{kind}-{seed}" for s, kind in searched(inputs) for seed in search.SEEDS]
+    run = searched(inputs)
+    # A record of a search that is not run (a gated search, its gates there with neither a gate on
+    # lift nor on drag) is refused, not left out, whatever else is there.
+    for surrogate, kind in search.SEARCHES:
+        if (surrogate, kind) in run:
+            continue
+        for seed in search.SEEDS:
+            path = folder / f"{surrogate}-{kind}-{seed}.json"
+            if path.exists():
+                raise ValueError(f"search/{path.name}: a run of a search prereg.md does not run")
+    names = [f"{s}-{kind}-{seed}" for s, kind in run for seed in search.SEEDS]
     if not any((folder / f"{name}.json").exists() for name in names):
         return None
     out: dict[tuple[str, str], dict[int, Json | None]] = {}
@@ -424,15 +478,27 @@ def question4(inputs: Inputs) -> Json | None:
     reruns = inputs.here / "rerun" / "manifest.csv"
     solved: dict[str, dict[str, str]] | None = None
     if reruns.exists():
-        rows = read_csv(reruns)
-        given = [row["name"] for row in rows]
-        repeated = sorted({name for name in given if given.count(name) > 1})
+        rows = read_csv(reruns, RERUN)
+        listed = [row["name"] for row in rows]
+        repeated = sorted({name for name in listed if listed.count(name) > 1})
         if repeated:
             raise ValueError(f"rerun/manifest.csv: two rows for {', '.join(repeated)}")
         solved = {row["name"]: row for row in rows}
         unsolved = sorted({row["solve"] for row in candidates} - solved.keys())
         if unsolved:
             raise ValueError(f"rerun/manifest.csv: no row for the solve of {', '.join(unsolved)}")
+        # Each row is a solve's: of a candidate that takes its own, and of its design.
+        by_name = {row["name"]: row for row in candidates}
+        for name, row in solved.items():
+            if name not in {found["solve"] for found in candidates}:
+                raise ValueError(f"rerun/manifest.csv: a row for {name}, which no solve is")
+            for key in DESIGN:
+                given = number(row[key], f"rerun/manifest.csv {name} {key}")
+                if given != number(by_name[name][key], f"search/candidates.csv {name} {key}"):
+                    raise ValueError(
+                        f"rerun/manifest.csv: {name}'s {key} is {row[key]}, not its candidate's"
+                        f" {by_name[name][key]}"
+                    )
     else:
         inputs.missing["question 4's re-runs"] = "rerun/manifest.csv"
     # Every fine-trained surrogate's predictions of every candidate, reported beside it.

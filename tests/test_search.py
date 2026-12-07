@@ -56,6 +56,24 @@ def test_the_search_finds_a_known_optimum_and_logs_every_design_it_tried():
     assert candidate.f == found.result.best
 
 
+def test_the_candidate_is_the_call_at_the_optimiser_s_result_where_other_calls_tie_its_f():
+    # A plateau: L/D 100 wherever m > 0.04, so many calls tie the best f. The candidate is the
+    # call at the design the optimiser returns, not the first call of that f.
+    def plateau(design: np.ndarray) -> search.Prediction:
+        return search.Prediction(1.0, 0.01 if design[0] > 0.04 else 0.02, 0.0, 0.0, 0.0)
+
+    def f(x: np.ndarray) -> float:
+        prediction = plateau(x)
+        return -prediction.cl / prediction.cd
+
+    found = search.run(plateau, seed=0)
+    assert found.result is not None and found.result.candidate is not None
+    optimum: Any = differential_evolution(f, search.BOUNDS, rng=0)
+    assert found.result.candidate.design == tuple(float(v) for v in optimum.x)
+    first = next(call for call in found.calls if call.f == found.result.best)
+    assert first.design != found.result.candidate.design  # the rule the test separates
+
+
 def test_a_run_is_scipy_s_differential_evolution_with_its_defaults_and_the_seed_as_rng():
     # The prereg's words: differential_evolution(f, bounds, rng=seed), its other settings the
     # defaults, bounds in the order m, p, t, alpha.
@@ -206,8 +224,19 @@ def test_a_run_is_written_once_with_its_log_of_every_call_and_its_candidate(tmp_
     # seed and gate, the same fit and versions, the same call and box, and its logs with every
     # call.
     assert search.write_run(tmp_path, "S9-plain-0", unused, 0, None, about) == record
+    # A start that finds the run's journal of attempts left beside its record (the process ended
+    # between the two) removes it, and keeps the run.
+    (tmp_path / "S9-plain-0.attempts.json").write_text(json.dumps(found["attempts"]))
+    assert search.write_run(tmp_path, "S9-plain-0", unused, 0, None, about) == record
+    assert not (tmp_path / "S9-plain-0.attempts.json").exists()
     with pytest.raises(ValueError, match="seed"):
         search.write_run(tmp_path, "S9-plain-0", unused, 1, None, about)
+    # Another run's record under this one's name, of the same seed, is refused.
+    other = tmp_path / "S9-plain-1.json"
+    other.write_text(path.read_text())
+    with pytest.raises(ValueError, match="S9-plain-1.json: written for another name or seed"):
+        search.write_run(tmp_path, "S9-plain-1", unused, 0, None, about)
+    other.unlink()
     with pytest.raises(ValueError, match="gate"):
         gates = {"Cl": Gate(0.4, 0.0), "Cd": None}
         search.write_run(tmp_path, "S9-plain-0", unused, 0, gates, about)
@@ -222,7 +251,11 @@ def test_a_run_is_written_once_with_its_log_of_every_call_and_its_candidate(tmp_
             search.write_run(tmp_path, "S9-plain-0", unused, 0, None, about)
     path.write_text(json.dumps(found))
     logged = tmp_path / attempt["log"]
-    logged.write_text(logged.read_text().split("\n", 1)[0] + "\n")  # its header alone
+    header, calls = logged.read_text().split("\n", 1)
+    logged.write_text(header.replace("Cl", "Cd") + "\n" + calls)  # every call, under another header
+    with pytest.raises(ValueError, match="lacks a header"):
+        search.write_run(tmp_path, "S9-plain-0", unused, 0, None, about)
+    logged.write_text(header + "\n")  # its header alone
     with pytest.raises(ValueError, match="every call"):
         search.write_run(tmp_path, "S9-plain-0", unused, 0, None, about)
     logged.unlink()

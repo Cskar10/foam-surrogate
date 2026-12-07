@@ -15,11 +15,13 @@ from before the surrogates are built there; so the process's CPU time, a predict
 is one core's. On the GPU they are the wall time from the call to its result, the GPU waited for
 at both ends, S2's grid and inputs built on the CPU as part of each; the CPU's timing comes
 first, before anything starts on the GPU. S0 runs on the CPU only, and S1 on the GPU only for
-this timing. The surrogates are built from their committed files (``fits/``, ``fits-S2.json`` and
-S2's members) before they are timed. Only the training and validation rows that head the manifest
-are read. It starts only from a commit that is pushed, with no tracked file modified and no file of
-the code left out of git (``guard.unready``), as the searches do, and records that commit and the
-core the CPU's timing ran on.
+this timing. The surrogates are built from their fits' files (``FITS``: S0's and S1's in ``fits/``,
+and ``fits-S2.json``, which names each of S2's members by its SHA-256) before they are timed, and
+``timing.json`` names each file with its SHA-256; it is not written if one of them is not the same
+after the timing as before it. Only the training and validation rows that head the manifest are
+read. It starts only from a commit that is pushed, with no tracked file modified and no file of the
+code left out of git (``guard.unready``), as the searches do, and records that commit and the core
+the CPU's timing ran on.
 
 Usage: uv run --extra ml python studies/surrogates/timing.py   # with nothing else on the GPU
 """
@@ -57,6 +59,12 @@ from foam_surrogate.runner import cpu_model
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 OUT = HERE / "timing.json"
+#: Each surrogate's fit, as the timing builds it: the file it is read from, in the repository.
+FITS = {
+    "S0": "studies/surrogates/fits/s0-fine-500.json",
+    "S1": "studies/surrogates/fits/s1-fine-500.pt",
+    "S2": "studies/surrogates/fits-S2.json",
+}
 #: The clock of a prediction on the CPU: this process's CPU time.
 CPU_CLOCK: Callable[[], float] = time.process_time
 RULE = (
@@ -149,7 +157,7 @@ class S0:
         raw = scalar.inputs(train)
         self.scale = scalar.Scaling.of(raw)
         x, y = self.scale(raw), fit.labels(train, "fine")
-        record = json.loads((fit.FITS / "s0-fine-500.json").read_text())
+        record = json.loads((REPO / FITS["S0"]).read_text())
         self.gps: list[Any] = []
         for column, quantity in enumerate(scalar.QUANTITIES):
             fixed = fit.kernel().clone_with_theta(np.array(record[quantity]["theta"]))
@@ -168,7 +176,7 @@ class S1:
     def __init__(self, device: torch.device) -> None:
         train, _ = fit.read()
         self.scale = scalar.Scaling.of(scalar.inputs(train))
-        self.s1 = fit.S1.load(fit.FITS / "s1-fine-500.pt")
+        self.s1 = fit.S1.load(REPO / FITS["S1"])
         self.nets = [net.to(device) for net in self.s1.nets]
         self.device = device
 
@@ -183,7 +191,7 @@ class S2:
     """S2 on ``device``, as the search reads it, predicting a case from its design and set-up."""
 
     def __init__(self, device: torch.device) -> None:
-        self.s2 = search.S2Search(search.REPO / search.FITS["S2"], search.MEMBERS, device)
+        self.s2 = search.S2Search(REPO / FITS["S2"], search.MEMBERS, device)
 
     def __call__(self, row: Mapping[str, str]) -> object:
         design = np.array([float(row[name]) for name in ("m", "p", "t", "alpha_deg")])
@@ -227,6 +235,10 @@ def main() -> None:
         "rule": RULE,
         "cases": [row["name"] for row in rows],
         "code": guard.code_version(REPO, search.SOURCES),
+        "fits": {
+            surrogate: {"file": name, "sha256": fit.sha256(REPO / name)}
+            for surrogate, name in FITS.items()
+        },
     }
 
     def measure(where: str, clock: Callable[[], float]) -> None:
@@ -242,6 +254,10 @@ def main() -> None:
     with one_core() as core:
         measure("cpu", CPU_CLOCK)
     measure("gpu", gpu_clock(device))
+    # The fits' files as they were when it began: one that is not the same now is refused.
+    for surrogate, name in FITS.items():
+        if fit.sha256(REPO / name) != out["fits"][surrogate]["sha256"]:
+            raise SystemExit(f"{surrogate}'s fit {name} changed while it was timed")
     out["environment"] = environment(device) | {"cpu_core": core}
     OUT.write_text(json.dumps(out, indent=2, allow_nan=False) + "\n")
     print(f"wrote {OUT}", flush=True)

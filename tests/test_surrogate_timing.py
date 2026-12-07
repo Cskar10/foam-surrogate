@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import contextlib
 import csv
+import hashlib
 import importlib.util
 import json
 import math
@@ -102,6 +103,21 @@ def test_each_surrogate_is_timed_on_one_cpu_core_with_one_thread_and_on_the_gpu_
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     module, judge = script(), script("judge")
+    # The fits it builds the surrogates from, made up in a made-up repository.
+    repo = tmp_path / "repo"
+    fitted: dict[str, bytes] = {}
+    for surrogate, name in module.FITS.items():
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        fitted[name] = f"{surrogate}'s fit\n".encode()
+        (repo / name).write_bytes(fitted[name])
+    monkeypatch.setattr(module, "REPO", repo)
+    versions: list[tuple[object, ...]] = []
+
+    def code_version(*args: object) -> dict[str, Any]:
+        versions.append(args)
+        return {"commit": "f" * 40, "modified": False}
+
+    monkeypatch.setattr(module.guard, "code_version", code_version)
     # Two threads of each and every core to start from, so that one of each is the code's; and
     # a thread started before, as a library's pool is, that may run on every core.
     held = torch.get_num_threads()
@@ -181,11 +197,22 @@ def test_each_surrogate_is_timed_on_one_cpu_core_with_one_thread_and_on_the_gpu_
             assert judge.amount(found, "gpu_seconds_per_prediction", "timing.json") == 4.0
         else:
             assert "gpu_seconds_per_prediction" not in found
-    assert written["code"]["commit"] and isinstance(written["code"]["modified"], bool)
     assert math.isfinite(written["S2"]["gpu_seconds_per_prediction"])
-    # From a commit that is pushed, with nothing of the code modified; and on the core it names.
-    assert asked == [(module.REPO, module.search.SOURCES)]
+    # From a commit that is pushed, with nothing of the code modified, which it names; and on the
+    # core it names.
+    assert asked == versions == [(repo, module.search.SOURCES)]
+    assert written["code"] == {"commit": "f" * 40, "modified": False}
     assert written["environment"]["cpu_core"] == first
+    # And each fit it times, by its file and that file's SHA-256 (S2's names its members').
+    assert written["fits"] == {
+        surrogate: {"file": name, "sha256": hashlib.sha256(fitted[name]).hexdigest()}
+        for surrogate, name in module.FITS.items()
+    }
+    assert module.FITS == {
+        "S0": "studies/surrogates/fits/s0-fine-500.json",
+        "S1": "studies/surrogates/fits/s1-fine-500.pt",
+        "S2": "studies/surrogates/fits-S2.json",
+    }
 
 
 def test_the_timing_starts_only_from_a_pushed_commit_with_nothing_of_its_code_modified(
@@ -350,3 +377,50 @@ def test_the_timed_s0_and_s1_predict_a_validation_case_as_their_fits_did():
                 float(found[f"S1_{quantity}_sigma"]), rel=1e-3, abs=1e-9
             )
     limits.restore_original_limits()
+
+
+@pytest.mark.parametrize("replaced", ["S0", "S1", "S2"])
+def test_a_fit_s_file_changed_while_it_is_timed_stops_the_timing_before_it_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, replaced: str
+):
+    module = script()
+    repo = tmp_path / "repo"
+    for surrogate, name in module.FITS.items():
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_text(f"{surrogate}'s fit\n")
+    monkeypatch.setattr(module, "REPO", repo)
+    clocks = {"cpu": Clock(), "gpu": Clock()}
+
+    def unready(*args: object) -> list[str]:
+        return []
+
+    def code_version(*args: object) -> dict[str, Any]:
+        return {"commit": "f" * 40, "modified": False}
+
+    def predictors(where: str, device: Any) -> dict[str, Any]:
+        if where == "gpu":  # a fit replaced between the CPU's timing and the GPU's
+            (repo / module.FITS[replaced]).write_text("another fit\n")
+        surrogates = ("S0", "S1", "S2") if where == "cpu" else ("S1", "S2")
+        return {s: made_up(clocks[where], []) for s in surrogates}
+
+    def gpu() -> Any:
+        return torch.device("cpu")
+
+    def gpu_clock(device: object) -> Clock:
+        return clocks["gpu"]
+
+    def read() -> tuple[list[dict[str, str]], list[dict[str, str]]]:
+        return [], ROWS
+
+    monkeypatch.setattr(module.guard, "unready", unready)
+    monkeypatch.setattr(module.guard, "code_version", code_version)
+    monkeypatch.setattr(module, "predictors", predictors)
+    monkeypatch.setattr(module, "gpu", gpu)
+    monkeypatch.setattr(module, "CPU_CLOCK", clocks["cpu"])
+    monkeypatch.setattr(module, "gpu_clock", gpu_clock)
+    monkeypatch.setattr(module.fit, "read", read)
+    monkeypatch.setattr(module, "OUT", tmp_path / "timing.json")
+    changed = f"{replaced}'s fit {module.FITS[replaced]} changed while it was timed"
+    with pytest.raises(SystemExit, match=changed):
+        module.main()
+    assert not (tmp_path / "timing.json").exists()
