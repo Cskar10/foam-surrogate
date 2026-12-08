@@ -1,0 +1,157 @@
+{
+  "members": [
+    {
+      "member": 0,
+      "file": "member-0/member.pt",
+      "sha256": "1f572511c9c39b1077f3cca3501a6e2e2f1bb7944507a8a827059c4bb47f41b7"
+    },
+    {
+      "member": 1,
+      "file": "member-1/member.pt",
+      "sha256": "632c8476b6068a1369637392d195f22fcdaa886d088d57908295d43ac58b2555"
+    },
+    {
+      "member": 2,
+      "file": "member-2/member.pt",
+      "sha256": "0f616b81e21b6ddc5e4f466d8575138e8344fab0d40cf53c81f29ec56361acc3"
+    },
+    {
+      "member": 3,
+      "file": "member-3/member.pt",
+      "sha256": "995ebe0c4452f29022977d0e6c9f76552b73ce7910eeeab2cd48ac67d574f92b"
+    },
+    {
+      "member": 4,
+      "file": "member-4/member.pt",
+      "sha256": "60f5c20f4b17c17cd387a69dda4bdcc7790af38714ba9d88fd1dd5f9312a1aab"
+    }
+  ],
+  "recipe": {
+    "box": "airfrans",
+    "cells": 32768,
+    "epochs": 400,
+    "lr": 0.001,
+    "precision": "bf16"
+  },
+  "size": {
+    "n_layers": 8,
+    "n_hidden": 256,
+    "n_head": 8,
+    "slice_num": 32,
+    "mlp_ratio": 2
+  },
+  "scaling": {
+    "inputs": {
+      "mean": [
+        0.72509634012953,
+        0.00117042943466431,
+        0.20763421306998492,
+        0.996150589555734,
+        0.05221031148327922,
+        6.582393092688207,
+        -0.0003343264589820811,
+        -0.00011443018611347339,
+        0.0034634763831433357
+      ],
+      "std": [
+        0.6303517320066321,
+        0.29039112047364946,
+        0.4269017076315281,
+        0.004299138051486395,
+        0.0702823138245074,
+        0.13360064692129278,
+        0.022746078045948626,
+        0.05427676711301857,
+        0.05874930394895532
+      ]
+    },
+    "cells": {
+      "mean": [
+        0.7140649138620089,
+        0.04324043373806223,
+        -0.008742204473285393,
+        1.2630343978997575e-05
+      ],
+      "std": [
+        0.3592714078296295,
+        0.26098679671955827,
+        0.2596481070982181,
+        2.6651095589064038e-05
+      ]
+    },
+    "faces": {
+      "mean": [
+        -0.05220156295887178,
+        -0.0013468919042822322,
+        -0.00041074068216112136
+      ],
+      "std": [
+        0.3659146773129814,
+        0.001363130122431513,
+        0.002129308321148018
+      ]
+    }
+  },
+  "folder": "studies/surrogates/build/s2/members",
+  "search": {
+    "file": "studies/surrogates/search-S2.json",
+    "sha256": "d407b0f3c2874ce745e93da72aedb6d1f97a1462b9102b2dd7a3eb686e54481f"
+  },
+  "trained": {
+    "commit": "e88d7aaf241f21e379e40cb5494cc2fd9ecae6ba",
+    "members.json": "e524d31b3d9003b639a5d36b1778bcc0127889915bb251bdb307405a86eefedd",
+    "run.json": "e364552656ae7864f1686f087b840b567b75f4c6685498c097ada1fd8158b148"
+  },
+  "cost": {
+    "S2_cpu_seconds": 75267.9,
+    "S2_gpu_seconds": 72443.75573770999,
+    "search": {
+      "attempts": 1,
+      "cpu_seconds": 45888.22,
+      "wall_seconds": 14133.503118613,
+      "gpu_seconds": 14133.503118613
+    },
+    "members": {
+      "attempts": 2,
+      "cpu_seconds": 29379.68,
+      "wall_seconds": 58310.252619096995,
+      "gpu_seconds": 58310.252619096995
+    },
+    "note": "The CPU and GPU time that made S2, which the break-even's C_up adds (prereg.md, 'Also reported', and its entries of 3 and 4 December): the recipe search's invocations, its tuning, and the members' run, its training; each the process's CPU time with its workers', and its wall time on the GPU as GPU time. This run's own time, the gate's validation predictions and the guards', is not counted."
+  },
+  "guards": {
+    "file": "studies/surrogates/guards-S2.pt",
+    "sha256": "a27e732bf0681e7ea8a85594b4c77c901fb575f6e242e3d855d3c97a31f71f7a",
+    "constructor": "OODGuard(buffer_size=500, geometry_embed_dim=256, knn_k=10, sensitivity=1.5)",
+    "device": "cpu",
+    "thresholds": [
+      0.04826528951525688,
+      0.06232480704784393,
+      0.05424581468105316,
+      0.0459505170583725,
+      0.05889531224966049
+    ],
+    "threshold": 0.05393634811043739
+  },
+  "code": {
+    "commit": "76676903879c62e6bdacfc67f35ea7e3db067529",
+    "modified": false
+  },
+  "environment": {
+    "device": "cuda",
+    "gpu": "NVIDIA GeForce RTX 5090 Laptop GPU",
+    "driver": "620.70.10",
+    "cpu": "Intel(R) Core(TM) Ultra 9 290HX Plus",
+    "python": "3.12.13",
+    "numpy": "2.5.4",
+    "scipy": "1.18.1",
+    "torch": "2.15.0+cu132",
+    "cuda": "13.2",
+    "physicsnemo": "2.2.2",
+    "threads": 8
+  },
+  "run": {
+    "cpu_seconds": 647.7,
+    "wall_seconds": 557.1
+  }
+}
