@@ -17,6 +17,7 @@ import os
 import shutil
 import sys
 from collections.abc import Callable
+from itertools import pairwise
 from pathlib import Path
 from types import ModuleType
 from typing import Any, NamedTuple
@@ -970,18 +971,17 @@ def figure_script() -> ModuleType:
     return module
 
 
-def test_the_figure_draws_the_cfd_s2_their_difference_and_cp_along_the_section(tmp_path: Path):
-    pytest.importorskip("matplotlib")
-    figure = figure_script()
-    # A made-up ellipse of a section, and points around it outside it.
+def made_up_shown(figure: ModuleType, low: float = 0.0, span: float = 1.0) -> Any:
+    """A made-up ellipse of a section and points around it outside it, with the CFD's Cp in the box
+    from about ``low`` to ``low + span``."""
     angle = np.linspace(0.0, 2.0 * np.pi, 120, endpoint=False)
     faces = np.column_stack([0.5 + 0.5 * np.cos(angle), 0.06 * np.sin(angle)])
     grid = np.stack(np.meshgrid(np.linspace(-0.4, 1.4, 90), np.linspace(-0.5, 0.5, 60)), axis=-1)
     cells = grid.reshape(-1, 2)
     cells = cells[((cells[:, 0] - 0.5) / 0.5) ** 2 + (cells[:, 1] / 0.06) ** 2 > 1.0]
-    cfd = 1.0 - np.exp(-((cells[:, 0] - 0.2) ** 2 + cells[:, 1] ** 2) * 8.0)
+    cfd = low + span * (1.0 - np.exp(-((cells[:, 0] - 0.2) ** 2 + cells[:, 1] ** 2) * 8.0))
     cp = -np.sin(angle)
-    shown = figure.Shown(
+    return figure.Shown(
         title="made up",
         cells=cells,
         cfd=cfd,
@@ -991,6 +991,33 @@ def test_the_figure_draws_the_cfd_s2_their_difference_and_cp_along_the_section(t
         s2_faces=cp * 0.98,
         members=np.stack([cp * (0.96 + 0.01 * m) for m in range(5)]),
     )
+
+
+def test_the_figure_draws_the_cfd_s2_their_difference_and_cp_along_the_section(tmp_path: Path):
+    pytest.importorskip("matplotlib")
+    figure = figure_script()
     out = tmp_path / "figure.png"
-    figure.draw(shown, out)
+    figure.draw(made_up_shown(figure), out)
     assert out.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_the_figure_s_colour_bars_carry_a_few_tick_labels_that_do_not_overlap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    pytest.importorskip("matplotlib")
+    figure = figure_script()
+    drawn: list[Any] = []
+    monkeypatch.setattr(figure.plt, "close", drawn.append)  # the figure kept, to be read
+    # Bounds like a real case's (test-109's Cp in the box ran from about -2.24 to 0.87), so that
+    # the contour levels between them have long decimals.
+    figure.draw(made_up_shown(figure, low=-2.2417, span=3.113), tmp_path / "figure.png")
+    (fig,) = drawn
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    bars = [ax for ax in fig.axes if ax.get_label() == "<colorbar>"]
+    assert len(bars) == 3
+    for bar in bars:
+        labels = [text for text in bar.get_xticklabels() if text.get_visible() and text.get_text()]
+        spans = sorted((box.x0, box.x1) for box in (t.get_window_extent(renderer) for t in labels))
+        assert 3 <= len(spans) <= 7, [text.get_text() for text in labels]
+        assert all(right < left for (_, right), (left, _) in pairwise(spans)), spans

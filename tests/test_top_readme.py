@@ -3,22 +3,41 @@
 from __future__ import annotations
 
 import csv
+import importlib.util
 import json
 import math
 import re
 import statistics
+import sys
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
 from foam_surrogate.readme import numbers, unbacked, where
+from foam_surrogate.scalar import DRAG_TOLERANCE, LIFT_TOLERANCE
 
 ROOT = Path(__file__).resolve().parent.parent
 DATASET = ROOT / "studies" / "dataset"
+SURROGATES = ROOT / "studies" / "surrogates"
 #: Names that carry digits, set apart by a space or a hyphen, but are not numbers.
 NAMES = ("NACA 0012", "NACA 4-digit", "NACA 230")
+
+
+def table_script() -> ModuleType:
+    """``studies/surrogates/table.py``, which writes the first table from ``results.json``."""
+    spec = importlib.util.spec_from_file_location("surrogates_table", SURROGATES / "table.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def results() -> dict[str, object]:
+    return json.loads((SURROGATES / "results.json").read_text())
 
 
 def rows(name: str) -> list[dict[str, str]]:
@@ -33,7 +52,8 @@ def way(deviation: float) -> str:
 
 def claims() -> dict[str, list[str]]:
     """The sentences of each results section that carry a number, written from the committed
-    files: the manifests and their summary, the NACA 0012 check and the timing study's size."""
+    files: the surrogates' results and tolerances, the manifests and their summary, the NACA 0012
+    check and the timing study's size."""
     counts = json.loads((DATASET / "summary.json").read_text())
     sets = counts["sets"]
     final, caps = rows("manifest.csv"), rows("manifest-caps.csv")
@@ -58,8 +78,14 @@ def claims() -> dict[str, list[str]]:
     ran_on = math.fsum(took(r, level) for r in final for level in r["ran_on"].split())
     (cpu,) = {r["cpu"] for r in [*caps, *final]}
     (out,) = {sets[name]["cases"] for name in ("thick", "high-alpha", "230xx")}
+    first = table_script()
     return {
         "The result so far": [
+            f"within {LIFT_TOLERANCE:g} in lift and {DRAG_TOLERANCE:.0%} of the fine grid's value "
+            "in drag",
+            first.START,
+            *first.HEADER,
+            *first.rows(results()),
             f"The dataset holds {counts['cases']} cases: {families['4-digit']} NACA 4-digit "
             f"sections and {families['230xx']} of the NACA 230 series",
             f"{sets['train']['cases']} are for training, {sets['validation']['cases']} for "
@@ -171,3 +197,18 @@ def test_emphasis_does_not_change_a_claim():
     for claim in number_claims(at_end=True):
         edited = readme_with(lambda text: re.sub(r"(\S+)$", r"**\1**", text), claim)
         assert problems(edited) == [], claim
+
+
+def test_the_readme_holds_the_first_table_as_table_py_writes_it_from_the_committed_results():
+    readme = (ROOT / "README.md").read_text()
+    assert table_script().written(readme, results()) == readme
+
+
+def test_a_digit_changed_anywhere_in_the_first_table_is_caught():
+    readme = (ROOT / "README.md").read_text()
+    for row in table_script().rows(results()):
+        assert readme.count(row) == 1, row
+        for at, character in enumerate(row):
+            if character.isdigit():
+                changed = row[:at] + str((int(character) + 1) % 10) + row[at + 1 :]
+                assert problems(readme.replace(row, changed)) != [], changed

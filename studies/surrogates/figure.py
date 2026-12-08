@@ -26,7 +26,7 @@ import csv
 import io
 import json
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, cast
 
 import matplotlib
 
@@ -36,6 +36,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import predict  # noqa: E402  the judged predictions' script, beside this file
 from matplotlib.path import Path as Outline  # noqa: E402
+from matplotlib.ticker import MaxNLocator  # noqa: E402
 from matplotlib.tri import Triangulation  # noqa: E402
 
 from foam_surrogate import s2  # noqa: E402
@@ -88,8 +89,8 @@ def draw(shown: Shown, path: Path) -> None:
     levels = np.linspace(float(bounds[0]), float(bounds[1]), 41)
     difference = s2_cp - cfd
     reach = float(np.percentile(np.abs(difference), 99.0)) or 1e-12
-    fig = plt.figure(figsize=(13.0, 8.0), constrained_layout=True)
-    grid = fig.add_gridspec(2, 3)
+    fig = plt.figure(figsize=(13.0, 7.0), constrained_layout=True)
+    grid = fig.add_gridspec(2, 3, height_ratios=(1.0, 1.25))  # the fields' panels are wide
     panels = (
         (cfd, "CFD, fine grid", levels, "RdBu_r"),
         (s2_cp, "S2, the members' mean", levels, "RdBu_r"),
@@ -103,7 +104,11 @@ def draw(shown: Shown, path: Path) -> None:
         ax.set_ylim(y0, y1)
         ax.set_aspect("equal")
         ax.set_title(f"Cp: {title}")
-        fig.colorbar(filled, ax=ax, orientation="horizontal", shrink=0.9)
+        # A few round ticks within the levels: the levels' own, with their long decimals, overlap,
+        # and a tick in an end's triangle crowds the next.
+        ticks = cast(Array, MaxNLocator(nbins=5).tick_values(steps[0], steps[-1]))
+        ticks = ticks[(ticks >= steps[0]) & (ticks <= steps[-1])]
+        fig.colorbar(filled, ax=ax, orientation="horizontal", shrink=0.9, ticks=ticks)
     ax = fig.add_subplot(grid[1, :])
     along = shown.faces[:, 0]
     for k, member in enumerate(shown.members):

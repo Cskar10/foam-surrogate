@@ -1,0 +1,13 @@
+{
+  "code": {
+    "commit": "118840759d3a69630d764616a1f3ec0d9c666bc6",
+    "modified": false
+  },
+  "predictions": "50af9530097a0b910efa0592b761eedebcb401cc883c08c4ca0aed2f0ee1f523",
+  "file": "S2-fine-500-fields.csv",
+  "sha256": "11d479c9162a1816b02111d2e6ddfd9e76397f1f25259275aa113cfd2abcb6bb",
+  "run": {
+    "cpu_seconds": 270.1,
+    "wall_seconds": 186.5
+  }
+}

@@ -7,11 +7,31 @@ PhysicsNeMo Transolver) to judge them the way a CFD result is judged.
 
 ## The result so far
 
-The Gaussian process, the MLP ensemble and the Transolver's five members are fitted and frozen
-([studies/surrogates](studies/surrogates/README.md)), and none of them has yet predicted a case it
-is judged on: each does so once, as [the pre-registration](prereg.md) sets out. Before that, every
-case got its own grid study.
+The Gaussian process, the MLP ensemble and the Transolver's five members were fitted and frozen
+([studies/surrogates](studies/surrogates/README.md)), and then each predicted the cases it is
+judged on, once, as [the pre-registration](prereg.md) sets out. Its first question asks whether a
+surrogate's error E, the prediction less the fine grid's value, is bigger than the CFD's own error
+bar U, the case's numerical and iterative uncertainty combined: it is where the median of |E|/U
+over a set's cases exceeds one. On the test set, the errors of the Gaussian process and of the MLP
+ensemble are not bigger than the CFD's, in lift or in drag, and the Transolver's are bigger in
+both. The table counts the cases within 0.01 in lift and 2% of the fine grid's value in drag, the
+engineering tolerance, and those within U, of the cases that have one; the unflagged cases are the
+test cases whose lift and drag settled on every grid and have a U_num.
 
+<!-- question 1 on the test set, written by studies/surrogates/table.py -->
+| Surrogate | Quantity | Within the tolerance | Within U | Median \|E\|/U (95% interval) | Error bigger than the CFD's? | Unflagged cases: median, answer |
+|---|---|--:|--:|--:|---|---|
+| S0 (Gaussian process) | lift | 150 of 150 | 134 of 148 | 0.0701 (0.0458 to 0.0955) | not bigger | 0.0379 (0.0278 to 0.0508), not bigger |
+| S0 (Gaussian process) | drag | 150 of 150 | 146 of 150 | 0.0243 (0.0153 to 0.0295) | not bigger | 0.0112 (0.00838 to 0.0152), not bigger |
+| S1 (MLP ensemble) | lift | 150 of 150 | 100 of 148 | 0.471 (0.389 to 0.687) | not bigger | 0.345 (0.294 to 0.447), not bigger |
+| S1 (MLP ensemble) | drag | 150 of 150 | 149 of 150 | 0.0655 (0.0477 to 0.079) | not bigger | 0.0365 (0.0312 to 0.0498), not bigger |
+| S2 (Transolver ensemble) | lift | 150 of 150 | 58 of 148 | 1.36 (1.13 to 1.77) | bigger | 1.16 (0.97 to 1.49), bigger |
+| S2 (Transolver ensemble) | drag | 51 of 150 | 30 of 150 | 2.5 (2.13 to 2.99) | bigger | 2.27 (1.44 to 2.53), bigger |
+<!-- end of the table written by studies/surrogates/table.py -->
+
+![The Transolver against the CFD on its median test case](studies/surrogates/s2-fields.png)
+
+Before the surrogates, every case got its own grid study.
 The dataset holds 790 cases: 760 NACA 4-digit sections and 30 of the NACA 230 series, drawn over
 camber, its position, thickness, angle of attack and Reynolds number. 500 are for training, 50 for
 validation and 150 for testing, and three sets of 30 each take one input out of range: thicker
@@ -66,8 +86,8 @@ their own. Three of its sections are set beside this project's in
 What this project adds is a dataset across a family of shapes with a per-case error bar on its lift
 and drag wherever the grids converge, from a generator checked against TMR's grid-converged values,
 to be published openly: the per-case results are in the repository now (the manifest), and the
-meshes, fields and force histories go out with the dataset at release. The surrogates will then be
-judged against that error bar. Setinek et al. (arXiv 2610.17221) have already studied how best to
+meshes, fields and force histories go out with the dataset at release. The surrogates are judged
+against that error bar. Setinek et al. (arXiv 2610.17221) have already studied how best to
 mix coarse and fine training data on this kind of airfoil set, so that is not asked again here.
 
 ## Questions
