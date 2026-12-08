@@ -7,11 +7,10 @@ PhysicsNeMo Transolver) to judge them the way a CFD result is judged.
 
 ## The result so far
 
-The Gaussian process and the MLP ensemble are fitted
-([studies/surrogates](studies/surrogates/README.md)); the Transolver's recipe is chosen on the
-validation set, and its five members are trained next. None of them predicts
-a case it is judged on until all three are fitted and frozen, as [the pre-registration](prereg.md)
-sets out. Before that, every case got its own grid study.
+The Gaussian process, the MLP ensemble and the Transolver's five members are fitted and frozen
+([studies/surrogates](studies/surrogates/README.md)), and none of them has yet predicted a case it
+is judged on: each does so once, as [the pre-registration](prereg.md) sets out. Before that, every
+case got its own grid study.
 
 The dataset holds 790 cases: 760 NACA 4-digit sections and 30 of the NACA 230 series, drawn over
 camber, its position, thickness, angle of attack and Reynolds number. 500 are for training, 50 for

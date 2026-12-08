@@ -23,3 +23,5 @@ studies/surrogates/.staging-*/
 studies/surrogates/.fits-replaced/
 # So does studies/surrogates/s2gate.py, with S2's gate and fit.
 studies/surrogates/.s2gate-*/
+# And studies/surrogates/predict.py, with the judged predictions.
+studies/surrogates/.predict-*/

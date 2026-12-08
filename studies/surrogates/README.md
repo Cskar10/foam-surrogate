@@ -32,7 +32,7 @@ cases, from which the trust gate takes its thresholds. No case of the test, thic
 230xx set enters a fit or a prediction: `fit.py` parses only the training and validation rows that
 head the design and the manifest, checking each one's name and set, and stops there. Each
 surrogate predicts the judged sets once, after the freeze ([prereg.md](../../prereg.md), "The
-freeze"), which waits for S2.
+freeze"), with `predict.py` (below).
 
 ## Files
 
@@ -353,3 +353,72 @@ outputs is there yet: S2's gate is set once. A run stopped part-way leaves its s
 `tests/test_s2gate_study.py` runs it end to end on five tiny made-up members: the predictions, the
 gate by the rule, each guard against PhysicsNeMo's own and the flag on the members' mean, the fit's
 record, and its refusals.
+
+## The judged predictions, S2's field errors, the figure and the table
+
+```bash
+uv run --extra ml python studies/surrogates/predict.py predictions   # nothing else on the GPU
+```
+
+Then commit and push `predictions/` as it was written, and attach S2's five member files to a
+GitHub release at that commit. Only then:
+
+```bash
+uv run --extra ml python studies/surrogates/predict.py fields \
+  && uv run python studies/surrogates/judge.py \
+  && uv run --extra ml --group plots python studies/surrogates/figure.py \
+  && uv run python studies/surrogates/table.py
+```
+
+`predict.py predictions` makes the judged predictions once (prereg.md, "The freeze", and its
+8 December entry). Every fit predicts every judged case from its row of `design.csv`, which holds no
+label: S0 and S1, each with its six fits in `fits.json`, each judged set in one batch on the CPU as
+`fit.py` predicted the validation set; S2, from the members and guards `fits-S2.json` names, one
+case at a time on the GPU as `s2gate.py` predicted the validation cases, each member predicting a
+case once. Each fit's file, member and guard is read from bytes whose SHA-256 is the one its record
+names. Before any judged case, the same code predicts the 50 validation cases, and the run stops
+unless they are the frozen ones, to the bit: the fine-trained S0's and S1's means and spreads
+(`validation.csv`) and S2's members, means, spreads, scores and flags (`validation-S2.csv`). The
+other fits have no frozen validation predictions; the run ties them, like everything else it reads,
+to the freeze: it will not start unless the freeze (`aa6fa11`) is in HEAD and nothing it fixed that
+the predictions are made from (the code and its Python version, the data, the fits, gates and
+guards, the validation predictions) has changed since. It writes:
+
+- `predictions/`, one file per fit (`S0-fine-500.csv`, `S1-coarse-500.csv`, `S0-fine-064.csv`,
+  `S2-fine-500.csv` and so on): a row for every judged case in the manifest's order, with the
+  columns `judge.py` reads (above);
+- `predictions/predictions.json`: the commit, the freeze, the cases, each fit's file and SHA-256,
+  each file written and kept by its SHA-256, any prediction or kept field that is not finite, the
+  machine and the time;
+- `build/s2/predicted/`, outside git: for each test case, the members' mean at S2's points (u, v,
+  p and ν_t at the box cells, p and the wall shear stress's x and y at the faces) and each member's
+  at the faces, for the field errors and the figure.
+
+A case whose S2 latents are not all finite gets no OODGuard score (NaN) and no flag. A run stopped
+after its first judged prediction keeps its staging folder (`.predict-*`, with a
+`judged-predictions-started` file in it), and no later run predicts a judged case: each says what to
+do with what a stopped run left, and how to finish one that had written its record but was stopped
+before its folders were in place.
+
+`predict.py fields` starts only once `predictions/` is committed and pushed as it was written, each
+file by its SHA-256, and every kept prediction is the one `predictions.json` names; then it reads
+the test cases' solutions: for each case and field, the L2 norm of S − φ1 over S2's points over that
+of φ1 (`judge.relative_l2`), with S the kept mean and φ1 the case's fine level of record at the same
+points (`fields.load`). It writes `predictions/S2-fine-500-fields.csv`, which `judge.py` reads, and
+`predictions/fields.json`. Where a kept field is not finite (`predictions.json` names it), it
+refuses before it reads any solution. Each command runs from a pushed commit with nothing of the
+code modified, which it records as it starts, one at a time and once: it will not start where any of
+its outputs, or a staging folder left by a stopped run, is there.
+
+`figure.py` draws `s2-fields.png`: the CFD against S2 on the test case whose S2 error in the
+pressure in the box is the median of the 150 (the lower of the two middle cases, ties in the
+manifest's order), with the pressure coefficient around the section and along it, S2's members
+beside their mean. It reads the field errors only as `fields.json` names them (SHA-256), made from
+the committed predictions, a row for each test case in order. `table.py` writes question 1 on the
+test set for S0, S1 and S2 from `results.json` into the top README, between its two marker lines, a
+median near 1 to as many figures as show which side of 1 it lies on. `tests/test_predict_study.py`
+runs `predict.py` end to end on a made-up root (the gate's tiny members and a quick run of
+`fit.py`): every fit's predictions against `fit.py`'s and the members' own, each member called once
+a case, the validation check moved by one unit in a last place, the field errors on hand-worked
+arrays, the figure's Cp, and the scripts' refusals; `tests/test_table_study.py` checks the table on
+made-up results.

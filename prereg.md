@@ -799,3 +799,79 @@ unchanged from `e88d7aa`.
   of a search that prereg.md does not run (a gated search whose surrogate's gate file has a gate on
   neither lift nor drag), even when it is the only record there. These only refuse files; a file it
   reads is worked out as before.
+
+### 8 December 2026: the judged predictions, S2's field errors, the first table and the figure
+
+Set in the code that makes the judged predictions and works out S2's field errors
+(`studies/surrogates/predict.py`), draws the field figure (`figure.py`) and writes the top README's
+first table (`table.py`), written after the freeze (`aa6fa11`, pushed on 8 December) and tested on
+made-up fits and on the validation set, before any judged case is predicted. Neither this code nor
+its tests nor its author's probes read a judged label. Three older tests read the judged rows of
+the manifests, as they have since November, each to check numbers published from them, and none
+feeds a fit, a gate or a prediction: `tests/test_dataset_study.py` recounts both manifests'
+summaries; `tests/test_top_readme.py` works out the top README's numbers from every case of both,
+among them the medians and maxima of the lift's and drag's error bars; and `tests/test_prereg.py`
+the counts the pinned text gives of each set's flagged cases, of its cases without U_num or φ_ext,
+of the values without a u_it ratio and of the cases checked. No fit, rule or code of the freeze
+changes, and neither `judge.py` nor the searches read these files.
+
+- **One prediction of each judged case, from the freeze.** `predict.py predictions` runs only on the
+  GPU, from a pushed commit with nothing of the code modified, which it records as it starts, and
+  once. It will not start unless the freeze is in that commit and nothing it fixed that the
+  predictions are made from has changed since: the code in `src/`, `pyproject.toml`, `uv.lock` and
+  `.python-version`, `design.csv` and `manifest.csv`, the fits, gates, guards and validation
+  predictions, and every study script the freeze holds. Every fit predicts every judged case from
+  its row of `design.csv`, which holds no label. S0 and S1, each with the six fits `fits.json`
+  names, predict each judged set in one batch on the CPU, on 8 threads with PyTorch's deterministic
+  algorithms, each fit's file refused unless its SHA-256 is the one `fits.json` names. S2 predicts
+  one case at a time on the GPU, from the members and guards `fits-S2.json` names, as it predicted
+  the validation cases, each member once for each case. `predictions/` holds one file per fit with
+  the columns `judge.py` reads, and `predictions.json` names the commit, the freeze, each fit and
+  each file written by its SHA-256. A run stopped after its first judged prediction keeps its
+  staging folder, and no command predicts a judged case again: a run that had written its record is
+  finished by moving its folders into place; after any other, what is done would be a change after
+  training, reported here.
+- **The validation cases first, to the bit.** Before any judged case, the same code predicts the
+  50 validation cases, and nothing is predicted or written unless they are the frozen ones, to the
+  bit: the fine-trained S0's and S1's means and spreads (`validation.csv`), and S2's members' Cl
+  and Cd, their means and spreads, and the OODGuard's scores and flags (`validation-S2.csv`). On 8
+  December, on the validation cases alone, they were, with the NVIDIA driver 620.70.10. The
+  coarse-, medium- and prefix-trained fits, and S1's members, have no frozen validation
+  predictions: what ties them to the freeze is the check above, that nothing they are made from
+  has changed since it.
+- **S2's members, published with the predictions** ("The freeze"). The five members' files, which
+  `fits-S2.json` names by SHA-256 and git does not hold (75 MB), are attached to a GitHub release
+  at the commit of the predictions, as they are pushed.
+- **What is kept of S2's test predictions.** For each test case, the members' mean at every point
+  S2 is evaluated on (u, v, p and ν_t at the box cells; p and the wall shear stress's x and y at the
+  faces) and each member's at the faces are kept outside git, in `build/s2/predicted/` (about 6 MB
+  a case), each file named in `predictions.json` by its SHA-256. The field errors and the figure
+  read them; no test case is predicted again.
+- **The field errors, once the predictions are pushed.** `predict.py fields` reads the test cases'
+  solutions only once `predictions/` is committed and pushed as `predictions` wrote it (each file
+  by its SHA-256), and every kept prediction is the one `predictions.json` names. For each test
+  case and field, it takes the L2 norm of S − φ1 over S2's points over that of φ1
+  (`judge.relative_l2`), with S the kept mean and φ1 the case's fine level of record at the same
+  points (`fields.load`, checked against the manifest). The errors go into
+  `predictions/S2-fine-500-fields.csv`, with its record `fields.json`.
+- **What is not finite.** A prediction that is not finite is written as it is and named in
+  `predictions.json`, and `judge.py` then stops on it (the 2 December entry). A kept field that is
+  not finite is named there too, and `predict.py fields` then refuses before it reads any solution,
+  so S2's field errors are not worked out. Either would be reported here before anything else is
+  done. A case whose S2 latents are not all finite has no OODGuard score (NaN, on which the count
+  stops too) and is not flagged.
+- **The figure's case.** The test cases are ordered by S2's error in the pressure in the box
+  (`box_p`), ties in the manifest's order, and the lower of the two middle ones, the 75th of the
+  150, is drawn. The figure shows the pressure coefficient around the section from the CFD, from
+  S2 (the members' mean) and their difference, and along the section from the CFD, S2 and each
+  member. It reads the field errors only as `fields.json` names them, made from the committed
+  predictions, with a row for each test case in order.
+- **The first table** gives question 1 on the test set for S0, S1 and S2, as `results.json` holds
+  it. For each quantity it shows the cases within the tolerance, those within U of the cases that
+  have one, the median of |E|/U with its 95% interval and the answer, and beside them the median
+  and the answer over the unflagged cases. A median or bound whose three significant figures would
+  hide which side of 1 it lies on is given to as many more as show it.
+- **The order of the commits.** This code is reviewed, committed and pushed before anything
+  predicts a judged case. The predictions are committed and pushed, and S2's members published,
+  before any judged label is read, by the field errors or by `judge.py`. Then come
+  `results.json`, the table and the figure.
