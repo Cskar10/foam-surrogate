@@ -45,6 +45,8 @@ Array = s2.Array
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "s2-fields.png"
+#: The figure's resolution, at which it is drawn and saved.
+DPI = 150
 #: The field the case is chosen by, and the window the fields are drawn in (chords).
 FIELD = "box_p"
 WINDOW = ((-0.3, 1.3), (-0.4, 0.4))
@@ -89,13 +91,14 @@ def draw(shown: Shown, path: Path) -> None:
     levels = np.linspace(float(bounds[0]), float(bounds[1]), 41)
     difference = s2_cp - cfd
     reach = float(np.percentile(np.abs(difference), 99.0)) or 1e-12
-    fig = plt.figure(figsize=(13.0, 7.0), constrained_layout=True)
+    fig = plt.figure(figsize=(13.0, 7.0), dpi=DPI, constrained_layout=True)
     grid = fig.add_gridspec(2, 3, height_ratios=(1.0, 1.25))  # the fields' panels are wide
     panels = (
         (cfd, "CFD, fine grid", levels, "RdBu_r"),
         (s2_cp, "S2, the members' mean", levels, "RdBu_r"),
         (difference, "S2 - CFD", np.linspace(-reach, reach, 41), "PuOr_r"),
     )
+    bars: list[tuple[Any, Array]] = []
     for column, (values, title, steps, colours) in enumerate(panels):
         ax = fig.add_subplot(grid[0, column])
         filled = ax.tricontourf(tri, values, levels=steps, cmap=colours, extend="both")
@@ -108,7 +111,8 @@ def draw(shown: Shown, path: Path) -> None:
         # and a tick in an end's triangle crowds the next.
         ticks = cast(Array, MaxNLocator(nbins=5).tick_values(steps[0], steps[-1]))
         ticks = ticks[(ticks >= steps[0]) & (ticks <= steps[-1])]
-        fig.colorbar(filled, ax=ax, orientation="horizontal", shrink=0.9, ticks=ticks)
+        bar = fig.colorbar(filled, ax=ax, orientation="horizontal", shrink=0.9, ticks=ticks)
+        bars.append((bar, ticks))
     ax = fig.add_subplot(grid[1, :])
     along = shown.faces[:, 0]
     for k, member in enumerate(shown.members):
@@ -121,8 +125,31 @@ def draw(shown: Shown, path: Path) -> None:
     ax.set_ylabel("Cp along the section")
     ax.legend()
     fig.suptitle(shown.title)
-    fig.savefig(path, dpi=150, metadata={"Software": "foam-surrogate"})
+    # Every other tick dropped from a bar until its labels no longer overlap at the saved size: a
+    # narrow range's round ticks can still carry long labels. Drawn into memory first, so that a
+    # figure whose labels fit is drawn once, as before.
+    while True:
+        drawn = io.BytesIO()
+        fig.savefig(drawn, format="png", dpi=DPI, metadata={"Software": "foam-surrogate"})
+        renderer = cast(Any, fig.canvas).get_renderer()
+        thinned = [
+            (bar, ticks[::2] if len(ticks) > 2 and crowded(bar.ax, renderer) else ticks)
+            for bar, ticks in bars
+        ]
+        if all(len(new) == len(old) for (_, new), (_, old) in zip(thinned, bars, strict=True)):
+            break
+        for bar, ticks in thinned:
+            bar.set_ticks(ticks)
+        bars = thinned
+    path.write_bytes(drawn.getvalue())
     plt.close(fig)
+
+
+def crowded(ax: Any, renderer: Any) -> bool:
+    """Whether any two of an axis's shown tick labels overlap."""
+    labels = [text for text in ax.get_xticklabels() if text.get_visible() and text.get_text()]
+    spans = sorted((box.x0, box.x1) for box in (t.get_window_extent(renderer) for t in labels))
+    return any(right >= left for (_, right), (left, _) in zip(spans, spans[1:], strict=False))
 
 
 def checked() -> tuple[list[dict[str, str]], dict[str, Any]]:

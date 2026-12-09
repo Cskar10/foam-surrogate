@@ -875,3 +875,43 @@ changes, and neither `judge.py` nor the searches read these files.
   predicts a judged case. The predictions are committed and pushed, and S2's members published,
   before any judged label is read, by the field errors or by `judge.py`. Then come
   `results.json`, the table and the figure.
+
+### 9 December 2026: every number of questions 1 to 3, written out
+
+Set in `studies/surrogates/table.py`, which now also writes `studies/surrogates/results.md`, after
+`results.json` was committed on 8 December. It changes no metric, rule or number, and works none
+out anew: `results.md` gives every number that `results.json` holds for questions 1 to 3 and for
+"Also reported", and each gate's thresholds and validation counts as `gate.json` and
+`gate-S2.json` hold them, over all of a set's cases and over its unflagged ones, with the cases
+each number takes and those it leaves out.
+
+- **Rounding.** Three significant figures, or as many more as show which side of 1 a ratio of |E|
+  to U or a rank correlation lies on, of 0.5 an AUROC, or of its nearest whole number a
+  break-even; from 1,000 up, the whole number; a negative zero is written as 0. A share is its
+  count of the cases it counts, with its Wilson interval in per cent. A number with no value is
+  still given with its cases.
+- **No answer, and why.** Question 3 says why a set has none: fewer than 5 failing predictions or
+  5 others, or no gate. The numbers of question 2 that the text above gives without an answer (the
+  medium-trained fits, and every fit on the out-of-range sets) are marked "not asked".
+- **Units** as `results.json` holds them: lift in Cl, drag in Cd, drag's U in per cent of the fine
+  grid's value, and the cost in hours, core-hours and seconds.
+- **Words for what the numbers are.** The column beside question 1's median is the 95th percentile
+  of |E|/U (the maximum below 20 cases with a U), not the largest |E|/U. C_case, `judge.py`'s
+  `case_core_hours`, is a case's three grids at their caps together, averaged over the 790 cases,
+  as the 2 December entry's 4,511 core-seconds is. The break-even is the continuous N =
+  C_up/(C_case − C_inf), given to as many figures as show which side of a whole number it lies
+  on: a surrogate costs less than the CFD from the first whole number of predictions above it.
+  S2's GPU hours count its recipe search and its members' training. The text above's
+  qualifications are repeated where the numbers are given: one test case (test-049) lies just
+  outside the training set's camber, and S0's kernel and S1's point were chosen with the fine
+  grid's validation values for question 2's coarse fits too.
+- **What it refuses.** A number over other cases than its row's, or than its set's in the
+  dataset's manifest (and the gates' counts than the validation set's); an answer the text above
+  does not ask for, or one that does not follow from the number or interval it is read from (the
+  median of |E|/U, the intervals of question 2, that of g's AUROC); a 95th percentile of |E|/U
+  over fewer than 20 cases, or a maximum over 20 or more; a gate where `gate.json` or
+  `gate-S2.json` has none, or none where it has one; a catch or false-alarm rate where no
+  prediction fails or passes, or none where some do; an AUROC where fewer than 5 predictions fail
+  or pass, or none, or one without its interval, where enough do; S2 without its OODGuard, or
+  another surrogate with one; and an ensemble without its 5 members. `table.py` writes neither
+  the README nor `results.md` if it refuses either.

@@ -20,7 +20,7 @@ from collections.abc import Callable
 from itertools import pairwise
 from pathlib import Path
 from types import ModuleType
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, cast
 
 import numpy as np
 import pytest
@@ -1001,23 +1001,68 @@ def test_the_figure_draws_the_cfd_s2_their_difference_and_cp_along_the_section(t
     assert out.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
 
 
-def test_the_figure_s_colour_bars_carry_a_few_tick_labels_that_do_not_overlap(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("low", "span"),
+    [
+        # Bounds like a real case's (test-109's Cp in the box ran from about -2.24 to 0.87), so
+        # that the contour levels between them have long decimals.
+        (-2.2417, 3.113),
+        # A narrow range, whose round ticks still carry long labels (GPT's 9 December review).
+        (-0.55193, 0.0002),
+    ],
+)
+def test_the_figure_s_colour_bars_carry_a_few_tick_labels_within_their_levels_not_overlapping(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, low: float, span: float
 ):
     pytest.importorskip("matplotlib")
+    from matplotlib.colorbar import Colorbar
+    from matplotlib.figure import Figure
+
     figure = figure_script()
     drawn: list[Any] = []
     monkeypatch.setattr(figure.plt, "close", drawn.append)  # the figure kept, to be read
-    # Bounds like a real case's (test-109's Cp in the box ran from about -2.24 to 0.87), so that
-    # the contour levels between them have long decimals.
-    figure.draw(made_up_shown(figure, low=-2.2417, span=3.113), tmp_path / "figure.png")
+    # Each colour bar made, and each save and each change of a bar's ticks, in order.
+    made: list[Any] = []
+    events: list[tuple[str, Any]] = []
+    make = cast(Callable[..., Any], Figure.colorbar)
+    save = cast(Callable[..., Any], Figure.savefig)
+    tick = cast(Callable[..., Any], Colorbar.set_ticks)
+
+    def colorbar(fig: Any, *args: Any, **kwargs: Any) -> Any:
+        made.append(make(fig, *args, **kwargs))
+        return made[-1]
+
+    def savefig(fig: Any, target: Any, *args: Any, **kwargs: Any) -> None:
+        save(fig, target, *args, **kwargs)
+        events.append(("save", target))
+
+    def set_ticks(bar: Any, *args: Any, **kwargs: Any) -> None:
+        tick(bar, *args, **kwargs)
+        events.append(("ticks", bar))
+
+    monkeypatch.setattr(Figure, "colorbar", colorbar)
+    monkeypatch.setattr(Figure, "savefig", savefig)
+    monkeypatch.setattr(Colorbar, "set_ticks", set_ticks)
+    path = tmp_path / "figure.png"
+    figure.draw(made_up_shown(figure, low=low, span=span), path)
     (fig,) = drawn
-    fig.canvas.draw()
+    # The file is the figure's last save, at its size and resolution, and no bar's ticks changed
+    # after it: what is measured below is what the file shows.
+    kind, last = events[-1]
+    assert kind == "save" and path.read_bytes() == last.getvalue()
+    assert int.from_bytes(path.read_bytes()[16:20]) == 13 * figure.DPI  # the PNG's width
+    assert int.from_bytes(path.read_bytes()[20:24]) == 7 * figure.DPI  # and height
+    assert fig.dpi == figure.DPI
     renderer = fig.canvas.get_renderer()
-    bars = [ax for ax in fig.axes if ax.get_label() == "<colorbar>"]
-    assert len(bars) == 3
-    for bar in bars:
-        labels = [text for text in bar.get_xticklabels() if text.get_visible() and text.get_text()]
+    assert len(made) == 3
+    for bar in made:
+        # Matplotlib stretches a bar to take in a tick beyond its levels, so the levels decide.
+        levels = bar.mappable.levels
+        ticks = list(bar.get_ticks())
+        assert all(levels[0] <= at <= levels[-1] for at in ticks), (ticks, levels[0], levels[-1])
+        assert sorted(bar.ax.get_xlim()) == pytest.approx([levels[0], levels[-1]])
+        texts = bar.ax.get_xticklabels()
+        labels = [text for text in texts if text.get_visible() and text.get_text()]
         spans = sorted((box.x0, box.x1) for box in (t.get_window_extent(renderer) for t in labels))
-        assert 3 <= len(spans) <= 7, [text.get_text() for text in labels]
+        assert 2 <= len(spans) <= 7, [text.get_text() for text in labels]
         assert all(right < left for (_, right), (left, _) in pairwise(spans)), spans

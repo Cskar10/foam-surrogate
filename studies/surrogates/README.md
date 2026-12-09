@@ -354,7 +354,7 @@ outputs is there yet: S2's gate is set once. A run stopped part-way leaves its s
 gate by the rule, each guard against PhysicsNeMo's own and the flag on the members' mean, the fit's
 record, and its refusals.
 
-## The judged predictions, S2's field errors, the figure and the table
+## The judged predictions, S2's field errors, the figure and the tables
 
 ```bash
 uv run --extra ml python studies/surrogates/predict.py predictions   # nothing else on the GPU
@@ -414,11 +414,21 @@ its outputs, or a staging folder left by a stopped run, is there.
 pressure in the box is the median of the 150 (the lower of the two middle cases, ties in the
 manifest's order), with the pressure coefficient around the section and along it, S2's members
 beside their mean. It reads the field errors only as `fields.json` names them (SHA-256), made from
-the committed predictions, a row for each test case in order. `table.py` writes question 1 on the
-test set for S0, S1 and S2 from `results.json` into the top README, between its two marker lines, a
-median near 1 to as many figures as show which side of 1 it lies on. `tests/test_predict_study.py`
+the committed predictions, a row for each test case in order; a colour bar whose tick labels would
+overlap at the saved size loses every other tick until they do not. `table.py` writes question 1
+on the test set for S0, S1 and S2 from `results.json` into the top README, between its two marker
+lines, a median near 1 to as many figures as show which side of 1 it lies on. It also writes
+[results.md](results.md) whole: every number of questions 1 to 3 and of what is reported beside
+them, from `results.json` and the gates' files, over all of a set's cases and over its unflagged
+ones, with the cases each takes and leaves out, and why a set has no answer where it has none. It
+checks each number's cases against the set's size in the dataset's manifest and each answer
+against the number or interval it is read from, and it writes neither file if it refuses either.
+`tests/test_predict_study.py`
 runs `predict.py` end to end on a made-up root (the gate's tiny members and a quick run of
 `fit.py`): every fit's predictions against `fit.py`'s and the members' own, each member called once
 a case, the validation check moved by one unit in a last place, the field errors on hand-worked
-arrays, the figure's Cp, and the scripts' refusals; `tests/test_table_study.py` checks the table on
-made-up results.
+arrays, the figure's Cp, and the scripts' refusals; `tests/test_table_study.py` checks the table
+and the numbers' formatting, `tests/test_results_md_study.py` checks `results.md` on made-up
+results and that the committed `results.md` is the one `table.py` writes from the committed files,
+with every number of `results.json` in it, and `tests/test_results_md_refusals_study.py` checks
+the results it refuses.

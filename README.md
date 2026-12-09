@@ -29,6 +29,9 @@ test cases whose lift and drag settled on every grid and have a U_num.
 | S2 (Transolver ensemble) | drag | 51 of 150 | 30 of 150 | 2.5 (2.13 to 2.99) | bigger | 2.27 (1.44 to 2.53), bigger |
 <!-- end of the table written by studies/surrogates/table.py -->
 
+Every number of the first three questions, on every judged set and over the unflagged cases as
+well, is in [studies/surrogates/results.md](studies/surrogates/results.md).
+
 ![The Transolver against the CFD on its median test case](studies/surrogates/s2-fields.png)
 
 Before the surrogates, every case got its own grid study.
