@@ -432,3 +432,46 @@ and the numbers' formatting, `tests/test_results_md_study.py` checks `results.md
 results and that the committed `results.md` is the one `table.py` writes from the committed files,
 with every number of `results.json` in it, and `tests/test_results_md_refusals_study.py` checks
 the results it refuses.
+
+## The headline figures of questions 1 to 3
+
+```bash
+uv run --group plots python studies/surrogates/headline.py   # or make plots
+```
+
+`headline.py` draws three figures from the committed files alone, once `results.json` is there,
+and works none of the prereg's numbers out anew:
+
+- `question1.png`: for S0, S1 and S2, in lift and in drag, on each judged set, the median of
+  |E|/U with its 95% interval, over the set's cases with a U (filled) and over its unflagged ones
+  (hollow), on a log axis against the line at 1, beyond which the surrogate's error is bigger than
+  the CFD's; beside each row the cases its two medians take, and beside each set's name its cases
+  and its unflagged ones.
+- `question2.png`: on each test case with a φ_ext, the error of S0 and of S1 trained on the coarse
+  grid's values, e_S = S − φ_ext, against the coarse grid's own, e_C = φ3 − φ_ext, in lift and in
+  drag, with the line e_S = e_C, the mean of each (the bias) ± its standard deviation (the
+  scatter), and below each panel the numbers question 2's answer and hypothesis are read from,
+  with the answer and the hypothesis over the unflagged cases beside them.
+- `question3.png`: on each case of each judged set, for S0, S1 and S2 in lift and in drag, the
+  gate's score g against |E| over the engineering tolerance, on log axes, with the gate's
+  threshold (g = 1) and the tolerance as lines, the failing predictions in red, and above each
+  panel the set's failing predictions, those the gate catches and its false alarms, the AUROC of g
+  with its interval, and the answer or why there is none, with the answer over the set's unflagged
+  cases beside it.
+
+In figures 2 and 3 every case is drawn, a case the dataset flags hollow, and a number written in
+them is `results.json`'s over all of a set's cases, the headline; [results.md](results.md) gives
+each over the unflagged cases too. Every number is rounded as `table.py` rounds it. The numbers on
+each case that figures 2 and 3 draw come through `judge.py`'s own readers (`judge.Inputs`) and the
+package's rules (`scalar.fails`, and the gate's `score` and `flags`), and the script refuses a
+value it could not draw on a log axis. `tests/test_headline_study.py` checks that the numbers on
+each case summarise to `results.json`'s (question 2's means, standard deviations, closer count and
+paired differences with their bootstrap intervals; question 3's failures, catches, false alarms
+and AUROC of g with its interval, g against the gates' thresholds, and |E| over the tolerance,
+times the tolerance over U, to question 1's median; over all of a set's cases and over its
+unflagged ones) and, where matplotlib is installed, that each figure drawn again from the
+committed files is its committed PNG byte for byte, with no two of its texts overlapping and each
+inside it, and that figures 2 and 3 give the answer over the unflagged cases as `results.json` has
+it. `tests/test_results_json_study.py` checks that `judge.py` gives the committed
+`results.json` again from the committed files: every count, answer and text exactly, and each
+float to within 1e-12 of itself.

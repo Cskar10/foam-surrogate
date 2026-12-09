@@ -915,3 +915,38 @@ each number takes and those it leaves out.
   or pass, or none, or one without its interval, where enough do; S2 without its OODGuard, or
   another surrogate with one; and an ensemble without its 5 members. `table.py` writes neither
   the README nor `results.md` if it refuses either.
+
+### 9 December 2026: the figures of questions 1 to 3
+
+Set in `studies/surrogates/headline.py`, after `results.json` was committed on 8 December. It
+changes no metric, rule or number, and works none out anew: each figure draws `results.json`'s
+numbers, and the numbers on each case that it needs come through the readers `judge.py` worked
+them out with (`judge.Inputs`) and the package's rules (`scalar.fails`, the gate's `score` and
+`flags`), tested to summarise to `results.json`'s.
+
+- **Question 1** (`question1.png`): for each fine-trained surrogate, quantity and judged set, the
+  median of |E|/U with its 95% interval, the number the answer is read from, over the set's cases
+  with a U and over its unflagged ones, on a log axis against the line at 1, with the cases each
+  takes beside it and the set's own beside its name.
+- **Question 2** (`question2.png`): S0 and S1 trained on the coarse grid's values, on the test
+  set, where the text above asks the question: on each case with a φ_ext, e_S against e_C, in lift
+  and in drag, with the mean ± the standard deviation of each, and the numbers and intervals the
+  answer and the hypothesis are read from, with the answer and the hypothesis over the unflagged
+  cases beside them (the text above, "Which cases enter each number"). The medium-trained fits and
+  the out-of-range sets, which the text above gives without an answer, are in `results.md` and are
+  not drawn.
+- **Question 3** (`question3.png`): on each case of each judged set, each fine-trained
+  surrogate's gate score g against |E| over the engineering tolerance, in lift and in drag, on log
+  axes, with the gate's threshold and the tolerance as lines at 1; above each panel, the set's
+  failing predictions, those the gate catches, its false alarms, the AUROC of g with its interval,
+  and the answer or why there is none, with the answer over the unflagged cases beside it (the
+  text above, "Which cases enter each number").
+- **Populations.** In figures 2 and 3 every case is drawn, a case the dataset flags hollow, and a
+  number written in them is over all of a set's cases, the headline; `results.md` gives each over
+  the unflagged ones too.
+- **Rounding** as in `results.md` (the entry above): three significant figures, or as many more
+  as show which side of 0.5 an AUROC lies on.
+- **The numbers, again.** A test works `results.json` out again from the committed files with the
+  frozen `judge.py` and compares the two: every count, answer and text exactly, and each float to
+  within 1e-12 of itself. On the machine that made it they agree exactly, on Python 3.11 (numpy
+  2.4.6) as on 3.12 and 3.13 (numpy 2.5.4).
