@@ -415,23 +415,33 @@ pressure in the box is the median of the 150 (the lower of the two middle cases,
 manifest's order), with the pressure coefficient around the section and along it, S2's members
 beside their mean. It reads the field errors only as `fields.json` names them (SHA-256), made from
 the committed predictions, a row for each test case in order; a colour bar whose tick labels would
-overlap at the saved size loses every other tick until they do not. `table.py` writes question 1
-on the test set for S0, S1 and S2 from `results.json` into the top README, between its two marker
-lines, a median near 1 to as many figures as show which side of 1 it lies on. It also writes
-[results.md](results.md) whole: every number of questions 1 to 3 and of what is reported beside
-them, from `results.json` and the gates' files, over all of a set's cases and over its unflagged
-ones, with the cases each takes and leaves out, and why a set has no answer where it has none. It
-checks each number's cases against the set's size in the dataset's manifest and each answer
-against the number or interval it is read from, and it writes neither file if it refuses either.
+overlap at the saved size loses every other tick until they do not. `table.py` first checks copies
+of `results.json` and the gates' files (`checked()`): each number's cases against the set's size in
+the dataset's manifest, each count against the cases it counts, each interval for its value, and
+each answer against the number or interval it is read from; it writes nothing if it refuses (or if
+a record lacks a key it reads), and writes everything from the copies it checked. Into the top
+README, each between its two marker lines (all six looked at first), it writes a table of each of
+questions 1 to 3, for every surrogate, quantity and judged set over all of a set's cases and over
+its unflagged ones: question 1's median of |E|/U, with the cases it takes where some have no U,
+question 2's intervals where the prereg asks it (the coarse-trained fits on the test set), with the
+cases each row takes, and question 3's interval of the AUROC of g, or the failing predictions where
+there is no answer, each with the answer read from it. It also writes [results.md](results.md)
+whole: every number of questions 1 to 3 and of what is reported beside them, over all of a set's
+cases and over its unflagged ones, with the cases each takes and leaves out, and why a set has no
+answer where it has none. Each number has three significant figures, or as many more as show which
+side of 1 a median of |E|/U lies on, or of 0.5 an AUROC.
 `tests/test_predict_study.py`
 runs `predict.py` end to end on a made-up root (the gate's tiny members and a quick run of
 `fit.py`): every fit's predictions against `fit.py`'s and the members' own, each member called once
 a case, the validation check moved by one unit in a last place, the field errors on hand-worked
-arrays, the figure's Cp, and the scripts' refusals; `tests/test_table_study.py` checks the table
+arrays, the figure's Cp, and the scripts' refusals; `tests/test_table_study.py` checks the top
+README's tables on made-up results (each cell from its own surrogate, quantity, set and population)
 and the numbers' formatting, `tests/test_results_md_study.py` checks `results.md` on made-up
 results and that the committed `results.md` is the one `table.py` writes from the committed files,
-with every number of `results.json` in it, and `tests/test_results_md_refusals_study.py` checks
-the results it refuses.
+with every number of `results.json` in it, `tests/test_results_md_refusals_study.py` checks the
+results `checked()` refuses, and `tests/test_top_readme.py` that the top README holds the tables as
+`table.py` writes them, with every number written in digits in its results sections and every
+answer they state backed by a committed file.
 
 ## The headline figures of questions 1 to 3
 

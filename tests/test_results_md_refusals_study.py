@@ -1,15 +1,17 @@
 """The results ``studies/surrogates/table.py`` refuses to write into ``results.md``: a number over
 other cases than its row's or its set's in the dataset's manifest, an answer the prereg does not
 ask for or that does not follow from what it is read from, each count of cases one more or one
-fewer; the ties broken as ``judge.py`` breaks them; and a refusal that leaves both files as they
-were. From made-up results laid out as ``judge.py``, ``fit.py`` and ``s2gate.py`` write them
-(``test_results_md_study.made_up``)."""
+fewer, and each count that is not a whole number within its cases; the ties broken as ``judge.py``
+breaks them; and a refusal that leaves both files as they were. Every refusal is ``checked()``'s,
+which runs before anything is written. From made-up results laid out as ``judge.py``, ``fit.py``
+and ``s2gate.py`` write them (``test_results_md_study.made_up``)."""
 
 from __future__ import annotations
 
 import json
 import re
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
@@ -24,6 +26,7 @@ from test_results_md_study import (
     WORSE,
     made_up,
     put,
+    report,
     rows_under,
     script,
 )
@@ -88,6 +91,12 @@ Q3_ANSWER = "an answer that does not follow from the interval of g's AUROC"
 Q3_CASES = "failing and other predictions that are not its set's cases"
 TIED_Q1 = ("question1", "S0", "Cd", "thick", "unflagged")
 TIED_Q3 = ("question3", "S1", "Cd", "230xx", "all")
+Q3_GUARD = ("question3", "S2", "Cd", "test", "all")
+Q2_ASKED = ("question2", "S0", "Cl", "coarse", "test", "all")
+Q1_ROW = ("question1", "S0", "Cl", "test", "all")
+COVERED = ("also", "coverage", "S0", "Cd", "test", "all")
+VALUELESS = "an interval without its value"
+COUNT = "a count outside the cases it counts"
 
 
 @pytest.mark.parametrize(
@@ -213,6 +222,39 @@ TIED_Q3 = ("question3", "S1", "Cd", "230xx", "all")
             wrong((("question3", "S1", "Cl", "thick", "all", "gate", "catch", "cases"), 9)),
             OTHER_CASES,
         ),
+        # a record whose counts are its row's but which does not hold together in itself: S2's
+        # OODGuard there but null (or S0's there, null), an interval without its value (question
+        # 2's, the coverage's, one with its high end alone), and a count outside the cases it
+        # counts (one more than all of them, one more than those taken where some are left out,
+        # none at all, one fewer than none, cases and left out moved together below none,
+        # failing and others moved together below none, a gate's count above its validation
+        # cases)
+        (wrong(((*Q3_GUARD, "extra", "OODGuard"), None)), "without its OODGuard"),
+        (
+            wrong((("question3", "S0", "Cd", "test", "all", "extra"), {"OODGuard": None})),
+            "another surrogate with one",
+        ),
+        (wrong(((*Q2_ASKED, "mean_abs_difference", "value"), None)), VALUELESS),
+        (wrong((("also", "coverage", "S1", "Cd", "thick", "unflagged", "value"), None)), VALUELESS),
+        (wrong(((*COVERED, "value"), None), ((*COVERED, "low"), None)), VALUELESS),
+        (
+            wrong((("question1", "S0", "Cl", "test", "all", "within_tolerance", "count"), 151)),
+            COUNT,
+        ),
+        (wrong(((*Q1_ROW, "within_error_bar", "count"), 149)), COUNT),
+        (wrong(((*Q1_ROW, "within_tolerance", "count"), None)), COUNT),
+        (wrong((("question3", "S1", "Cd", "test", "all", "gate", "catch", "count"), -1)), COUNT),
+        (wrong(((*COVERED, "cases"), 151), ((*COVERED, "left_out"), -1)), COUNT),
+        (wrong(((*Q3_ROW, "failing"), -1), ((*Q3_ROW, "others"), 31)), Q3_CASES),
+        (
+            wrong((("gates", "S2", "OODGuard", "all", "flagged"), 51)),
+            f"gate-S2.json: S2/OODGuard/all: {COUNT}",
+        ),
+        (wrong((("gates", "S2", "Cd", "all", "failing"), 77)), f"gate-S2.json: S2/Cd/all: {COUNT}"),
+        (
+            wrong((("gates", "S0", "Cl", "unflagged", "flagged_by_d"), 32)),
+            f"gate.json: S0/Cl/unflagged: {COUNT}",
+        ),
         # the gates' counts over other cases than the validation set's
         (wrong((("gates", "S0", "Cl", "all", "cases"), 49)), "gate.json: S0/Cl/all"),
         (moved(("gates", "S1", "Cd", "all"), "unflagged"), "gate.json: S1/Cd/unflagged"),
@@ -242,26 +284,33 @@ def test_results_whose_counts_or_answers_do_not_hold_together_are_refused(
     made: tuple[dict[str, Any], dict[str, Any]], what: str
 ):
     with pytest.raises(ValueError, match=re.escape(what)):
-        script().document(*made, SIZES)
+        script().checked(*made, SIZES)
 
 
 COUNTS = ("cases", "left_out", "failing", "others")
+#: What the gates' files count: the validation cases, and of them the failing and flagged ones.
+GATE_FILE_COUNTS = ("cases", "failing", "flagged", "flagged_by_sigma", "flagged_by_d")
 
 
-def counts_in(tree: Any, path: tuple[Any, ...] = ()) -> list[tuple[Any, ...]]:
-    """The path of every count of cases in ``tree``."""
+def counts_in(
+    tree: Any, keys: tuple[str, ...] = COUNTS, path: tuple[Any, ...] = ()
+) -> list[tuple[Any, ...]]:
+    """The path of every count in ``tree`` under one of ``keys`` (those of cases if none are
+    given)."""
     if isinstance(tree, dict):
         node = cast(dict[str, Any], tree)
         out: list[tuple[Any, ...]] = []
         for key, value in node.items():
-            if key in COUNTS and isinstance(value, int):
+            if key in keys and isinstance(value, int):
                 out.append((*path, key))
             else:
-                out += counts_in(value, (*path, key))
+                out += counts_in(value, keys, (*path, key))
         return out
     if isinstance(tree, list):
         items = cast(list[Any], tree)
-        return [found for k, item in enumerate(items) for found in counts_in(item, (*path, k))]
+        return [
+            found for k, item in enumerate(items) for found in counts_in(item, keys, (*path, k))
+        ]
     return []
 
 
@@ -271,7 +320,7 @@ def test_every_count_of_cases_one_more_or_one_fewer_is_refused():
     are as their file holds them; nothing else counts them.)"""
     table = script()
     results, gates = made_up()
-    table.document(results, gates, SIZES)
+    table.checked(results, gates, SIZES)
     found = [(results, path) for path in counts_in(results)]
     found += [(gates, path) for path in counts_in(gates) if path[-1] == "cases"]
     assert len(found) > 3000
@@ -284,8 +333,47 @@ def test_every_count_of_cases_one_more_or_one_fewer_is_refused():
         for step in (1, -1):
             node[path[-1]] = count + step
             try:
-                table.document(results, gates, SIZES)
+                table.checked(results, gates, SIZES)
                 passed.append((*path, step))
+            except ValueError:
+                pass
+            finally:
+                node[path[-1]] = count
+    assert passed == []
+
+
+def same(found: Any) -> Any:
+    """``found`` itself, in place of a deep copy of it."""
+    return found
+
+
+def test_every_count_that_is_not_a_whole_number_within_its_cases_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Each count in the made-up results (a share's, and the cases taken, left out, failing and
+    passing) and in the gates' files, made null, one fewer than none, a fraction or a bool, or,
+    where it counts some of its record's cases, one more than they are, is refused, and refused as
+    such: nothing else stops the script first, and no count is written that is not a whole number
+    within its cases. ``checked()``'s copies, which refuse nothing and are tested apart, are left
+    out to keep the sweep fast."""
+    table = script()
+    monkeypatch.setattr(table, "copy", SimpleNamespace(deepcopy=same))
+    results, gates = made_up()
+    found = [(results, path) for path in counts_in(results, (*COUNTS, "count"))]
+    found += [(gates, path) for path in counts_in(gates, GATE_FILE_COUNTS)]
+    assert len(found) > 3500
+    passed: list[tuple[Any, ...]] = []
+    for tree, path in found:
+        node: Any = tree
+        for key in path[:-1]:
+            node = node[key]
+        count = node[path[-1]]
+        beyond = [] if path[-1] in ("cases", "left_out") else [node["cases"] + 1]
+        for wrong in (None, -1, 0.5, count == 0, *beyond):  # the bool never equal to the count
+            node[path[-1]] = wrong
+            try:
+                table.checked(results, gates, SIZES)
+                passed.append((*path, wrong))
             except ValueError:
                 pass
             finally:
@@ -301,7 +389,7 @@ def test_a_median_of_exactly_1_is_not_bigger_and_an_auroc_s_low_end_of_exactly_0
     put(results, (*TIED_Q1, "answer"), "not bigger")
     put(results, (*TIED_Q3, "gate", "auroc", "low"), 0.5)
     put(results, (*TIED_Q3, "answer"), NOT_SHOWN)
-    text = script().document(results, gates, SIZES)
+    text = report(results, gates)
     q1 = [row for row in rows_under(text, Q1) if row.startswith("| S0 (Gaussian process) | ")]
     assert any(
         "| drag | thick | unflagged, 11 |" in row and row.endswith("| not bigger |") for row in q1
@@ -320,7 +408,7 @@ def test_an_ensemble_short_of_a_member_is_refused():
     results, gates = made_up()
     del results["also"]["members"]["S1"]["Cl"]["test"]["all"][4]
     with pytest.raises(ValueError, match="an ensemble without its 5 members"):
-        script().document(results, gates, SIZES)
+        script().checked(results, gates, SIZES)
 
 
 def manifest(path: Path) -> Path:
@@ -349,7 +437,7 @@ def test_a_refused_report_leaves_both_files_as_they_were(
     results, gates = made_up()
     (tmp_path / "gate.json").write_text(json.dumps({s: gates[s] for s in ("S0", "S1")}))
     (tmp_path / "gate-S2.json").write_text(json.dumps({"S2": gates["S2"]}))
-    readme = "\n".join(["# x", table.START, "old", table.END, ""])
+    readme = "\n".join(["# x", *(line for pair in table.MARKERS for line in (*pair, "")), ""])
     (tmp_path / "README.md").write_text(readme)
     monkeypatch.setattr(table, "HERE", tmp_path)
     monkeypatch.setattr(table, "ROOT", tmp_path)
@@ -365,5 +453,6 @@ def test_a_refused_report_leaves_both_files_as_they_were(
     put(results, unasked, None)
     (tmp_path / "results.json").write_text(json.dumps(results))
     table.main()
-    assert (tmp_path / "README.md").read_text() == table.written(readme, results)
-    assert (tmp_path / "results.md").read_text() == table.document(results, gates, SIZES)
+    found = table.checked(results, gates, SIZES)
+    assert (tmp_path / "README.md").read_text() == table.written(readme, found)
+    assert (tmp_path / "results.md").read_text() == table.document(found)

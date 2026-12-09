@@ -1,33 +1,41 @@
-"""The first table of the top README, question 1 on the test set for S0, S1 and S2 (prereg.md,
-"Question 1"), and ``results.md``, every number of questions 1 to 3 and of what is reported beside
-them, from ``results.json`` as ``judge.py`` writes it.
+"""The top README's tables of questions 1 to 3 (prereg.md), and ``results.md``, every number of
+questions 1 to 3 and of what is reported beside them, from ``results.json`` as ``judge.py`` writes
+it.
 
-For each surrogate and quantity: the cases within the engineering tolerance (0.01 in lift, 2% of
-the fine-grid value in drag); those within the case's numerical error bar U, of the cases that
-have one; the median of |E|/U with its 95% interval, the number question 1's answer is read from,
-and that answer; and the same median and answer over the unflagged test cases, given beside the
-headline (prereg.md, "Which cases enter each number"). A number with no value is written so.
+``checked()`` reads the results first, with the gates' files (``gate.json`` and ``gate-S2.json``)
+and each set's cases in the dataset's manifest, and refuses results whose numbers are over other
+cases than their set's or their row's, a count outside the cases it counts, an interval without
+its value, an answer that does not follow from the number or the interval it is read from (or one
+where the prereg asks for none), a gate the gates' files do not hold, an AUROC where too few
+predictions fail or pass (or none where enough do), and an ensemble without its five members or S2
+without its OODGuard. Everything is written from the copies it checked and returns, and nothing is
+written if it refuses.
 
-It rewrites the table between its two marker lines in ``README.md`` at the repository's root, and
-nothing else; it refuses a README without them, or with either twice.
+In ``README.md`` at the repository's root it rewrites three tables, each between its two marker
+lines, and nothing else; it refuses a README without each of the six markers once, in order, all
+of them looked at before any table is made. For each surrogate and quantity, over all of a set's
+cases and over its unflagged ones (prereg.md, "Which cases enter each number"), on each judged
+set: question 1's median of |E|/U and its answer, with the cases it takes where some have no U;
+question 2's interval of mean |e_S| − mean |e_C| and its answer, and the intervals the hypothesis
+is read from and the hypothesis, for the coarse-trained fits on the test set, where the prereg asks
+it, with the cases each row takes and those without a φ_ext; and question 3's interval of the
+AUROC of g and its answer, or the failing predictions where too few fail or pass for one.
 
 It writes ``results.md`` beside this file whole: questions 1, 2 and 3 on every judged set, the
-gates' thresholds and what they flag on the validation cases (``gate.json`` and
-``gate-S2.json``), and the numbers reported without an answer, each over all of a set's cases and
-over its unflagged ones, with the cases it takes and those it leaves out. It refuses results whose
-numbers are over other cases than their set's or their row's, an answer that does not follow from
-the number or the interval it is read from (or one where the prereg asks for none), a gate the
-gates' files do not hold, an AUROC where too few predictions fail or pass (or none where enough
-do), and an ensemble without its five members or S2 without its OODGuard.
+gates' thresholds and what they flag on the validation cases, and the numbers reported without an
+answer, each over all of a set's cases and over its unflagged ones, with the cases it takes and
+those it leaves out.
 
 Usage: python studies/surrogates/table.py
 """
 
 from __future__ import annotations
 
+import copy
 import csv
 import json
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import InitVar, dataclass
 from itertools import product
 from pathlib import Path
 from typing import Any
@@ -48,8 +56,16 @@ MANIFEST = ROOT / "studies" / "dataset" / "manifest.csv"
 #: The surrogates, in the table's order, each with what it is.
 SURROGATES = (("S0", "Gaussian process"), ("S1", "MLP ensemble"), ("S2", "Transolver ensemble"))
 QUANTITIES = (("Cl", "lift"), ("Cd", "drag"))
-START = "<!-- question 1 on the test set, written by studies/surrogates/table.py -->"
-END = "<!-- end of the table written by studies/surrogates/table.py -->"
+#: What each gate counts of the validation cases (``gate.json``, ``gate-S2.json``).
+GATE_COUNTS = ("failing", "flagged", "flagged_by_sigma", "flagged_by_d")
+#: The marker lines of each of the README's tables, questions 1, 2 and 3 in the README's order.
+MARKERS = tuple(
+    (
+        f"<!-- question {k}, written by studies/surrogates/table.py -->",
+        f"<!-- end of question {k}, written by studies/surrogates/table.py -->",
+    )
+    for k in (1, 2, 3)
+)
 #: The judged sets, in the manifest's order, and the cases each number is given over.
 SETS = ("test", "thick", "high-alpha", "230xx")
 POPULATIONS = ("all", "unflagged")
@@ -75,11 +91,6 @@ FIELDS = (
 )
 KERNELS = (("Cl", "lift"), ("Cd", "drag"), ("Cm", "moment"))
 RESULTS_MD = HERE / "results.md"
-HEADER = (
-    "| Surrogate | Quantity | Within the tolerance | Within U | Median \\|E\\|/U (95% interval)"
-    " | Error bigger than the CFD's? | Unflagged cases: median, answer |",
-    "|---|---|--:|--:|--:|---|---|",
-)
 
 Json = Mapping[str, Any]
 #: Each set's cases, all of them and the unflagged ones, keyed by the set and the population.
@@ -137,58 +148,8 @@ def interval(found: Json | None, about: float | None = None, unit: str = "") -> 
     return f"{text} ({number(found['low'], about)}{unit} to {number(found['high'], about)}{unit})"
 
 
-def share(found: Json) -> str:
-    """A share as its count of the cases it counts; ``no value`` where it has none."""
-    return "no value" if found["value"] is None else f"{found['count']} of {found['cases']}"
-
-
-def estimate(found: Json) -> str:
-    """A median of |E|/U with its 95% interval, or alone where it has none."""
-    return interval(found, about=1.0)
-
-
 def answer(found: Json) -> str:
     return "no answer" if found["answer"] is None else str(found["answer"])
-
-
-def rows(results: Json) -> list[str]:
-    """The table's rows: each surrogate's lift, then its drag, over the test set's cases."""
-    question1 = results["question1"]
-    out: list[str] = []
-    for surrogate, what in SURROGATES:
-        for quantity, name in QUANTITIES:
-            if surrogate not in question1:
-                cells = [f"{surrogate} ({what})", name, *(["not predicted"] * 5)]
-                out.append("| " + " | ".join(cells) + " |")
-                continue
-            test = question1[surrogate][quantity]["test"]
-            every, unflagged = test["all"], test["unflagged"]
-            cells = [
-                f"{surrogate} ({what})",
-                name,
-                share(every["within_tolerance"]),
-                share(every["within_error_bar"]),
-                estimate(every["ratio_median"]),
-                answer(every),
-                f"{estimate(unflagged['ratio_median'])}, {answer(unflagged)}",
-            ]
-            out.append("| " + " | ".join(cells) + " |")
-    return out
-
-
-def table(results: Json) -> str:
-    return "\n".join([*HEADER, *rows(results)])
-
-
-def written(readme: str, results: Json) -> str:
-    """``readme`` with the table between its markers made from ``results``."""
-    lines = readme.split("\n")
-    if lines.count(START) != 1 or lines.count(END) != 1:
-        raise ValueError("README.md: not one start and one end marker of the table")
-    start, end = lines.index(START), lines.index(END)
-    if end < start:
-        raise ValueError("README.md: the table's end marker comes before its start")
-    return "\n".join([*lines[: start + 1], table(results), *lines[end:]])
 
 
 def markdown(header: Sequence[str], align: str, rows: Iterable[Sequence[str]]) -> list[str]:
@@ -207,18 +168,45 @@ def refused(where: str, what: str, source: str = "results.json") -> ValueError:
     return ValueError(f"{source}: {where}: {what}")
 
 
+def counts(found: object) -> bool:
+    """Whether ``found`` is a whole number of cases: an int (not a bool), none or more."""
+    return isinstance(found, int) and not isinstance(found, bool) and found >= 0
+
+
+def bounded(found: Json, keys: Sequence[str], where: str, source: str = "results.json") -> None:
+    """``found``, refused unless what it counts under each of ``keys`` is a whole number within
+    its cases."""
+    for key in keys:
+        if not (counts(found[key]) and found[key] <= found["cases"]):
+            raise refused(where, "a count outside the cases it counts", source)
+
+
+def held(found: Json, where: str) -> Json:
+    """``found``, refused unless the cases it takes and leaves out are whole numbers, a count it
+    gives is one within the cases it counts, and an interval it gives comes with its value."""
+    if not (counts(found["cases"]) and counts(found["left_out"])):
+        raise refused(where, "a count outside the cases it counts")
+    bounded(found, ["count"] if "count" in found else [], where)
+    if found.get("value") is None and (found.get("low"), found.get("high")) != (None, None):
+        raise refused(where, "an interval without its value")
+    return found
+
+
 def over(found: Json, cases: int, left_out: int, where: str) -> Json:
-    """``found``, refused unless it is over ``cases`` with ``left_out`` left out."""
+    """``found``, refused unless it is over ``cases`` with ``left_out`` left out and holds
+    together (``held``)."""
     if (found["cases"], found["left_out"]) != (cases, left_out):
         raise refused(where, "a number over other cases than its row's")
-    return found
+    return held(found, where)
 
 
 def whole(found: Json, size: int, where: str) -> Json:
-    """``found``, refused unless the cases it takes and those it leaves out are its set's."""
-    if found["cases"] + found["left_out"] != size:
+    """``found``, refused unless the cases it takes and those it leaves out are its set's and it
+    holds together (``held``, which refuses them where they are not whole numbers)."""
+    taken, left_out = found["cases"], found["left_out"]
+    if counts(taken) and counts(left_out) and taken + left_out != size:
         raise refused(where, "a number over more or fewer cases than its set has")
-    return found
+    return held(found, where)
 
 
 def set_sizes(manifest: Path | None = None) -> dict[tuple[str, str], int]:
@@ -243,10 +231,10 @@ def named(surrogate: str, what: str) -> str:
     return f"{surrogate} ({what})"
 
 
-def question1_rows(results: Json, sizes: Sizes) -> list[list[str]]:
-    """Question 1 on every judged set: a row for each surrogate, quantity, set and population."""
-    out: list[list[str]] = []
-    for (surrogate, what), (quantity, name), set_, population in product(
+def check_question1(results: Json, sizes: Sizes) -> None:
+    """Question 1 on every judged set, refused unless each number is over its set's cases (those
+    with a U where it needs one) and each answer follows from the median of |E|/U."""
+    for (surrogate, _), (quantity, _), set_, population in product(
         SURROGATES, QUANTITIES, SETS, POPULATIONS
     ):
         where = f"question1/{surrogate}/{quantity}/{set_}/{population}"
@@ -269,6 +257,17 @@ def question1_rows(results: Json, sizes: Sizes) -> list[list[str]]:
         if found["ratio_high_is"] != high_is:
             wrong = f"a {found['ratio_high_is']} of |E|/U over {within['cases']} cases"
             raise refused(where, f"{wrong}, not its {high_is}")
+
+
+def question1_rows(results: Json) -> list[list[str]]:
+    """Question 1 on every judged set: a row for each surrogate, quantity, set and population."""
+    out: list[list[str]] = []
+    for (surrogate, what), (quantity, name), set_, population in product(
+        SURROGATES, QUANTITIES, SETS, POPULATIONS
+    ):
+        found = results["question1"][surrogate][quantity][set_][population]
+        size = found["cases"]
+        within, closer = found["within_error_bar"], found["closer_than_fine"]
         left = [f"{within['left_out']} without U"] if within["left_out"] else []
         left += [f"{closer['left_out']} without φ_ext"] if closer["left_out"] else []
         out.append(
@@ -290,13 +289,11 @@ def question1_rows(results: Json, sizes: Sizes) -> list[list[str]]:
     return out
 
 
-def question2_rows(results: Json, sizes: Sizes) -> tuple[list[list[str]], list[list[str]]]:
-    """Question 2: the rows of its answer and of its hypothesis, for each fit trained again,
-    quantity, grid, set and population; the prereg asks for both on the coarse grid's test set
-    only."""
-    answers: list[list[str]] = []
-    hypotheses: list[list[str]] = []
-    for (surrogate, what), (quantity, name), (grid, trained), set_, population in product(
+def check_question2(results: Json, sizes: Sizes) -> None:
+    """Question 2, refused unless each number is over its set's cases with a φ_ext, and an answer
+    and a hypothesis are given where the prereg asks for them (the coarse grid's test set), and
+    each follows from the intervals beside it, and none elsewhere."""
+    for (surrogate, _), (quantity, _), (grid, _), set_, population in product(
         TRAINED_AGAIN, QUANTITIES, GRIDS, SETS, POPULATIONS
     ):
         where = f"question2/{surrogate}/{quantity}/{grid}/{set_}/{population}"
@@ -325,6 +322,20 @@ def question2_rows(results: Json, sizes: Sizes) -> tuple[list[list[str]], list[l
                 raise refused(
                     where, "a hypothesis that does not follow from the intervals beside it"
                 )
+
+
+def question2_rows(results: Json) -> tuple[list[list[str]], list[list[str]]]:
+    """Question 2: the rows of its answer and of its hypothesis, for each fit trained again,
+    quantity, grid, set and population; the prereg asks for both on the coarse grid's test set
+    only."""
+    answers: list[list[str]] = []
+    hypotheses: list[list[str]] = []
+    for (surrogate, what), (quantity, name), (grid, trained), set_, population in product(
+        TRAINED_AGAIN, QUANTITIES, GRIDS, SETS, POPULATIONS
+    ):
+        found = results["question2"][surrogate][quantity][grid][set_][population]
+        size, left_out = found["cases"], found["left_out"]
+        asked = (grid, set_) == ASKED
 
         def said(text: str | None, asked: bool = asked) -> str:
             return text if text is not None else "no answer" if asked else "not asked"
@@ -371,7 +382,28 @@ def gate_file(surrogate: str) -> str:
     return "gate-S2.json" if surrogate == "S2" else "gate.json"
 
 
-def gate_rows(gates: Json, sizes: Sizes) -> list[list[str]]:
+def check_gates(gates: Json, sizes: Sizes) -> None:
+    """The gates' records (``gate.json``, ``gate-S2.json``), refused unless S2's OODGuard and each
+    gate count over the validation set's cases, and each count of theirs is a whole number within
+    them."""
+    wrong = "counts over more or fewer cases than the validation set has"
+    ood = gates["S2"]["OODGuard"]
+    for population in POPULATIONS:
+        where = f"S2/OODGuard/{population}"
+        if ood[population]["cases"] != sizes[("validation", population)]:
+            raise refused(where, wrong, gate_file("S2"))
+        bounded(ood[population], ["flagged"], where, gate_file("S2"))
+    for (surrogate, _), (quantity, _), population in product(SURROGATES, QUANTITIES, POPULATIONS):
+        found, where = (
+            gates[surrogate][quantity][population],
+            f"{surrogate}/{quantity}/{population}",
+        )
+        if found["cases"] != sizes[("validation", population)]:
+            raise refused(where, wrong, gate_file(surrogate))
+        bounded(found, GATE_COUNTS, where, gate_file(surrogate))
+
+
+def gate_rows(gates: Json) -> list[list[str]]:
     """Each gate's thresholds, and how many validation predictions fail and how many it and each
     signal alone flag (``gate.json``, ``gate-S2.json``)."""
     out: list[list[str]] = []
@@ -380,10 +412,6 @@ def gate_rows(gates: Json, sizes: Sizes) -> list[list[str]]:
     ):
         found = gates[surrogate][quantity]
         counts = found[population]
-        if counts["cases"] != sizes[("validation", population)]:
-            where = f"{surrogate}/{quantity}/{population}"
-            wrong = "counts over more or fewer cases than the validation set has"
-            raise refused(where, wrong, gate_file(surrogate))
         out.append(
             [
                 named(surrogate, what),
@@ -408,23 +436,31 @@ def none_because(found: Json) -> list[str]:
     return reasons
 
 
-def rates(found: Json | None, failing: int, others: int, where: str) -> list[str]:
+def check_rates(found: Json | None, failing: int, others: int, where: str) -> None:
     """A signal's catch and false-alarm rates, each refused unless over the failing predictions
-    or the others, and its AUROC, refused unless over every case."""
+    or the others (and none where there are none), and its AUROC, refused unless over every
+    case."""
     if found is None:
-        return ["no gate"] * 3
-    out: list[str] = []
-    for key, cases, none, called in (
-        ("catch", failing, "none fail", "catch"),
-        ("false_alarm", others, "all fail", "false-alarm"),
-    ):
+        return
+    for key, cases, called in (("catch", failing, "catch"), ("false_alarm", others, "false-alarm")):
         share_ = found[key]
         if (share_ is None) != (cases == 0):
             raise refused(where, f"a {called} rate that does not fit its counts")
-        out.append(none if share_ is None else counted(over(share_, cases, 0, where)))
-    auroc = found["auroc"]
-    out.append(interval(None if auroc is None else over(auroc, failing + others, 0, where), 0.5))
-    return out
+        if share_ is not None:
+            over(share_, cases, 0, where)
+    if found["auroc"] is not None:
+        over(found["auroc"], failing + others, 0, where)
+
+
+def rates(found: Json | None) -> list[str]:
+    """A signal's catch and false-alarm rates and its AUROC; ``no gate`` where there is none."""
+    if found is None:
+        return ["no gate"] * 3
+    out = [
+        none if found[key] is None else counted(found[key])
+        for key, none in (("catch", "none fail"), ("false_alarm", "all fail"))
+    ]
+    return [*out, interval(found["auroc"], 0.5)]
 
 
 def ranked(auroc: Json | None) -> bool:
@@ -433,24 +469,28 @@ def ranked(auroc: Json | None) -> bool:
     return auroc is not None and None not in (auroc["value"], auroc["low"], auroc["high"])
 
 
-def question3_rows(
-    results: Json, gates: Json, sizes: Sizes
-) -> tuple[list[list[str]], list[list[str]]]:
-    """Question 3 on every judged set, and S2's OODGuard scored beside it."""
-    scored: list[list[str]] = []
-    guard: list[list[str]] = []
-    for (surrogate, what), (quantity, name), set_, population in product(
+def check_question3(results: Json, gates: Json, sizes: Sizes) -> None:
+    """Question 3 on every judged set, refused unless its failing predictions and the others are
+    its set's cases, its gate is the gates' files', S2 alone has its OODGuard, an AUROC with its
+    interval is given exactly where at least 5 predictions fail and 5 pass, the answer is the one
+    the interval of g's AUROC gives, and each rate is over the predictions it counts."""
+    for (surrogate, _), (quantity, _), set_, population in product(
         SURROGATES, QUANTITIES, SETS, POPULATIONS
     ):
         where = f"question3/{surrogate}/{quantity}/{set_}/{population}"
         found = results["question3"][surrogate][quantity][set_][population]
         size, failing = found["cases"], found["failing"]
-        if size != sizes[(set_, population)] or failing + found["others"] != size:
+        if (
+            not (counts(failing) and counts(found["others"]))
+            or size != sizes[(set_, population)]
+            or failing + found["others"] != size
+        ):
             raise refused(where, "failing and other predictions that are not its set's cases")
         gate = found["gate"]
         if (gate is None) != (gates[surrogate][quantity]["gate"] is None):
             raise refused(where, "a gate where the gates' file has none, or none where it has one")
-        if ("OODGuard" in found["extra"]) != (surrogate == "S2"):
+        s2 = surrogate == "S2"
+        if ("OODGuard" in found["extra"]) != s2 or (found["extra"].get("OODGuard") is None) == s2:
             raise refused(where, "S2 without its OODGuard, or another surrogate with one")
         ood = found["extra"].get("OODGuard")
         aurocs = [found["sigma"], found["distance"]]
@@ -466,25 +506,31 @@ def question3_rows(
             expected = KNOWS if gate["auroc"]["low"] > 0.5 else NOT_SHOWN
         if found["answer"] != expected:
             raise refused(where, "an answer that does not follow from the interval of g's AUROC")
-        signals = [
-            interval(None if found[key] is None else over(found[key], size, 0, where), 0.5)
-            for key in ("sigma", "distance")
-        ]
-        said = found["answer"] or "no answer: " + "; ".join(reasons)
+        for key in ("sigma", "distance"):
+            if found[key] is not None:
+                over(found[key], size, 0, where)
+        check_rates(gate, failing, found["others"], where)
+        check_rates(ood, failing, found["others"], where)
+
+
+def question3_rows(results: Json) -> tuple[list[list[str]], list[list[str]]]:
+    """Question 3 on every judged set, and S2's OODGuard scored beside it."""
+    scored: list[list[str]] = []
+    guard: list[list[str]] = []
+    for (surrogate, what), (quantity, name), set_, population in product(
+        SURROGATES, QUANTITIES, SETS, POPULATIONS
+    ):
+        found = results["question3"][surrogate][quantity][set_][population]
+        size, failing = found["cases"], found["failing"]
+        ood = found["extra"].get("OODGuard")
+        signals = [interval(found[key], 0.5) for key in ("sigma", "distance")]
+        said = found["answer"] or "no answer: " + "; ".join(none_because(found))
         head = [f"{population}, {size}", str(failing)]
         scored.append(
-            [
-                named(surrogate, what),
-                name,
-                set_,
-                *head,
-                *rates(gate, failing, found["others"], where),
-                *signals,
-                said,
-            ]
+            [named(surrogate, what), name, set_, *head, *rates(found["gate"]), *signals, said]
         )
         if ood is not None:
-            guard.append([name, set_, *head, *rates(ood, failing, found["others"], where)])
+            guard.append([name, set_, *head, *rates(ood)])
     return scored, guard
 
 
@@ -521,7 +567,7 @@ def intro(results: Json) -> list[str]:
     return lines
 
 
-def question1_part(results: Json, sizes: Sizes) -> list[str]:
+def question1_part(results: Json) -> list[str]:
     lift, drag = number(LIFT_TOLERANCE), number(100.0 * DRAG_TOLERANCE)
     header = (
         "Surrogate",
@@ -547,12 +593,12 @@ def question1_part(results: Json, sizes: Sizes) -> list[str]:
         "Beside the median is the 95th percentile of |E|/U, or its maximum where fewer than",
         f"{PERCENTILE_CASES} cases have a U: the 95th percentile is not the largest |E|/U.",
         "",
-        *markdown(header, "llllrrrrrrll", question1_rows(results, sizes)),
+        *markdown(header, "llllrrrrrrll", question1_rows(results)),
     ]
 
 
-def question2_part(results: Json, sizes: Sizes) -> list[str]:
-    answers, hypotheses = question2_rows(results, sizes)
+def question2_part(results: Json) -> list[str]:
+    answers, hypotheses = question2_rows(results)
     head = ("Fit", "Quantity", "Trained on", "Set", "Cases")
     return [
         "## Question 2: can it beat the CFD it learned from?",
@@ -603,13 +649,9 @@ def question2_part(results: Json, sizes: Sizes) -> list[str]:
     ]
 
 
-def question3_part(results: Json, gates: Json, sizes: Sizes) -> list[str]:
-    scored, guard = question3_rows(results, gates, sizes)
+def question3_part(results: Json, gates: Json) -> list[str]:
+    scored, guard = question3_rows(results)
     ood = gates["S2"]["OODGuard"]
-    for population in POPULATIONS:
-        if ood[population]["cases"] != sizes[("validation", population)]:
-            wrong = "counts over more or fewer cases than the validation set has"
-            raise refused(f"S2/OODGuard/{population}", wrong, gate_file("S2"))
     every, unflagged = ood["all"], ood["unflagged"]
     rates_ = ("Catch rate", "False-alarm rate")
     return [
@@ -638,7 +680,7 @@ def question3_part(results: Json, gates: Json, sizes: Sizes) -> list[str]:
                 "By d alone",
             ),
             "llrrlrrrr",
-            gate_rows(gates, sizes),
+            gate_rows(gates),
         ),
         "",
         f"S2's OODGuard flags {every['flagged']} of the {every['cases']} validation cases, and"
@@ -690,22 +732,16 @@ def share_over(found: Json) -> str:
     return counted(found) + left
 
 
-def also_rows(results: Json, sizes: Sizes) -> dict[str, list[list[str]]]:
-    """The rows of each table of what is reported beside the answers."""
+def check_also(results: Json, sizes: Sizes) -> None:
+    """What is reported beside the answers, refused unless each number is over its set's cases
+    and each ensemble has its five members, each over the same cases."""
     also = results["also"]
-    out: dict[str, list[list[str]]] = {key: [] for key in ("spearman", "coverage", "members")}
-    for (surrogate, what), (quantity, name), set_ in product(SURROGATES, QUANTITIES, SETS):
-        head = [named(surrogate, what), name, set_]
-        where = f"also/{{}}/{surrogate}/{quantity}/{set_}"
-        found = also["spearman"][surrogate][quantity][set_]
-        for p in POPULATIONS:
-            whole(found[p], sizes[(set_, p)], where.format("spearman") + f"/{p}")
-        out["spearman"].append([*head, *(counted_over(found[p], 1.0) for p in POPULATIONS)])
-        found = also["coverage"][surrogate][quantity][set_]
-        for p in POPULATIONS:
-            whole(found[p], sizes[(set_, p)], where.format("coverage") + f"/{p}")
-        out["coverage"].append([*head, *(share_over(found[p]) for p in POPULATIONS)])
-    for (surrogate, what), (quantity, name), set_, population in product(
+    for (surrogate, _), (quantity, _), set_ in product(SURROGATES, QUANTITIES, SETS):
+        for key in ("spearman", "coverage"):
+            found = also[key][surrogate][quantity][set_]
+            for p in POPULATIONS:
+                whole(found[p], sizes[(set_, p)], f"also/{key}/{surrogate}/{quantity}/{set_}/{p}")
+    for (surrogate, _), (quantity, _), set_, population in product(
         ENSEMBLES, QUANTITIES, SETS, POPULATIONS
     ):
         where = f"also/members/{surrogate}/{quantity}/{set_}/{population}"
@@ -714,13 +750,45 @@ def also_rows(results: Json, sizes: Sizes) -> dict[str, list[list[str]]]:
             raise refused(where, f"an ensemble without its {MEMBERS} members")
         cases, left_out = members[0]["cases"], members[0]["left_out"]
         whole(members[0], sizes[(set_, population)], where)
+        for member in members:
+            over(member, cases, left_out, where)
+    for (surrogate, _), (quantity, _) in product(SCALAR, QUANTITIES):
+        curve = also["learning_curve"][surrogate][quantity]
+        for prefix in sorted(curve, key=int):
+            for p in POPULATIONS:
+                where = f"also/learning_curve/{surrogate}/{quantity}/{prefix}/{p}"
+                whole(curve[prefix][p], sizes[("test", p)], where)
+    for (surrogate, _), set_, population in product(SCALAR, SETS, POPULATIONS):
+        found = also["moment"][surrogate][set_][population]
+        for key in ("error", "ratio"):
+            where = f"also/moment/{surrogate}/{set_}/{population}/{key}"
+            whole(found[key], sizes[(set_, population)], where)
+    for (key, _), p in product(FIELDS, POPULATIONS):
+        whole(also["fields"][key][p], sizes[("test", p)], f"also/fields/{key}/{p}")
+
+
+def also_rows(results: Json) -> dict[str, list[list[str]]]:
+    """The rows of each table of what is reported beside the answers."""
+    also = results["also"]
+    out: dict[str, list[list[str]]] = {key: [] for key in ("spearman", "coverage", "members")}
+    for (surrogate, what), (quantity, name), set_ in product(SURROGATES, QUANTITIES, SETS):
+        head = [named(surrogate, what), name, set_]
+        found = also["spearman"][surrogate][quantity][set_]
+        out["spearman"].append([*head, *(counted_over(found[p], 1.0) for p in POPULATIONS)])
+        found = also["coverage"][surrogate][quantity][set_]
+        out["coverage"].append([*head, *(share_over(found[p]) for p in POPULATIONS)])
+    for (surrogate, what), (quantity, name), set_, population in product(
+        ENSEMBLES, QUANTITIES, SETS, POPULATIONS
+    ):
+        members = also["members"][surrogate][quantity][set_][population]
+        cases, left_out = members[0]["cases"], members[0]["left_out"]
         out["members"].append(
             [
                 named(surrogate, what),
                 name,
                 set_,
                 f"{population}, {taken(cases, left_out)}",
-                *(interval(over(member, cases, left_out, where), 1.0) for member in members),
+                *(interval(member, 1.0) for member in members),
             ]
         )
     out["curve"] = []
@@ -729,9 +797,6 @@ def also_rows(results: Json, sizes: Sizes) -> dict[str, list[list[str]]]:
         curve = also["learning_curve"][surrogate][quantity]
         for prefix in sorted(curve, key=int):
             found = curve[prefix]
-            for p in POPULATIONS:
-                where = f"also/learning_curve/{surrogate}/{quantity}/{prefix}/{p}"
-                whole(found[p], sizes[("test", p)], where)
             out["curve"].append(
                 [named(surrogate, what), name, prefix]
                 + [counted_over(found[p], 1.0) for p in POPULATIONS]
@@ -739,9 +804,6 @@ def also_rows(results: Json, sizes: Sizes) -> dict[str, list[list[str]]]:
     for (surrogate, what), set_, population in product(SCALAR, SETS, POPULATIONS):
         found = also["moment"][surrogate][set_][population]
         error = found["error"]
-        for key in ("error", "ratio"):
-            where = f"also/moment/{surrogate}/{set_}/{population}/{key}"
-            whole(found[key], sizes[(set_, population)], where)
         out["moment"].append(
             [
                 named(surrogate, what),
@@ -752,8 +814,6 @@ def also_rows(results: Json, sizes: Sizes) -> dict[str, list[list[str]]]:
             ]
         )
     fields = also["fields"]
-    for (key, _), p in product(FIELDS, POPULATIONS):
-        whole(fields[key][p], sizes[("test", p)], f"also/fields/{key}/{p}")
     out["fields"] = [
         [label, *(counted_over(fields[key][p]) for p in POPULATIONS)] for key, label in FIELDS
     ]
@@ -788,9 +848,8 @@ def also_rows(results: Json, sizes: Sizes) -> dict[str, list[list[str]]]:
     return out
 
 
-def also_part(results: Json, sizes: Sizes) -> list[str]:
-    rows = also_rows(results, sizes)
-    every_case = sum(n for (_, population), n in sizes.items() if population == "all")
+def also_part(results: Json, every_case: int) -> list[str]:
+    rows = also_rows(results)
     cost = results["also"]["cost"]
     dataset, case = number(cost["dataset_core_hours"]), number(cost["case_core_hours"])
     width = number(COVERAGE_WIDTH)
@@ -894,11 +953,179 @@ def also_part(results: Json, sizes: Sizes) -> list[str]:
     ]
 
 
-def document(results: Json, gates: Json, sizes: Sizes) -> str:
-    """``results.md``: every number of questions 1 to 3 and of what is reported beside them,
-    each checked against the sizes of the sets in the dataset's manifest."""
-    parts = [intro(results), question1_part(results, sizes), question2_part(results, sizes)]
-    parts += [question3_part(results, gates, sizes), also_part(results, sizes)]
+def set_heads(sizes: Sizes) -> list[str]:
+    """Each judged set as a column of the README's tables: its name, its cases and its unflagged
+    ones."""
+    return [f"{s}: {sizes[(s, 'all')]} cases, {sizes[(s, 'unflagged')]} unflagged" for s in SETS]
+
+
+def by_population(label: Sequence[str], population: str) -> list[str]:
+    """A README table's row's first cells: what it is, once, over all of a set's cases, then
+    blank over the unflagged ones beneath it."""
+    return [*(label if population == POPULATIONS[0] else [""] * len(label)), population]
+
+
+def by_set(question: Json, cell: Callable[[Json], str], sizes: Sizes) -> list[str]:
+    """A README table of question 1 or 3: for each surrogate and quantity, a row over all of a
+    set's cases and one over its unflagged ones, a column for each judged set headed with its
+    cases, and in each cell ``cell`` of its record."""
+    rows: list[list[str]] = []
+    for (surrogate, what), (quantity, name), population in product(
+        SURROGATES, QUANTITIES, POPULATIONS
+    ):
+        cells = [cell(question[surrogate][quantity][s][population]) for s in SETS]
+        rows.append([*by_population([named(surrogate, what), name], population), *cells])
+    header = ("Surrogate", "Quantity", "Cases", *set_heads(sizes))
+    return markdown(header, "lll" + "l" * len(SETS), rows)
+
+
+def median_of(found: Json) -> str:
+    """Question 1 on a set: the median of |E|/U and the answer read from it, with the cases it
+    takes and those without a U where some have none (prereg.md, "Which cases enter each
+    number")."""
+    median = found["ratio_median"]
+    taken = (
+        f" over {median['cases']} ({median['left_out']} without U)" if median["left_out"] else ""
+    )
+    return f"{number(median['value'], 1.0)}{taken}, {answer(found)}"
+
+
+def readme_question1(results: Json, sizes: Sizes) -> list[str]:
+    """Question 1 for the README: on each judged set, for each surrogate and quantity, over all
+    of the set's cases and over its unflagged ones, the median of |E|/U and the answer read from
+    it."""
+    return by_set(results["question1"], median_of, sizes)
+
+
+def readme_question2(results: Json) -> list[str]:
+    """Question 2 for the README, where the prereg asks it (the fits trained on the coarse grid,
+    on the test set): over all of its cases and over its unflagged ones, with the cases each row
+    takes and those without a φ_ext, the interval of mean |e_S| − mean |e_C| and the answer read
+    from it, and the intervals the hypothesis is read from and the hypothesis."""
+    grid, set_ = ASKED
+    rows: list[list[str]] = []
+    for (surrogate, what), (quantity, name), population in product(
+        TRAINED_AGAIN, QUANTITIES, POPULATIONS
+    ):
+        found = results["question2"][surrogate][quantity][grid][set_][population]
+        cases = f"{population}, {found['cases']}"
+        cases += f" ({found['left_out']} without φ_ext)" if found["left_out"] else ""
+        rows.append(
+            [
+                *by_population([named(surrogate, what), name], population)[:-1],
+                cases,
+                interval(found["mean_abs_difference"]),
+                answer(found),
+                interval(found["sd_difference"]),
+                interval(found["mean_difference"]),
+                found["hypothesis"] or "no hypothesis",
+            ]
+        )
+    header = (
+        "Fit",
+        "Quantity",
+        "Test cases",
+        "Mean \\|e_S\\| − mean \\|e_C\\|",
+        "Beats the coarse CFD?",
+        "SD of e_S − SD of e_C",
+        "Mean e_S − mean e_C",
+        "Less scatter, the same bias?",
+    )
+    return markdown(header, "llllllll", rows)
+
+
+def ranked_by_g(found: Json) -> str:
+    """Question 3 on a set: the interval of the AUROC of g and the answer read from it, or why
+    there is none (no gate; or the failing predictions, where fewer than 5 fail or 5 pass)."""
+    if found["answer"] is not None:
+        return f"{interval(found['gate']['auroc'], 0.5)}, {found['answer']}"
+    if found["gate"] is None:
+        return "no gate, no answer"
+    return f"{found['failing']} of {found['cases']} fail, no answer"
+
+
+def readme_question3(results: Json, sizes: Sizes) -> list[str]:
+    """Question 3 for the README: on each judged set, for each surrogate and quantity, over all
+    of the set's cases and over its unflagged ones, the interval of the AUROC of g and the answer
+    read from it, or why there is none."""
+    return by_set(results["question3"], ranked_by_g, sizes)
+
+
+#: What ``checked()``, and nothing else, hands ``Checked`` as it makes one.
+_BY_CHECKED = object()
+
+
+@dataclass(frozen=True)
+class Checked:
+    """Copies of results that ``checked()`` has found to hold together and of the gates' records,
+    and each set's cases in the dataset's manifest: what everything this script writes is written
+    from. Only ``checked()`` makes one."""
+
+    results: Json
+    gates: Json
+    sizes: Sizes
+    by: InitVar[object] = None
+
+    def __post_init__(self, by: object) -> None:
+        if by is not _BY_CHECKED:
+            raise TypeError("a Checked is made by checked() alone")
+
+    @property
+    def cases(self) -> int:
+        """Every case in the dataset's manifest."""
+        return sum(n for (_, population), n in self.sizes.items() if population == "all")
+
+
+def checked(results: Json, gates: Json, sizes: Sizes) -> Checked:
+    """Copies of ``results`` and ``gates``, refused unless they hold together (``sizes``: each
+    set's cases in the dataset's manifest, all of them and the unflagged ones): every number over
+    its row's cases and its set's, each count within the cases it counts and each interval with
+    its value, every answer the one its number or interval gives and none where the prereg asks
+    for none, each gate the gates' files', an AUROC with its interval exactly where enough
+    predictions fail and pass, S2 alone with its OODGuard and each ensemble with its five
+    members. The copies are checked, and returned, before anything is made from them, so that what
+    is written is what was checked."""
+    results, gates, sizes = copy.deepcopy(results), copy.deepcopy(gates), dict(sizes)
+    check_question1(results, sizes)
+    check_question2(results, sizes)
+    check_question3(results, gates, sizes)
+    check_gates(gates, sizes)
+    check_also(results, sizes)
+    return Checked(results, gates, sizes, _BY_CHECKED)
+
+
+def readme_tables(checked: Checked) -> list[list[str]]:
+    """The README's tables of questions 1, 2 and 3, in its order."""
+    results, sizes = checked.results, checked.sizes
+    return [
+        readme_question1(results, sizes),
+        readme_question2(results),
+        readme_question3(results, sizes),
+    ]
+
+
+def written(readme: str, checked: Checked) -> str:
+    """``readme`` with each of its tables made anew between its two marker lines; refused unless
+    each of the six markers is there once and they are in order, all of them looked at before any
+    table is put in."""
+    lines = readme.split("\n")
+    markers = [marker for pair in MARKERS for marker in pair]
+    for marker in markers:
+        if lines.count(marker) != 1:
+            raise ValueError(f"README.md: not one {marker!r}")
+    at = [lines.index(marker) for marker in markers]
+    if at != sorted(at):
+        raise ValueError("README.md: its tables' markers out of order")
+    for (start, end), table in zip(MARKERS, readme_tables(checked), strict=True):
+        lines = [*lines[: lines.index(start) + 1], *table, *lines[lines.index(end) :]]
+    return "\n".join(lines)
+
+
+def document(checked: Checked) -> str:
+    """``results.md``: every number of questions 1 to 3 and of what is reported beside them."""
+    results = checked.results
+    parts = [intro(results), question1_part(results), question2_part(results)]
+    parts += [question3_part(results, checked.gates), also_part(results, checked.cases)]
     lines: list[str] = []
     for part in parts:
         lines += [*([""] if lines else []), *part]
@@ -915,14 +1142,14 @@ def gate_files(here: Path | None = None) -> dict[str, Any]:
 
 
 def main() -> None:
-    results = json.loads((HERE / "results.json").read_text())
+    found = checked(json.loads((HERE / "results.json").read_text()), gate_files(), set_sizes())
     path = ROOT / "README.md"
     # Both written only once both are made, so that a refusal leaves neither changed.
-    readme = written(path.read_text(), results)
-    report = document(results, gate_files(), set_sizes())
+    readme = written(path.read_text(), found)
+    report = document(found)
     path.write_text(readme)
     RESULTS_MD.write_text(report)
-    print(f"wrote the table into {path}, and {RESULTS_MD}")
+    print(f"wrote the tables into {path}, and {RESULTS_MD}")
 
 
 if __name__ == "__main__":

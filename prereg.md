@@ -950,3 +950,37 @@ them out with (`judge.Inputs`) and the package's rules (`scalar.fails`, the gate
   frozen `judge.py` and compares the two: every count, answer and text exactly, and each float to
   within 1e-12 of itself. On the machine that made it they agree exactly, on Python 3.11 (numpy
   2.4.6) as on 3.12 and 3.13 (numpy 2.5.4).
+
+### 9 December 2026: the README's results
+
+Set in `studies/surrogates/table.py` and the top README, after `results.json` was committed on 8
+December. It changes no metric, rule or number, and works none out anew.
+
+- **The tables.** `table.py` writes three tables into the README, each between its own two marker
+  lines, in place of the first table of 8 December (question 1 on the test set, whose counts are in
+  `results.md`): for each surrogate and quantity, a row over all of a set's cases and one over its
+  unflagged ones, and a column for each judged set. Question 1: the median of |E|/U and the answer
+  read from it, with the cases it takes and those without a U where some have none. Question 2,
+  where the text above asks it (the coarse-trained fits on the test set), with the cases each row
+  takes and those without a φ_ext: the interval of mean |e_S| − mean |e_C| and the answer, and the
+  intervals of the difference of the standard deviations and of the means and the hypothesis.
+  Question 3: the interval of the AUROC of g and the answer, or, where there is none, the set's
+  failing predictions (or no gate).
+- **Checked first.** `table.py` now makes every check that the entry "every number of questions 1
+  to 3, written out" lists, and more (each count of `results.json` and of the gates' files a whole
+  number within the cases it counts, each interval with its value, and S2's OODGuard there and not
+  null), before it makes either file, on copies of the results that it then writes from. Until now
+  the checks ran as `results.md` was made, after the README's table, though before either file was
+  written.
+- **The answers in words.** The README states every answer of questions 1 to 3, in range and out,
+  over all of a set's cases, and the answers over the unflagged cases where they differ. A test
+  checks each stated answer against `results.json`, each number written in digits in the README's
+  results against its committed file, and each rule the README restates against the text above.
+- **A reading beside the answers.** The text above ranks no surrogate against another. Added on 9
+  December, after the results, the README gives a reading of the reported numbers, marked as not
+  one of the answers: on the test set S0's medians of |E|/U are the smallest of the three, in lift
+  and in drag, with the intervals of S0's below S1's, beside how often each surrogate's band
+  S ± 1.96σ holds the fine grid's value; out of range no surrogate is ahead everywhere, S2's median
+  in lift being the smallest on the 230xx set, where its band holds the fine grid's lift on most of
+  the cases and those of S0 and S1 on none. It decides nothing, and nothing was chosen by it.
+- **Rounding** as in `results.md`.

@@ -53,10 +53,13 @@ def put(tree: Any, keys: tuple[Any, ...], value: Any) -> None:
     node[keys[-1]] = value
 
 
-def made_up() -> tuple[dict[str, Any], dict[str, Any]]:
+def made_up(
+    sizes: dict[tuple[str, str], int] = SIZES,
+) -> tuple[dict[str, Any], dict[str, Any]]:
     """Made-up results and gates laid out as ``judge.py``, ``fit.py`` and ``s2gate.py`` write them,
-    over sets of the sizes in ``SIZES``: every number a different one, so that a number taken from
-    the wrong place shows, and every answer the one its numbers give."""
+    over judged sets of the sizes in ``sizes`` (each of 10 cases or more): every number a different
+    one, so that a number taken from the wrong place shows, and every answer the one its numbers
+    give."""
     counter = itertools.count(1)
     turns = itertools.count()  # question 2's asked rows, each answered in turn
 
@@ -82,7 +85,7 @@ def made_up() -> tuple[dict[str, Any], dict[str, Any]]:
     results: dict[str, Any] = {"question4": None, "missing": {"question 4's searches": "search/"}}
     gates: dict[str, Any] = {}
     for s, q, set_, pop in itertools.product(("S0", "S1", "S2"), ("Cl", "Cd"), SETS, POPULATIONS):
-        n = SIZES[(set_, pop)]
+        n = sizes[(set_, pop)]
         median = b(n - 2, 2)
         put(results, ("question1", s, q, set_, pop), {
             "cases": n, "within_error_bar": w(n - 10, n - 2, 2), "ratio_median": median,
@@ -113,7 +116,7 @@ def made_up() -> tuple[dict[str, Any], dict[str, Any]]:
             k = next(turns) if asked else 0
             difference = (b(n - 3, 3, -1.0), b(n - 3, 3), across(n - 3, 3))[k % 3]
             put(results, ("question2", s, q, grid, set_, pop), {
-                "cases": n - 3, "left_out": 3, "closer": w(12, n - 3, 3),
+                "cases": n - 3, "left_out": 3, "closer": w((n - 3) // 2, n - 3, 3),
                 "mean_surrogate": b(n - 3, 3), "mean_grid": b(n - 3, 3), "sd_surrogate": x(),
                 "sd_grid": x(), "mean_abs_surrogate": b(n - 3, 3), "mean_abs_grid": b(n - 3, 3),
                 "mean_abs_difference": difference,
@@ -140,7 +143,7 @@ def made_up() -> tuple[dict[str, Any], dict[str, Any]]:
     for field in ("box_u", "box_v", "box_p", "box_nut", "surface_p", "surface_tau_x",
                   "surface_tau_y"):  # fmt: skip
         for pop in POPULATIONS:
-            put(results, ("also", "fields", field, pop), b(SIZES[("test", pop)]))
+            put(results, ("also", "fields", field, pop), b(sizes[("test", pop)]))
     put(results, ("also", "cost"), {
         "dataset_core_hours": 1082.1309555555556, "case_core_hours": 1.2531237693389592,
         "S0": {"training_cpu_hours": 0.11841666666666667, "upfront_core_hours": 1082.2493722222223,
@@ -159,6 +162,12 @@ def made_up() -> tuple[dict[str, Any], dict[str, Any]]:
             range(5)], "noise_level": 9.999999999999996e-11,
         })  # fmt: skip
     return results, gates
+
+
+def report(results: dict[str, Any], gates: dict[str, Any]) -> str:
+    """``results.md`` as ``table.py`` writes it from made-up results it has checked."""
+    table = script()
+    return table.document(table.checked(results, gates, SIZES))
 
 
 def lines_under(text: str, heading: str) -> list[str]:
@@ -236,7 +245,7 @@ def test_question_1_gives_each_number_with_the_cases_it_takes_and_leaves_out_and
         "closer_than_fine": {"count": 0, **nothing},
         "answer": None,
     })  # fmt: skip
-    text = script().document(results, gates, SIZES)
+    text = report(results, gates)
     rows = rows_under(text, Q1)
     assert (
         "| S1 (MLP ensemble) | drag | thick | unflagged, 11 | 10 of 11 (62.3% to 98.4%)"
@@ -296,7 +305,7 @@ def test_question_2_answers_the_coarse_fits_on_the_test_set_and_asks_nothing_els
         put(results, (*row, key, end), None)
     put(results, (*row, "answer"), None)
     put(results, (*row, "hypothesis"), None)
-    text = script().document(results, gates, SIZES)
+    text = report(results, gates)
     answers = rows_under(text, "### The answer")
     hypotheses = rows_under(text, "### The hypothesis: less scatter, the same bias")
     assert (
@@ -397,7 +406,7 @@ def test_question_3_gives_the_gates_their_scores_and_why_a_set_has_no_answer():
     put(gates, ("S1", "Cl", "gate"), None)
     put(gates, ("S2", "OODGuard"), {"all": {"cases": 50, "flagged": 0}, "unflagged": {"cases": 31,
         "flagged": 2}})  # fmt: skip
-    text = script().document(results, gates, SIZES)
+    text = report(results, gates)
     thresholds = rows_under(text, "### The gates, from the validation cases")
     assert thresholds[8:12] == [
         "| S2 (Transolver ensemble) | lift | " + thresholds[8].split(" | ", 2)[2],
@@ -474,7 +483,7 @@ def test_a_ratio_of_e_to_u_near_1_shows_which_side_of_1_it_lies_on_wherever_it_i
     also["members"]["S2"]["Cd"]["thick"]["all"][2].update(near)
     also["learning_curve"]["S0"]["Cd"]["256"]["unflagged"].update(near)
     also["moment"]["S1"]["230xx"]["all"]["ratio"].update(near)
-    text = script().document(results, gates, SIZES)
+    text = report(results, gates)
     shown = "0.99996 (0.9999 to 1.00004)"
     q1 = [
         row
@@ -561,7 +570,7 @@ def test_what_is_reported_beside_the_answers_is_given_whole_with_its_cases():
                           4.971255942237321, 27.573929911930115],
         "noise_level": 9.999999999999996e-11,
     })  # fmt: skip
-    text = script().document(results, gates, SIZES)
+    text = report(results, gates)
     assert ALSO in text.split("\n")
     spearman = under_also(
         text, "### Spearman's rank correlation of the prediction and the fine grid's value"
@@ -669,7 +678,7 @@ def leaves(tree: Any, path: tuple[Any, ...] = ()) -> list[tuple[tuple[Any, ...],
 def test_the_committed_results_md_is_the_one_table_py_writes_and_holds_every_number():
     table = script()
     results = json.loads((STUDY / "results.json").read_text())
-    text = table.document(results, table.gate_files(), table.set_sizes())
+    text = table.document(table.checked(results, table.gate_files(), table.set_sizes()))
     assert (STUDY / "results.md").read_bytes() == text.encode()
     missed: list[tuple[Any, ...]] = []
     for path, found in leaves(results):
