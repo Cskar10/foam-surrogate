@@ -13,13 +13,10 @@ written if it refuses.
 
 In ``README.md`` at the repository's root it rewrites three tables, each between its two marker
 lines, and nothing else; it refuses a README without each of the six markers once, in order, all
-of them looked at before any table is made. For each surrogate and quantity, over all of a set's
-cases and over its unflagged ones (prereg.md, "Which cases enter each number"), on each judged
-set: question 1's median of |E|/U and its answer, with the cases it takes where some have no U;
-question 2's interval of mean |e_S| − mean |e_C| and its answer, and the intervals the hypothesis
-is read from and the hypothesis, for the coarse-trained fits on the test set, where the prereg asks
-it, with the cases each row takes and those without a φ_ext; and question 3's interval of the
-AUROC of g and its answer, or the failing predictions where too few fail or pass for one.
+of them looked at before any table is made. ``readme_tables.py`` makes the tables and puts them
+between their markers, and ``layout.py`` holds how both documents' tables are laid out: the
+surrogates, quantities, judged sets and populations their rows are given for, and how a number is
+written. This script imports both, and is the one command that writes.
 
 It writes ``results.md`` beside this file whole: questions 1, 2 and 3 on every judged set, the
 gates' thresholds and what they flag on the validation cases, and the numbers reported without an
@@ -34,11 +31,33 @@ from __future__ import annotations
 import copy
 import csv
 import json
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import InitVar, dataclass
 from itertools import product
 from pathlib import Path
 from typing import Any
+
+from layout import (
+    ASKED,
+    GRIDS,
+    POPULATIONS,
+    QUANTITIES,
+    SETS,
+    SURROGATES,
+    TRAINED_AGAIN,
+    Json,
+    Sizes,
+    answer,
+    interval,
+    markdown,
+    named,
+    number,
+)
+
+# MARKERS and readme_tables are not used here: the tests reach them through this script.
+from readme_tables import MARKERS as MARKERS
+from readme_tables import readme_tables as readme_tables
+from readme_tables import written
 
 from foam_surrogate.judge import (
     CLASS_CASES,
@@ -53,26 +72,8 @@ from foam_surrogate.scalar import DRAG_TOLERANCE, LIFT_TOLERANCE, MEMBERS, NEARE
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 MANIFEST = ROOT / "studies" / "dataset" / "manifest.csv"
-#: The surrogates, in the table's order, each with what it is.
-SURROGATES = (("S0", "Gaussian process"), ("S1", "MLP ensemble"), ("S2", "Transolver ensemble"))
-QUANTITIES = (("Cl", "lift"), ("Cd", "drag"))
 #: What each gate counts of the validation cases (``gate.json``, ``gate-S2.json``).
 GATE_COUNTS = ("failing", "flagged", "flagged_by_sigma", "flagged_by_d")
-#: The marker lines of each of the README's tables, questions 1, 2 and 3 in the README's order.
-MARKERS = tuple(
-    (
-        f"<!-- question {k}, written by studies/surrogates/table.py -->",
-        f"<!-- end of question {k}, written by studies/surrogates/table.py -->",
-    )
-    for k in (1, 2, 3)
-)
-#: The judged sets, in the manifest's order, and the cases each number is given over.
-SETS = ("test", "thick", "high-alpha", "230xx")
-POPULATIONS = ("all", "unflagged")
-#: Question 2: the fits trained again, the grids they are trained on, and where it is asked.
-TRAINED_AGAIN = SURROGATES[:2]
-GRIDS = (("coarse", "coarse grid"), ("medium", "medium grid"))
-ASKED = ("coarse", "test")
 #: Question 3's answers, from the interval of the AUROC of g (prereg.md, "Question 3").
 KNOWS = "knows when it is wrong"
 NOT_SHOWN = "not shown to rank its failures"
@@ -92,32 +93,6 @@ FIELDS = (
 KERNELS = (("Cl", "lift"), ("Cd", "drag"), ("Cm", "moment"))
 RESULTS_MD = HERE / "results.md"
 
-Json = Mapping[str, Any]
-#: Each set's cases, all of them and the unflagged ones, keyed by the set and the population.
-Sizes = Mapping[tuple[str, str], int]
-
-
-def side(found: float, about: float) -> tuple[bool, bool]:
-    return found > about, found < about
-
-
-def number(found: float | None, about: float | None = None) -> str:
-    """A number to three significant figures, or to as many more as it takes to show which side of
-    ``about`` it lies on; from 1,000 up, the whole number, or as many decimals as that takes;
-    ``no value`` where there is none. (Three significant figures never hide which side of 0 a
-    number lies on.)"""
-    if found is None:
-        return "no value"
-    if found == 0.0:
-        found = 0.0  # a negative zero is written as zero
-    for digits in range(3, 18):
-        text = f"{found:.{digits}g}"
-        if "e+" in text or abs(found) >= 1000.0:
-            text = f"{found:,.{digits - 3}f}"
-        if about is None or side(float(text.replace(",", "")), about) == side(found, about):
-            return text
-    return repr(found)
-
 
 def break_even(found: float | None) -> str:
     """A break-even to as many figures as show which side of its nearest whole number it lies on:
@@ -135,33 +110,6 @@ def counted(found: Json) -> str:
         return "no value"
     ends = f"{percent(found['low'])} to {percent(found['high'])}"
     return f"{found['count']} of {found['cases']} ({ends})"
-
-
-def interval(found: Json | None, about: float | None = None, unit: str = "") -> str:
-    """An estimate with its 95% interval, each end to as many figures as show which side of
-    ``about`` it lies on; alone where it has no interval; ``no value`` where it has no value."""
-    if found is None or found["value"] is None:
-        return "no value"
-    text = number(found["value"], about) + unit
-    if found["low"] is None or found["high"] is None:
-        return text
-    return f"{text} ({number(found['low'], about)}{unit} to {number(found['high'], about)}{unit})"
-
-
-def answer(found: Json) -> str:
-    return "no answer" if found["answer"] is None else str(found["answer"])
-
-
-def markdown(header: Sequence[str], align: str, rows: Iterable[Sequence[str]]) -> list[str]:
-    """A Markdown table: its header, its columns' alignment (``l`` or ``r`` each), its rows."""
-    if len(align) != len(header):
-        raise ValueError("a table's alignment is not one letter a column")
-    rule = "|" + "|".join("--:" if a == "r" else "---" for a in align) + "|"
-    return [
-        "| " + " | ".join(header) + " |",
-        rule,
-        *("| " + " | ".join(row) + " |" for row in rows),
-    ]
 
 
 def refused(where: str, what: str, source: str = "results.json") -> ValueError:
@@ -225,10 +173,6 @@ def set_sizes(manifest: Path | None = None) -> dict[tuple[str, str], int]:
 
 def taken(cases: int, left_out: int) -> str:
     return f"{cases}" if not left_out else f"{cases} ({left_out} left out)"
-
-
-def named(surrogate: str, what: str) -> str:
-    return f"{surrogate} ({what})"
 
 
 def check_question1(results: Json, sizes: Sizes) -> None:
@@ -953,104 +897,6 @@ def also_part(results: Json, every_case: int) -> list[str]:
     ]
 
 
-def set_heads(sizes: Sizes) -> list[str]:
-    """Each judged set as a column of the README's tables: its name, its cases and its unflagged
-    ones."""
-    return [f"{s}: {sizes[(s, 'all')]} cases, {sizes[(s, 'unflagged')]} unflagged" for s in SETS]
-
-
-def by_population(label: Sequence[str], population: str) -> list[str]:
-    """A README table's row's first cells: what it is, once, over all of a set's cases, then
-    blank over the unflagged ones beneath it."""
-    return [*(label if population == POPULATIONS[0] else [""] * len(label)), population]
-
-
-def by_set(question: Json, cell: Callable[[Json], str], sizes: Sizes) -> list[str]:
-    """A README table of question 1 or 3: for each surrogate and quantity, a row over all of a
-    set's cases and one over its unflagged ones, a column for each judged set headed with its
-    cases, and in each cell ``cell`` of its record."""
-    rows: list[list[str]] = []
-    for (surrogate, what), (quantity, name), population in product(
-        SURROGATES, QUANTITIES, POPULATIONS
-    ):
-        cells = [cell(question[surrogate][quantity][s][population]) for s in SETS]
-        rows.append([*by_population([named(surrogate, what), name], population), *cells])
-    header = ("Surrogate", "Quantity", "Cases", *set_heads(sizes))
-    return markdown(header, "lll" + "l" * len(SETS), rows)
-
-
-def median_of(found: Json) -> str:
-    """Question 1 on a set: the median of |E|/U and the answer read from it, with the cases it
-    takes and those without a U where some have none (prereg.md, "Which cases enter each
-    number")."""
-    median = found["ratio_median"]
-    taken = (
-        f" over {median['cases']} ({median['left_out']} without U)" if median["left_out"] else ""
-    )
-    return f"{number(median['value'], 1.0)}{taken}, {answer(found)}"
-
-
-def readme_question1(results: Json, sizes: Sizes) -> list[str]:
-    """Question 1 for the README: on each judged set, for each surrogate and quantity, over all
-    of the set's cases and over its unflagged ones, the median of |E|/U and the answer read from
-    it."""
-    return by_set(results["question1"], median_of, sizes)
-
-
-def readme_question2(results: Json) -> list[str]:
-    """Question 2 for the README, where the prereg asks it (the fits trained on the coarse grid,
-    on the test set): over all of its cases and over its unflagged ones, with the cases each row
-    takes and those without a φ_ext, the interval of mean |e_S| − mean |e_C| and the answer read
-    from it, and the intervals the hypothesis is read from and the hypothesis."""
-    grid, set_ = ASKED
-    rows: list[list[str]] = []
-    for (surrogate, what), (quantity, name), population in product(
-        TRAINED_AGAIN, QUANTITIES, POPULATIONS
-    ):
-        found = results["question2"][surrogate][quantity][grid][set_][population]
-        cases = f"{population}, {found['cases']}"
-        cases += f" ({found['left_out']} without φ_ext)" if found["left_out"] else ""
-        rows.append(
-            [
-                *by_population([named(surrogate, what), name], population)[:-1],
-                cases,
-                interval(found["mean_abs_difference"]),
-                answer(found),
-                interval(found["sd_difference"]),
-                interval(found["mean_difference"]),
-                found["hypothesis"] or "no hypothesis",
-            ]
-        )
-    header = (
-        "Fit",
-        "Quantity",
-        "Test cases",
-        "Mean \\|e_S\\| − mean \\|e_C\\|",
-        "Beats the coarse CFD?",
-        "SD of e_S − SD of e_C",
-        "Mean e_S − mean e_C",
-        "Less scatter, the same bias?",
-    )
-    return markdown(header, "llllllll", rows)
-
-
-def ranked_by_g(found: Json) -> str:
-    """Question 3 on a set: the interval of the AUROC of g and the answer read from it, or why
-    there is none (no gate; or the failing predictions, where fewer than 5 fail or 5 pass)."""
-    if found["answer"] is not None:
-        return f"{interval(found['gate']['auroc'], 0.5)}, {found['answer']}"
-    if found["gate"] is None:
-        return "no gate, no answer"
-    return f"{found['failing']} of {found['cases']} fail, no answer"
-
-
-def readme_question3(results: Json, sizes: Sizes) -> list[str]:
-    """Question 3 for the README: on each judged set, for each surrogate and quantity, over all
-    of the set's cases and over its unflagged ones, the interval of the AUROC of g and the answer
-    read from it, or why there is none."""
-    return by_set(results["question3"], ranked_by_g, sizes)
-
-
 #: What ``checked()``, and nothing else, hands ``Checked`` as it makes one.
 _BY_CHECKED = object()
 
@@ -1092,33 +938,6 @@ def checked(results: Json, gates: Json, sizes: Sizes) -> Checked:
     check_gates(gates, sizes)
     check_also(results, sizes)
     return Checked(results, gates, sizes, _BY_CHECKED)
-
-
-def readme_tables(checked: Checked) -> list[list[str]]:
-    """The README's tables of questions 1, 2 and 3, in its order."""
-    results, sizes = checked.results, checked.sizes
-    return [
-        readme_question1(results, sizes),
-        readme_question2(results),
-        readme_question3(results, sizes),
-    ]
-
-
-def written(readme: str, checked: Checked) -> str:
-    """``readme`` with each of its tables made anew between its two marker lines; refused unless
-    each of the six markers is there once and they are in order, all of them looked at before any
-    table is put in."""
-    lines = readme.split("\n")
-    markers = [marker for pair in MARKERS for marker in pair]
-    for marker in markers:
-        if lines.count(marker) != 1:
-            raise ValueError(f"README.md: not one {marker!r}")
-    at = [lines.index(marker) for marker in markers]
-    if at != sorted(at):
-        raise ValueError("README.md: its tables' markers out of order")
-    for (start, end), table in zip(MARKERS, readme_tables(checked), strict=True):
-        lines = [*lines[: lines.index(start) + 1], *table, *lines[lines.index(end) :]]
-    return "\n".join(lines)
 
 
 def document(checked: Checked) -> str:

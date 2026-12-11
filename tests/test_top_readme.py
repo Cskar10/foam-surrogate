@@ -155,6 +155,8 @@ def script(path: Path, name: str) -> ModuleType:
 
 def table_script() -> ModuleType:
     """``studies/surrogates/table.py``, which writes the README's tables from ``results.json``."""
+    if str(SURROGATES) not in sys.path:
+        sys.path.insert(0, str(SURROGATES))  # table.py imports layout.py and readme_tables.py
     return script(SURROGATES / "table.py", "surrogates_table")
 
 

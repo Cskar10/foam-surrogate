@@ -31,6 +31,8 @@ STUDY = Path(__file__).resolve().parent.parent / "studies" / "surrogates"
 
 
 def script() -> ModuleType:
+    if str(STUDY) not in sys.path:
+        sys.path.insert(0, str(STUDY))  # table.py imports layout.py and readme_tables.py beside it
     spec = importlib.util.spec_from_file_location("surrogates_table", STUDY / "table.py")
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)

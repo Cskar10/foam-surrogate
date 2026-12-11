@@ -425,7 +425,10 @@ questions 1 to 3, for every surrogate, quantity and judged set over all of a set
 its unflagged ones: question 1's median of |E|/U, with the cases it takes where some have no U,
 question 2's intervals where the prereg asks it (the coarse-trained fits on the test set), with the
 cases each row takes, and question 3's interval of the AUROC of g, or the failing predictions where
-there is no answer, each with the answer read from it. It also writes [results.md](results.md)
+there is no answer, each with the answer read from it. `readme_tables.py` makes these tables, and
+`layout.py` holds how the tables of both documents are laid out (the surrogates, quantities, judged
+sets and populations their rows are given for, and how a number is written); `table.py` imports
+both, and is the one command that writes. It also writes [results.md](results.md)
 whole: every number of questions 1 to 3 and of what is reported beside them, over all of a set's
 cases and over its unflagged ones, with the cases each takes and leaves out, and why a set has no
 answer where it has none. Each number has three significant figures, or as many more as show which
@@ -441,7 +444,12 @@ results and that the committed `results.md` is the one `table.py` writes from th
 with every number of `results.json` in it, `tests/test_results_md_refusals_study.py` checks the
 results `checked()` refuses, and `tests/test_top_readme.py` that the top README holds the tables as
 `table.py` writes them, with every number written in digits in its results sections and every
-answer they state backed by a committed file.
+answer they state backed by a committed file. `tests/test_table_command_study.py` runs `table.py`
+as its one command, from a folder of its own with nothing on `PYTHONPATH`, on a copy of what it
+reads (`table.py`, the modules it imports beside it, and its files) whose tables are blanked and
+whose `results.md` is absent, and finds both files as committed; it also checks that `layout.py`
+imports no script of the study and that `readme_tables.py` imports `layout.py` and takes
+`table.py` for the type checker alone.
 
 ## The headline figures of questions 1 to 3
 

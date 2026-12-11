@@ -984,3 +984,17 @@ December. It changes no metric, rule or number, and works none out anew.
   in lift being the smallest on the 230xx set, where its band holds the fine grid's lift on most of
   the cases and those of S0 and S1 on none. It decides nothing, and nothing was chosen by it.
 - **Rounding** as in `results.md`.
+
+### 11 December 2026: `table.py` in three files
+
+Set in `studies/surrogates/table.py`, `readme_tables.py` and `layout.py`. It changes no metric,
+rule, check or number, and no line of the README or of `results.md`.
+
+- **Moved, not changed.** The README's tables of questions 1 to 3, and `written()`, which puts
+  them between their marker lines, are in `readme_tables.py`; how the tables of both documents
+  are laid out (the surrogates, quantities, judged sets and populations their rows are given for,
+  in their order, question 2's fits, the grids they are trained on and where it is asked, and how
+  a number, an interval, an answer, a surrogate's name and a Markdown table are written) is in
+  `layout.py`. Each definition is as `table.py` had it, character for character. `table.py`
+  imports both, checks the results first as before (`checked()`), and is still the one command
+  that writes the README's tables and `results.md`, both only once both are made.
