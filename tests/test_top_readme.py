@@ -1,6 +1,8 @@
 """The top README's results: every number written in digits in its results sections (the result
-so far, what it cost and its limits) comes from a committed file, and every answer they state is
-the committed results'; the tables there are the ones ``table.py`` writes from them."""
+so far, what it cost and its limits) comes from a committed file; outside the data's sub-section,
+the result so far says nothing but sentences the test holds word for word, each number and answer
+in them written from the committed files, its answers in their order; and the tables there are
+the ones ``table.py`` writes from them."""
 
 from __future__ import annotations
 
@@ -194,8 +196,10 @@ def one(found: set[Any]) -> Any:
 
 @functools.cache
 def answers() -> list[str]:
-    """The sentences of the results that state questions 1 to 3's answers and the reading beside
-    them, each written from the committed results and checked against them."""
+    """The sentences of the results that say how questions 1 to 3 were answered, and that state
+    their answers and the reading beside them, in the order the results give them: each held word
+    for word, each number and answer in it written from the committed results and checked
+    against them."""
     found = results()
     table = table_script()
     number, names = table.number, dict(table.SURROGATES)
@@ -278,12 +282,22 @@ def answers() -> list[str]:
     assert {h["count"] for h in far_held[:2]} == {0}
     level = 2.0 * NormalDist().cdf(COVERAGE_WIDTH) - 1.0
     m = [[number(x["value"], 1.0) for x in medians] for medians in (lift, drag)]
+    # How the answers were reached: the judged sets are the test set and three out of range, and
+    # the tables and results.md are table.py's (each checked against its source elsewhere here
+    # and in test_results_md_study).
+    assert list(q1["S0"]["Cl"]) == ["test", *OUT_OF_RANGE] and len(OUT_OF_RANGE) == 3
+    assert (SURROGATES / "table.py").is_file() and (SURROGATES / "results.md").is_file()
     return [
         f"The {names['S0']} (S0), the {names['S1']} (S1) and the Transolver's five members (S2)"
-        " were fitted and frozen",
+        " were fitted and frozen ([studies/surrogates](studies/surrogates/README.md)), and then"
+        " each predicted the cases it is judged on, once, as [the pre-registration](prereg.md)"
+        " sets out: the test set, inside the ranges the cases were drawn from, and three sets"
+        " that each take one input out of range",
         "Each answer below is read by the rule the pre-registration fixed before training, over"
         " all of a set's cases (the headline) and over its unflagged ones, whose lift and drag"
         " settled on every grid and have a U_num",
+        "`studies/surrogates/table.py` writes the tables from the committed results, and every"
+        " number behind them is in [studies/surrogates/results.md](studies/surrogates/results.md)",
         "E is a prediction less the fine grid's value, and U the CFD's own error bar on the case,"
         " its numerical and iterative uncertainty combined",
         "The surrogate's error is bigger than the CFD's where the median of |E|/U over a set's"
@@ -668,3 +682,104 @@ def test_each_figure_of_the_results_is_under_the_heading_of_what_it_shows():
         assert all((ROOT / path).is_file() for _, path in shown), heading
     every = [figure for shown in FIGURES.values() for figure in shown]
     assert figures(under(readme, "## The result so far")) == every
+
+
+#: The results' sub-sections that state more than their claims: the data's, whose numbers are its
+#: claims and whose other sentences say how the data was made. The results' first paragraph and
+#: every other sub-section, one added later included, state nothing but their claims beside their
+#: figures, so that a sentence added to one is seen, whether or not it carries a number.
+EXEMPT = ("### The data and its error bar",)
+
+
+def held(readme: str) -> list[tuple[str, str]]:
+    """The parts of the results section held to their claims, each with its heading: the first
+    paragraph (under the section's own) and each sub-section but those ``EXEMPT``."""
+    first, *rest = re.split(r"^(?=### )", under(readme, "## The result so far"), flags=re.M)
+    parts = [("## The result so far", first)]
+    for part in rest:
+        heading, _, text = part.partition("\n")
+        parts += [] if heading in EXEMPT else [(heading, text)]
+    return parts
+
+
+def unclaimed(readme: str) -> list[tuple[str, str]]:
+    """Each word a part of the results section ``held`` to its claims says besides its claims and
+    its figures, each read as ``unbacked`` reads a section: on one line and without bold."""
+    said = claims()["The result so far"]
+    found: list[tuple[str, str]] = []
+    for heading, text in held(readme):
+        rest = " ".join(text.replace("**", "").split())
+        rest = re.sub(r"!\[[^\]]*\]\([^)\s]+\)", " ", rest)
+        for claim in said:
+            while (at := where(rest, claim)) >= 0:
+                rest = rest[:at] + " " + rest[at + len(claim) :]
+        found += [(heading, word) for word in re.findall(r"[^\W_]+", rest)]
+    return found
+
+
+def test_the_results_state_nothing_but_their_claims_outside_the_data_s_sub_section():
+    """What the results section says in its first paragraph and in every sub-section but the
+    data's is each a claim the test holds word for word, each number and answer in it written
+    from the committed files, so that it states no answer unchecked there."""
+    readme = (ROOT / "README.md").read_text()
+    assert [heading for heading, _ in held(readme)] == [
+        "## The result so far",
+        "### Is the surrogate's error bigger than the CFD's?",
+        "### Can it beat the CFD it learned from?",
+        "### Does it know when it is wrong?",
+        "### A reading beside the answers",
+        "### S2's fields",
+    ]
+    assert unclaimed(readme) == []
+
+
+def test_a_sub_section_added_to_the_results_is_held_to_its_claims():
+    readme = (ROOT / "README.md").read_text()
+    (data,) = EXEMPT
+    assert readme.count(data) == 1
+    heading = "### Does its optimum survive a re-run in CFD?"
+    added = "The optimum of S0 survives the re-run in CFD, and that of S2 does not."
+    edited = readme.replace(data, f"{heading}\n\n{added}\n\n{data}")
+    assert unclaimed(edited) == [(heading, word) for word in re.findall(r"[^\W_]+", added)]
+
+
+def test_the_answers_stand_in_the_order_they_are_written():
+    """Each sentence ``answers()`` writes stands in the results after the one before it, so that
+    one that leans on the sentence before it ("Their lift errors...", "S1's are bigger...") is
+    read where it is true."""
+    readme = (ROOT / "README.md").read_text()
+    text = " ".join(under(readme, "## The result so far").replace("**", "").split())
+    at = [where(text, " ".join(claim.split())) for claim in answers()]
+    assert -1 not in at
+    assert at == sorted(at)
+
+
+@pytest.mark.parametrize(
+    ("after", "added"),
+    [
+        (
+            "and have a U_num.",
+            "S1 beats the coarse CFD in drag, and S2 knows when it is wrong on every set.",
+        ),
+        (
+            "are bigger on every set, in lift and in drag.",
+            "S1 has the smallest errors on every set.",
+        ),
+        ("S2 are bigger in both.", "That does not hold over the unflagged cases."),
+        ("supported for neither.", "So S1 beats the coarse CFD in drag."),
+        (
+            "|E| exceeds the engineering tolerance.",
+            "A gate that flags every prediction knows when it is wrong.",
+        ),
+        (
+            "not one of its answers.",
+            "The pre-registration's answer is that S0 is the best surrogate.",
+        ),
+        ("the two middle ones:", "Its fields match the CFD's everywhere."),
+    ],
+)
+def test_a_sentence_without_a_number_added_beside_the_claims_is_seen(after: str, added: str):
+    readme = (ROOT / "README.md").read_text()
+    assert readme.count(after) == 1, after
+    seen = unclaimed(readme.replace(after, f"{after} {added}"))
+    assert [word for _, word in seen] == re.findall(r"[^\W_]+", added)

@@ -169,7 +169,8 @@ one fix: the mesh generator was corrected with TMR's values in view, before the 
 The numbers in this section, in the next and in Limits come from committed files, with the build,
 the settings and the machine behind them. A test checks each one written in digits against its file,
 each answer this section states against the committed results, and each rule it restates against
-the pre-registration's pinned text.
+the pre-registration's pinned text; outside this sub-section, it holds every sentence of the section
+word for word, each number and answer in it written from the committed files.
 
 ## What it cost
 

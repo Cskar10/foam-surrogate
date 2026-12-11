@@ -15,7 +15,7 @@ predictions as [prereg.md](../../prereg.md) sets out, and from the gates' files
   worked out").
 - Each number has three significant figures, or as many more as show which side of 1 a
   ratio of |E| to U or a rank correlation lies on, of 0.5 an AUROC, or of its nearest
-  whole number a break-even; from 1,000 up, the whole number.
+  whole number a break-even; from 1,000 up, the whole number, except a break-even.
 - Lift is in Cl and drag in Cd, and drag's U in per cent of the fine grid's value.
 - The test set lies within the ranges the cases were drawn from, though one of its cases
   (test-049) has a camber just below the training set's least. The thick, high-alpha and

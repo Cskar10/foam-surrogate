@@ -416,40 +416,46 @@ manifest's order), with the pressure coefficient around the section and along it
 beside their mean. It reads the field errors only as `fields.json` names them (SHA-256), made from
 the committed predictions, a row for each test case in order; a colour bar whose tick labels would
 overlap at the saved size loses every other tick until they do not. `table.py` first checks copies
-of `results.json` and the gates' files (`checked()`): each number's cases against the set's size in
+of the gates' files and of `results.json`'s questions 1 to 3 and what is reported beside them
+(`checked()`): each count for a whole number of cases, each number's cases against the set's size in
 the dataset's manifest, each count against the cases it counts, each interval for its value, and
-each answer against the number or interval it is read from; it writes nothing if it refuses (or if
-a record lacks a key it reads), and writes everything from the copies it checked. Into the top
-README, each between its two marker lines (all six looked at first), it writes a table of each of
-questions 1 to 3, for every surrogate, quantity and judged set over all of a set's cases and over
-its unflagged ones: question 1's median of |E|/U, with the cases it takes where some have no U,
-question 2's intervals where the prereg asks it (the coarse-trained fits on the test set), with the
-cases each row takes, and question 3's interval of the AUROC of g, or the failing predictions where
-there is no answer, each with the answer read from it. `readme_tables.py` makes these tables, and
+each answer against the number or interval it is read from; it writes nothing if it refuses (or if a
+record lacks a key it reads), and writes everything from the copies it checked. Into the top README,
+each between its two marker lines (all six looked at first), it writes a table of each of questions
+1 to 3, for every surrogate, quantity and judged set over all of a set's cases and over its
+unflagged ones: question 1's median of |E|/U, with the cases it takes where some have no U, question
+2's intervals where the prereg asks it (the coarse-trained fits on the test set), with the cases
+each row takes, and question 3's interval of the AUROC of g, or the failing predictions where there
+is no answer, each with the answer read from it. `readme_tables.py` makes these tables, and
 `layout.py` holds how the tables of both documents are laid out (the surrogates, quantities, judged
 sets and populations their rows are given for, and how a number is written); `table.py` imports
-both, and is the one command that writes. It also writes [results.md](results.md)
-whole: every number of questions 1 to 3 and of what is reported beside them, over all of a set's
-cases and over its unflagged ones, with the cases each takes and leaves out, and why a set has no
-answer where it has none. Each number has three significant figures, or as many more as show which
-side of 1 a median of |E|/U lies on, or of 0.5 an AUROC.
-`tests/test_predict_study.py`
-runs `predict.py` end to end on a made-up root (the gate's tiny members and a quick run of
-`fit.py`): every fit's predictions against `fit.py`'s and the members' own, each member called once
-a case, the validation check moved by one unit in a last place, the field errors on hand-worked
-arrays, the figure's Cp, and the scripts' refusals; `tests/test_table_study.py` checks the top
-README's tables on made-up results (each cell from its own surrogate, quantity, set and population)
-and the numbers' formatting, `tests/test_results_md_study.py` checks `results.md` on made-up
-results and that the committed `results.md` is the one `table.py` writes from the committed files,
-with every number of `results.json` in it, `tests/test_results_md_refusals_study.py` checks the
-results `checked()` refuses, and `tests/test_top_readme.py` that the top README holds the tables as
-`table.py` writes them, with every number written in digits in its results sections and every
-answer they state backed by a committed file. `tests/test_table_command_study.py` runs `table.py`
-as its one command, from a folder of its own with nothing on `PYTHONPATH`, on a copy of what it
-reads (`table.py`, the modules it imports beside it, and its files) whose tables are blanked and
-whose `results.md` is absent, and finds both files as committed; it also checks that `layout.py`
-imports no script of the study and that `readme_tables.py` imports `layout.py` and takes
-`table.py` for the type checker alone.
+both, and is the one command that writes. It also writes [results.md](results.md) whole: every
+number of questions 1 to 3 and of what is reported beside them, over all of a set's cases and over
+its unflagged ones, with the cases each takes and leaves out, and why a set has no answer where it
+has none. Each number has three significant figures, or as many more as show which side of 1 a ratio
+of |E| to U or a rank correlation lies on, of 0.5 an AUROC, or of its nearest whole number a
+break-even; from 1,000 up, the whole number, except a break-even. `tests/test_predict_study.py` runs
+`predict.py` end to end on a made-up root (the gate's tiny members and a quick run of `fit.py`):
+every fit's predictions against `fit.py`'s and the members' own, each member called once a case, the
+validation check moved by one unit in a last place, the field errors on hand-worked arrays, the
+figure's Cp, and the scripts' refusals; `tests/test_table_study.py` checks the top README's tables
+on made-up results (each cell from its own surrogate, quantity, set and population) and the numbers'
+formatting, `tests/test_results_md_study.py` checks `results.md` on made-up results and that the
+committed `results.md` is the one `table.py` writes from the committed files, with every number of
+`results.json` in it, `tests/test_results_md_refusals_study.py` checks the results `checked()`
+refuses (among them each count set wrong in turn; and, on the committed results too, each answer,
+hypothesis and name of question 1's highest |E|/U given otherwise, each record question 3 may hold
+or not held otherwise, each gate of the gates' files taken out and each ensemble one member short or
+over, each refused by the rule it is there for) and that it takes question 4 as `judge.py` writes
+it, and `tests/test_top_readme.py` that the top README holds the tables as `table.py` writes them,
+with every number written in digits in its results sections backed by a committed file, and that the
+result so far, but for the data's sub-section, says nothing besides sentences it holds word for
+word, each number and answer in them written from the committed files, its answers in their order.
+`tests/test_table_command_study.py` runs `table.py` as its one command, from a folder of its own
+with nothing on `PYTHONPATH`, on a copy of what it reads (`table.py`, the modules it imports beside
+it, and its files) whose tables are blanked and whose `results.md` is absent, and finds both files
+as committed; it also checks that `layout.py` imports no script of the study and that
+`readme_tables.py` imports `layout.py` and takes `table.py` for the type checker alone.
 
 ## The headline figures of questions 1 to 3
 
@@ -490,6 +496,10 @@ times the tolerance over U, to question 1's median; over all of a set's cases an
 unflagged ones) and, where matplotlib is installed, that each figure drawn again from the
 committed files is its committed PNG byte for byte, with no two of its texts overlapping and each
 inside it, and that figures 2 and 3 give the answer over the unflagged cases as `results.json` has
-it. `tests/test_results_json_study.py` checks that `judge.py` gives the committed
-`results.json` again from the committed files: every count, answer and text exactly, and each
-float to within 1e-12 of itself.
+it; and, without matplotlib, that each of their panels reads all its lines from its own records
+(`errors_lines`, `scored_title`): the answer over the unflagged cases, or why there is none, and
+the count of cases it is over from the unflagged record, which the test cuts to what that line
+reads, and the rest from the headline's, with one panel of each figure written out in full.
+`tests/test_results_json_study.py` checks that `judge.py` gives the committed `results.json` again
+from the committed files: every count, answer and text exactly, and each float to within 1e-12 of
+itself.

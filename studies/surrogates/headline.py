@@ -286,7 +286,6 @@ def figure2(cases: list[Errors], results: Json) -> Figure:
     panels: list[Axes] = list(fig.subplots(2, 2).flat)
     for ax, c in zip(panels, cases, strict=True):
         found = results["question2"][c.surrogate][c.quantity]["coarse"]["test"]["all"]
-        unflagged = results["question2"][c.surrogate][c.quantity]["coarse"]["test"]["unflagged"]
         colour, flagged = COLOURS[c.surrogate], c.flagged
         ax.scatter(c.e_c[~flagged], c.e_s[~flagged], s=16, color=colour, linewidths=0)
         ax.scatter(c.e_c[flagged], c.e_s[flagged], s=16, facecolors="none", edgecolors=colour)
@@ -315,26 +314,9 @@ def figure2(cases: list[Errors], results: Json) -> Figure:
         ax.set_title(f"{c.surrogate}, {NAMES[c.surrogate]}: {WORDS[c.quantity]} ({c.quantity})")
         ax.set_xlabel(f"e_C = φ3 − φ_ext, the coarse grid's error in {c.quantity}")
         ax.set_ylabel(f"e_S = S − φ_ext, the surrogate's error in {c.quantity}")
-        closer = found["closer"]
-        cases_ = f"{found['cases']} test cases" + (
-            f" ({found['left_out']} without φ_ext left out)" if found["left_out"] else ""
-        )
-        lines = [
-            cases_,
-            f"e_S: mean {table.number(bias[1])}, SD {table.number(found['sd_surrogate'])}",
-            f"e_C: mean {table.number(bias[0])}, SD {table.number(found['sd_grid'])}",
-            f"the surrogate closer on {closer['count']} of {closer['cases']}",
-            f"mean |e_S| − mean |e_C|: {table.interval(found['mean_abs_difference'])}",
-            f"answer: {found['answer'] or 'none'}",
-            f"SD of e_S − SD of e_C: {table.interval(found['sd_difference'])}",
-            f"mean e_S − mean e_C: {table.interval(found['mean_difference'])}",
-            f"hypothesis: {found['hypothesis'] or 'none'}",
-            f"unflagged ({unflagged['cases']}): {unflagged['answer'] or 'none'};"
-            f" hypothesis {unflagged['hypothesis'] or 'none'}",
-        ]
         # Beside the data, below the axis's label, where no case is drawn.
         ax.annotate(
-            "\n".join(lines),
+            "\n".join(errors_lines(results, c.surrogate, c.quantity)),
             xy=(0.0, 0.0),
             xycoords=("axes fraction", ax.xaxis.label),
             xytext=(0.0, -8.0),
@@ -373,14 +355,42 @@ def figure2(cases: list[Errors], results: Json) -> Figure:
     return fig
 
 
+def errors_lines(results: Json, surrogate: str, quantity: str) -> list[str]:
+    """A panel's lines: question 2's numbers, answer and hypothesis over the test cases with a
+    φ_ext, and the answer and the hypothesis over the unflagged ones beside them, from
+    results.json."""
+    test = results["question2"][surrogate][quantity]["coarse"]["test"]
+    found, unflagged, closer = test["all"], test["unflagged"], test["all"]["closer"]
+    cases_ = f"{found['cases']} test cases" + (
+        f" ({found['left_out']} without φ_ext left out)" if found["left_out"] else ""
+    )
+    return [
+        cases_,
+        f"e_S: mean {table.number(found['mean_surrogate']['value'])},"
+        f" SD {table.number(found['sd_surrogate'])}",
+        f"e_C: mean {table.number(found['mean_grid']['value'])},"
+        f" SD {table.number(found['sd_grid'])}",
+        f"the surrogate closer on {closer['count']} of {closer['cases']}",
+        f"mean |e_S| − mean |e_C|: {table.interval(found['mean_abs_difference'])}",
+        f"answer: {found['answer'] or 'none'}",
+        f"SD of e_S − SD of e_C: {table.interval(found['sd_difference'])}",
+        f"mean e_S − mean e_C: {table.interval(found['mean_difference'])}",
+        f"hypothesis: {found['hypothesis'] or 'none'}",
+        f"unflagged ({unflagged['cases']}): {unflagged['answer'] or 'none'};"
+        f" hypothesis {unflagged['hypothesis'] or 'none'}",
+    ]
+
+
 def said(found: Json) -> str:
     """Question 3's answer on a set, or why it has none (``table.none_because``)."""
     return found["answer"] or "no answer, " + "; ".join(table.none_because(found))
 
 
-def scored_title(every: Json, unflagged: Json) -> list[str]:
+def scored_title(results: Json, surrogate: str, quantity: str, set_: str) -> list[str]:
     """A panel's lines: question 3's numbers and answer over all of a set's cases, and the answer
     over its unflagged ones beside it, from results.json."""
+    found = results["question3"][surrogate][quantity][set_]
+    every, unflagged = found["all"], found["unflagged"]
     gate = every["gate"]
     rates = [
         f"{called} {share['count']} of {share['cases']}"
@@ -425,9 +435,8 @@ def figure3(cases: list[Scored], results: Json) -> Figure:
                     )
             ax.axvline(1.0, color="black", linestyle="--", linewidth=0.8)
             ax.axhline(1.0, color="black", linestyle=":", linewidth=0.9)
-            found = results["question3"][surrogate][quantity][set_]
             head = [f"{set_} set"] if i == 0 else []
-            lines = scored_title(found["all"], found["unflagged"])
+            lines = scored_title(results, surrogate, quantity, set_)
             ax.set_title("\n".join([*head, *lines]), fontsize=8)
             if j == 0:
                 ax.set_ylabel(f"{surrogate}, {WORDS[quantity]}: |E| / tolerance", fontsize=9)

@@ -8,6 +8,7 @@ matplotlib (the plots group), which CI does not install."""
 
 from __future__ import annotations
 
+import copy
 import importlib.util
 import itertools
 import json
@@ -262,6 +263,118 @@ def test_figures_2_and_3_give_the_answer_over_the_unflagged_cases_beside_the_hea
                 why = "no answer, " + "; ".join(module.table.none_because(three))
                 titled.append(f"unflagged ({three['cases']}): {three['answer'] or why}")
     assert unflagged_lines(drawn["question3"]) == sorted(titled)
+
+
+KNOWS, NOT_SHOWN = "knows when it is wrong", "not shown to rank its failures"
+#: Figure 2's panels' unflagged records, each made its own, and the line each panel must give.
+OWN_2: dict[tuple[str, str], tuple[dict[str, Any], str]] = {
+    ("S0", "Cl"): (
+        {"cases": 91, "answer": "beats the coarse CFD", "hypothesis": "supported"},
+        "unflagged (91): beats the coarse CFD; hypothesis supported",
+    ),
+    ("S0", "Cd"): (
+        {"cases": 92, "answer": "worse than the coarse CFD", "hypothesis": None},
+        "unflagged (92): worse than the coarse CFD; hypothesis none",
+    ),
+    ("S1", "Cl"): (
+        {"cases": 93, "answer": None, "hypothesis": "supported"},
+        "unflagged (93): none; hypothesis supported",
+    ),
+    ("S1", "Cd"): (
+        {"cases": 94, "answer": "beats the coarse CFD", "hypothesis": None},
+        "unflagged (94): beats the coarse CFD; hypothesis none",
+    ),
+}
+
+
+def alone(results: dict[str, Any], path: tuple[str, ...]) -> dict[str, Any]:
+    """``results`` with nothing in it but what stands under ``path``, so that a read of any other
+    record fails."""
+    node: Any = results
+    for key in path:
+        node = node[key]
+    for key in reversed(path):
+        node = {key: node}
+    return node
+
+
+def test_each_panel_of_figures_2_and_3_reads_its_lines_from_its_own_records():
+    """Each panel's last line is read from its unflagged record, and every other line from its
+    headline record: on the committed results with each panel's unflagged record cut to what that
+    line reads (its count, its answer and hypothesis, or why it has none), the count and the
+    answer (and the hypothesis) not the headline's, or, on half of figure 3's panels, no answer
+    and a reason for none the headline's record does not give. Any other read of the unflagged
+    record fails, the lines are the same from the panel's own records alone, and all but the
+    last are those the committed results give. So a line read from another surrogate's,
+    quantity's, set's or grid's record, or from the unflagged record in place of the headline's
+    or the other way round, is seen. Needs no matplotlib, so CI runs it."""
+    from foam_surrogate.judge import CLASS_CASES
+
+    module = script()
+    results = copy.deepcopy(RESULTS)
+    for (surrogate, quantity), (own, _) in OWN_2.items():
+        results["question2"][surrogate][quantity]["coarse"]["test"]["unflagged"] = dict(own)
+    for (surrogate, quantity), (_, line) in OWN_2.items():
+        path = ("question2", surrogate, quantity, "coarse", "test")
+        lines = module.errors_lines(results, surrogate, quantity)
+        assert module.errors_lines(alone(results, path), surrogate, quantity) == lines
+        assert lines == [*module.errors_lines(RESULTS, surrogate, quantity)[:-1], line]
+    expected: dict[tuple[str, str, str], str] = {}
+    panels = itertools.product(module.SURROGATES, module.QUANTITIES, SETS)
+    for k, (surrogate, quantity, set_) in enumerate(panels):
+        record = results["question3"][surrogate][quantity][set_]
+        if k % 2:
+            answer = KNOWS if record["all"]["answer"] != KNOWS else NOT_SHOWN
+            record["unflagged"] = {"cases": 41 + k, "answer": answer}
+            expected[(surrogate, quantity, set_)] = f"unflagged ({41 + k}): {answer}"
+            continue
+        # No answer, for too few failing where the headline's record has enough, and for too
+        # few passing where it has too few failing; a gate with nothing in it, so that the
+        # reason is not its want of one and no line reads the unflagged gate's rates.
+        few = record["all"]["failing"] < CLASS_CASES
+        failing, others = (41 + k - 2, 2) if few else (2, 41 + k - 2)
+        record["unflagged"] = {
+            "cases": 41 + k,
+            "answer": None,
+            "failing": failing,
+            "others": others,
+            "gate": {},
+        }
+        why = f"fewer than {CLASS_CASES} {'not failing' if few else 'failing'}"
+        expected[(surrogate, quantity, set_)] = f"unflagged ({41 + k}): no answer, {why}"
+    assert len(expected) == 24
+    for (surrogate, quantity, set_), line in expected.items():
+        path = ("question3", surrogate, quantity, set_)
+        lines = module.scored_title(results, surrogate, quantity, set_)
+        assert module.scored_title(alone(results, path), surrogate, quantity, set_) == lines
+        assert lines == [*module.scored_title(RESULTS, surrogate, quantity, set_)[:-1], line]
+
+
+def test_a_panel_of_figures_2_and_3_written_out_in_full():
+    """Every line of one panel of each figure, as results.md gives its numbers: S0's lift in
+    figure 2 (its two means and its two SDs differ in their third figure) and S2's drag on the
+    test set in figure 3 (its catches and its false alarms differ), so that a line that reads
+    another number of its own record than its words say is seen. Needs no matplotlib."""
+    module = script()
+    assert module.errors_lines(RESULTS, "S0", "Cl") == [
+        "147 test cases (3 without φ_ext left out)",
+        "e_S: mean -0.00272, SD 0.00237",
+        "e_C: mean -0.00271, SD 0.00236",
+        "the surrogate closer on 76 of 147",
+        "mean |e_S| − mean |e_C|: 1.05e-05 (-1.06e-05 to 3.29e-05)",
+        "answer: no difference shown",
+        "SD of e_S − SD of e_C: 9.74e-06 (-1.63e-05 to 3.83e-05)",
+        "mean e_S − mean e_C: -9.08e-06 (-3.04e-05 to 1.29e-05)",
+        "hypothesis: not supported",
+        "unflagged (100): no difference shown; hypothesis not supported",
+    ]
+    assert module.scored_title(RESULTS, "S2", "Cd", "test") == [
+        "99 of 150 fail",
+        "caught 26 of 99; false alarms 5 of 51",
+        "AUROC of g 0.634 (0.543 to 0.725)",
+        KNOWS,
+        f"unflagged (100): {NOT_SHOWN}",
+    ]
 
 
 def test_the_overlap_check_sees_boxes_that_share_an_area_and_not_those_that_touch():

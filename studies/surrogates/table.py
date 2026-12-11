@@ -35,7 +35,7 @@ from collections.abc import Sequence
 from dataclasses import InitVar, dataclass
 from itertools import product
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from layout import (
     ASKED,
@@ -121,40 +121,59 @@ def counts(found: object) -> bool:
     return isinstance(found, int) and not isinstance(found, bool) and found >= 0
 
 
+#: Every key a count stands under, where ``checked()`` checks the results (``CHECKED``) and in the
+#: gates' files: the cases a number takes and leaves out, the failing predictions and the others,
+#: a share's count and the gates'.
+COUNTED = frozenset({"cases", "left_out", "failing", "others", "count", *GATE_COUNTS})
+#: The parts of ``results.json`` that ``checked()`` checks: questions 1 to 3 and what is reported
+#: beside them. Question 4's records are not among them: a re-run's flag there is a bool.
+CHECKED = ("question1", "question2", "question3", "also")
+
+
+def check_counts(tree: object, where: str, source: str) -> None:
+    """``tree``, refused unless every value under a key of ``COUNTED`` in it is a whole number of
+    cases (``counts``): checked once, as the files come in, so that every later check compares
+    whole numbers."""
+    if isinstance(tree, dict):
+        for key, found in cast(dict[str, object], tree).items():
+            at = f"{where}/{key}" if where else key
+            if key in COUNTED and not counts(found):
+                raise refused(at, "a count that is not a whole number of cases", source)
+            check_counts(found, at, source)
+    elif isinstance(tree, list):
+        for k, found in enumerate(cast(list[object], tree)):
+            check_counts(found, f"{where}/{k}", source)
+
+
 def bounded(found: Json, keys: Sequence[str], where: str, source: str = "results.json") -> None:
-    """``found``, refused unless what it counts under each of ``keys`` is a whole number within
-    its cases."""
+    """Refused unless what ``found`` counts under each of ``keys`` is within its cases."""
     for key in keys:
-        if not (counts(found[key]) and found[key] <= found["cases"]):
+        if found[key] > found["cases"]:
             raise refused(where, "a count outside the cases it counts", source)
 
 
-def held(found: Json, where: str) -> Json:
-    """``found``, refused unless the cases it takes and leaves out are whole numbers, a count it
-    gives is one within the cases it counts, and an interval it gives comes with its value."""
-    if not (counts(found["cases"]) and counts(found["left_out"])):
-        raise refused(where, "a count outside the cases it counts")
+def held(found: Json, where: str) -> None:
+    """Refused unless a count ``found`` gives is one within the cases it counts, and an interval
+    it gives comes with its value."""
     bounded(found, ["count"] if "count" in found else [], where)
     if found.get("value") is None and (found.get("low"), found.get("high")) != (None, None):
         raise refused(where, "an interval without its value")
-    return found
 
 
-def over(found: Json, cases: int, left_out: int, where: str) -> Json:
-    """``found``, refused unless it is over ``cases`` with ``left_out`` left out and holds
-    together (``held``)."""
+def over(found: Json, cases: int, left_out: int, where: str) -> None:
+    """Refused unless ``found`` is over ``cases`` with ``left_out`` left out and holds together
+    (``held``)."""
     if (found["cases"], found["left_out"]) != (cases, left_out):
         raise refused(where, "a number over other cases than its row's")
-    return held(found, where)
+    held(found, where)
 
 
-def whole(found: Json, size: int, where: str) -> Json:
-    """``found``, refused unless the cases it takes and those it leaves out are its set's and it
-    holds together (``held``, which refuses them where they are not whole numbers)."""
-    taken, left_out = found["cases"], found["left_out"]
-    if counts(taken) and counts(left_out) and taken + left_out != size:
+def whole(found: Json, size: int, where: str) -> None:
+    """Refused unless the cases ``found`` takes and those it leaves out are its set's, and it
+    holds together (``held``)."""
+    if found["cases"] + found["left_out"] != size:
         raise refused(where, "a number over more or fewer cases than its set has")
-    return held(found, where)
+    held(found, where)
 
 
 def set_sizes(manifest: Path | None = None) -> dict[tuple[str, str], int]:
@@ -328,8 +347,7 @@ def gate_file(surrogate: str) -> str:
 
 def check_gates(gates: Json, sizes: Sizes) -> None:
     """The gates' records (``gate.json``, ``gate-S2.json``), refused unless S2's OODGuard and each
-    gate count over the validation set's cases, and each count of theirs is a whole number within
-    them."""
+    gate count over the validation set's cases, and each count of theirs is within them."""
     wrong = "counts over more or fewer cases than the validation set has"
     ood = gates["S2"]["OODGuard"]
     for population in POPULATIONS:
@@ -424,11 +442,7 @@ def check_question3(results: Json, gates: Json, sizes: Sizes) -> None:
         where = f"question3/{surrogate}/{quantity}/{set_}/{population}"
         found = results["question3"][surrogate][quantity][set_][population]
         size, failing = found["cases"], found["failing"]
-        if (
-            not (counts(failing) and counts(found["others"]))
-            or size != sizes[(set_, population)]
-            or failing + found["others"] != size
-        ):
+        if size != sizes[(set_, population)] or failing + found["others"] != size:
             raise refused(where, "failing and other predictions that are not its set's cases")
         gate = found["gate"]
         if (gate is None) != (gates[surrogate][quantity]["gate"] is None):
@@ -497,7 +511,7 @@ def intro(results: Json) -> list[str]:
         '  worked out").',
         "- Each number has three significant figures, or as many more as show which side of 1 a",
         "  ratio of |E| to U or a rank correlation lies on, of 0.5 an AUROC, or of its nearest",
-        "  whole number a break-even; from 1,000 up, the whole number.",
+        "  whole number a break-even; from 1,000 up, the whole number, except a break-even.",
         "- Lift is in Cl and drag in Cd, and drag's U in per cent of the fine grid's value.",
         "- The test set lies within the ranges the cases were drawn from, though one of its cases",
         "  (test-049) has a camber just below the training set's least. The thick, high-alpha and",
@@ -923,15 +937,20 @@ class Checked:
 
 
 def checked(results: Json, gates: Json, sizes: Sizes) -> Checked:
-    """Copies of ``results`` and ``gates``, refused unless they hold together (``sizes``: each
-    set's cases in the dataset's manifest, all of them and the unflagged ones): every number over
-    its row's cases and its set's, each count within the cases it counts and each interval with
-    its value, every answer the one its number or interval gives and none where the prereg asks
-    for none, each gate the gates' files', an AUROC with its interval exactly where enough
+    """Copies of ``results`` and ``gates``, refused unless they hold together (``results`` in the
+    parts it checks, ``CHECKED``; ``sizes``: each set's cases in the dataset's manifest, all of
+    them and the unflagged ones): every count a whole number of cases, every number over its
+    row's cases and its set's, each count within the cases it counts and each interval with its
+    value, every answer the one its number or interval gives and none where the prereg asks for
+    none, each gate the gates' files', an AUROC with its interval exactly where enough
     predictions fail and pass, S2 alone with its OODGuard and each ensemble with its five
-    members. The copies are checked, and returned, before anything is made from them, so that what
-    is written is what was checked."""
+    members. The copies are checked, and returned, before anything is made from them, so that
+    what is written is what was checked."""
     results, gates, sizes = copy.deepcopy(results), copy.deepcopy(gates), dict(sizes)
+    for part in CHECKED:
+        check_counts(results[part], part, "results.json")
+    for surrogate, _ in SURROGATES:
+        check_counts(gates[surrogate], surrogate, gate_file(surrogate))
     check_question1(results, sizes)
     check_question2(results, sizes)
     check_question3(results, gates, sizes)
