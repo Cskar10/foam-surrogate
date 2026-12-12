@@ -457,6 +457,77 @@ it, and its files) whose tables are blanked and whose `results.md` is absent, an
 as committed; it also checks that `layout.py` imports no script of the study and that
 `readme_tables.py` imports `layout.py` and takes `table.py` for the type checker alone.
 
+## Question 4's candidates: their predictions and the re-run
+
+Once the searches have ended and `search/` is committed and pushed:
+
+```bash
+uv run --extra ml python studies/surrogates/candidates.py   # nothing else on the GPU
+```
+
+Then commit and push the candidates' predictions, with `results.json`, `results.md` and the
+README's tables written again from them, and only then, for about 2 to 3 hours:
+
+```bash
+systemd-run --user --unit=foam-surrogate-rerun --property=KillMode=mixed \
+    --property=TimeoutStopSec=120 --working-directory="$PWD" \
+    "$PWD/.venv/bin/python" studies/surrogates/rerun.py
+systemctl --user stop foam-surrogate-rerun   # loses only the levels in flight
+```
+
+`candidates.py`, built on `predict.py`, makes each fine-trained surrogate's predictions of question
+4's candidates once, in `candidates.csv`'s order (prereg.md, its 2 and 6 December entries): S0's and
+S1's fine-trained fits, every candidate in one batch on the CPU as `fit.py` predicted the validation
+set; S2, one candidate at a time on the GPU from the members `fits-S2.json` names, as it predicts a
+case, from the candidate's fine grid built in memory by the dataset's generator. A candidate whose
+grid the generator refuses is one S2 cannot predict: its Cl and Cd are both empty, and the record
+says why. As `predict.py predictions` does, it first predicts the 50 validation cases and stops
+unless they are the frozen ones, to the bit; it starts only as `predict.py`'s commands start (from a
+pushed commit with nothing of the code modified and the freeze's data, fits and code unchanged),
+with `search/candidates.csv` committed and the runs' candidates as `search.py` writes them from
+their records, each its own run's, and once: not where any of its outputs is there. A run stopped
+once the candidates' predictions have begun keeps its staging folder, marked, and no run predicts
+them again. It writes:
+
+- `predictions/S0-fine-500-candidates.csv`, and S1's and S2's alike: each candidate's name, Cl and
+  Cd, as `judge.py` reads them;
+- `predictions/candidates.json`: the commit, the candidates by their file's SHA-256 and their
+  names, each fit's file and SHA-256, each file written and kept by its SHA-256, any prediction
+  that is not finite, the candidates S2 could not predict and why, the machine and the time;
+- `build/s2/candidates/`, outside git: S2's prediction at each candidate's faces (the members' mean
+  of p and of the wall shear stress's x and y, and each member's), for question 4's figure.
+
+`rerun.py` solves each candidate whose solve is its own, in the candidates' order, at its design and
+Re = 3 million, on the dataset's three grids at its caps, with `generate.py`'s case writer, runner
+and manifest code, which the freeze holds and which it reads unchanged; then the dataset's stop
+rule without its check cases: a coarse or medium level that misses it runs on once, to twice its
+cap, and fine levels do not. A candidate whose grid the generator refuses, or a level of whose chain
+fails for good, is a failed solve, and so not verified; a run-on that fails for good leaves its
+level at its cap, as in the dataset. It starts only from a pushed commit with nothing of the code
+modified that holds the candidates and their predictions, each file the one their record names by
+its SHA-256, the record of these candidates and the three files, and each file each candidate's
+Cl and Cd in their order; with the solver (`src/`, the dataset's `generate.py` and manifest, the
+locked dependencies) unchanged since the commit the predictions were made from; and once: not
+where `rerun/manifest.csv` is there. Its cases go under `build/rerun/`, with `held.json`, the
+SHA-256 of each file it started from: a start from other files, or on levels with no such record,
+is refused. Started again, it goes on where it stopped, and it exits with 1 while the stop rule
+waits on a level or a run-on with no result. It writes `rerun/manifest.csv`, a row for each solve
+in the dataset's manifest's columns, named by its candidate and holding only its inputs where it
+failed, and `rerun/summary.json`: the solves, why each failed one failed, the dataset's counts of
+the solved ones (fine levels included, as `generate.py` counts) and what the verdicts were worked
+out with. `--iterations N` gives every level a cap of N for a smoke run, which needs a `--root` of
+its own, apart from `build/rerun/` and `rerun/`, and writes its manifest and summary there.
+
+`tests/test_candidates_study.py` runs `candidates.py` end to end on the made-up root of
+`tests/test_predict_study.py`, with made-up candidates of which one is at a design whose grid folds:
+each surrogate's predictions against `fit.py`'s and the members' own, what each is asked to predict
+and in what order, the kept faces, the record, its refusals, a run stopped after its first
+candidate, and its files read back by `judge.py`. `tests/test_rerun_study.py` runs `rerun.py` on
+the runner's stand-in for podman with made-up assessments: which candidates are solved, the
+run-ons without check cases, a failed solve's row, a start that goes on where the last one stopped,
+the record of what a root's levels were set up from, its refusals, a smoke run and the re-run at
+the dataset's caps, and its manifest read back by `judge.py`.
+
 ## The headline figures of questions 1 to 3
 
 ```bash

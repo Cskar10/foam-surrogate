@@ -998,3 +998,68 @@ rule, check or number, and no line of the README or of `results.md`.
   `layout.py`. Each definition is as `table.py` had it, character for character. `table.py`
   imports both, checks the results first as before (`checked()`), and is still the one command
   that writes the README's tables and `results.md`, both only once both are made.
+
+### 12 December 2026: the candidates' predictions and the re-run
+
+Set in the code that makes the fine-trained surrogates' predictions of question 4's candidates
+(`studies/surrogates/candidates.py`, built on `predict.py`) and runs the re-run
+(`studies/surrogates/rerun.py`), written and tested on made-up candidates before any search runs,
+so that none of it is shaped by a candidate. It changes no rule above and reads one, the 2 December
+entry's "in one batch" (below); it changes no file the freeze holds: the re-run reads the dataset's
+`generate.py` unchanged, and will not start if it, the code in `src/`, the dataset's manifest or
+the locked dependencies changed after the predictions were made.
+
+- **The candidates' predictions.** After the searches, and so before any solve, each fine-trained
+  surrogate predicts every candidate once, in `candidates.csv`'s order: S0's and S1's fine-trained
+  fits in one batch on the CPU as `fit.py` predicted the validation set (8 threads, PyTorch's
+  deterministic algorithms), each fit's file refused unless its SHA-256 is the one `fits.json`
+  names; S2 one candidate at a time on the GPU, from the members and guards `fits-S2.json` names,
+  as it predicts a judged case, from the candidate's fine grid built in memory by the dataset's
+  generator at Re = 3 million and the candidate's α. The 2 December entry's "in one batch" is read
+  as one run, from one commit, that predicts every candidate before any is solved: S2 predicts a
+  case on its own grid, so it takes the candidates one at a time in that run. A candidate whose
+  grid the generator refuses (`cgrid.generate`, then `polymesh.build`) is one S2 cannot predict,
+  its Cl and Cd both empty (the 6 December entry); no other error is taken for that. Before any
+  candidate, the 50 validation cases are predicted again, and nothing is written unless they are
+  the frozen ones, to the bit, as for the judged predictions (the 8 December entry). It starts
+  only from a commit that is pushed, with no tracked file modified, no file of the code left out
+  of git, the freeze's data, fits and code unchanged since it, and `candidates.csv` committed and
+  the runs' candidates as `search.py` writes them from their records, each record its own run's
+  (as `judge.py` holds them to be); and once: a run stopped once the candidates' predictions have
+  begun keeps what it wrote, and no run predicts them again (what is done then is a change after
+  training). It writes `predictions/S0-fine-500-candidates.csv`, S1's and S2's alike (each
+  candidate's name, Cl and Cd), and `predictions/candidates.json`: the commit, `candidates.csv` by
+  its SHA-256, each fit, each file written and kept by its SHA-256, any prediction that is not
+  finite (written as it is, and `judge.py` then stops on it, as on a judged one) and each
+  candidate S2 could not predict, with why. S2's prediction at each candidate's faces, the
+  members' mean and each member's, is kept outside git for question 4's figure.
+- **The re-run.** Each candidate whose solve is its own is solved, in `candidates.csv`'s order, at
+  its design and Re = 3 million as a 4-digit section, by the dataset's own case writer, runner and
+  manifest code: on its three grids at the dataset's caps (4,000, 3,000 and 3,000 iterations), 12
+  at once. Once every chain has ended, each solved candidate is assessed at its caps, a coarse or
+  medium level that misses the stop rule runs on once, to twice its cap, in a copy beside it, and
+  further passes run on as in the dataset; fine levels do not run on, and there are no check cases.
+  A candidate whose grid the generator refuses on any level is a failed solve, found before anything
+  runs: the runner records no result for a level whose set-up raises, so the stop rule would wait
+  on it for ever. A level of its chain that fails for good (the mesh check refuses it, or the
+  solver fails) makes its candidate's solve a failed one too; a run-on that fails for good leaves
+  its level at its cap, as in the dataset, and the solve stands. A failed solve's candidate is not
+  verified.
+- **What the re-run writes.** `rerun/manifest.csv`: a row for every solve, in `candidates.csv`'s
+  order and the columns of the dataset's manifest, named by its candidate; a solved one's as the
+  dataset's manifest has a case's at its levels of record, a failed one's its inputs alone, so its
+  fine values are empty. Beside it, `rerun/summary.json`: the solves, why each failed solve failed,
+  the dataset's counts of the solved ones (as `generate.py` counts a manifest's, fine levels
+  included) and what the verdicts are worked out with. The re-run starts only from a commit that
+  is pushed, with no tracked file modified and no file of the code left out of git, that holds
+  the candidates and the three surrogates' predictions of them with their record, each file the
+  one the record names by its SHA-256, the record of these candidates and these three files, and
+  each file each candidate's Cl and Cd in their order, so that every prediction predates every
+  solve and is of these candidates; with the solver (`src/`, the dataset's `generate.py` and
+  manifest, the locked dependencies) unchanged since the commit the predictions were made from;
+  and once, not where `rerun/manifest.csv` is there. Its cases go under `build/rerun/`, where,
+  before its first level is set up, it records the SHA-256 of each file it starts from; it refuses
+  a start from other files, or on levels with no such record, so every solve it keeps is of these
+  candidates, after these predictions. Started again after a stop, it goes on where it stopped. A
+  smoke run, at one cap for every level, takes a folder of its own, apart from `build/rerun/` and
+  `rerun/`, and writes its manifest there.

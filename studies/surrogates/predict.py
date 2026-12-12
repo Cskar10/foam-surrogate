@@ -745,20 +745,23 @@ def unfrozen() -> list[str]:
     return guard.since(REPO, frozen, scripts) if scripts else []
 
 
-def ready() -> dict[str, Any]:
+def ready(
+    what: str = "The judged predictions and S2's field errors are worked out",
+) -> dict[str, Any]:
     """The commit a command starts from, refused unless it is pushed with nothing of the code
-    modified, and its data, fits, gates and code are the freeze's; taken as it starts."""
+    modified, and its data, fits, gates and code are the freeze's; taken as it starts. ``what``
+    is what the command makes, as its refusal names it (``candidates.py`` starts from it too)."""
     problems = guard.unready(REPO, search.SOURCES)
     if problems:
         raise SystemExit(
-            "The judged predictions and S2's field errors are worked out only from a pushed"
-            " commit, with nothing of the code modified: " + "; ".join(problems)
+            f"{what} only from a pushed commit, with nothing of the code modified: "
+            + "; ".join(problems)
         )
     problems = unfrozen()
     if problems:
         raise SystemExit(
-            "The judged predictions and S2's field errors are worked out only from the freeze's"
-            f" data, fits and code ({FREEZE[:7]}), unchanged: " + "; ".join(problems)
+            f"{what} only from the freeze's data, fits and code ({FREEZE[:7]}), unchanged: "
+            + "; ".join(problems)
         )
     return guard.code_version(REPO, search.SOURCES)
 
