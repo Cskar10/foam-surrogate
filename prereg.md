@@ -1063,3 +1063,21 @@ the locked dependencies changed after the predictions were made.
   candidates, after these predictions. Started again after a stop, it goes on where it stopped. A
   smoke run, at one cap for every level, takes a folder of its own, apart from `build/rerun/` and
   `rerun/`, and writes its manifest there.
+
+### 14 December 2026: `table.py`'s checks in a file of their own
+
+Set in `studies/surrogates/table.py`, `checks.py` and `layout.py`, before question 4's part of
+`results.md` is added to `table.py`, which would otherwise pass 1,000 lines. It changes no metric,
+rule, check or number, and no line of the README or of `results.md`.
+
+- **Moved, not changed.** The checks `checked()` makes of the results and of the gates' files
+  before anything is written from them (every count a whole number of cases, and in each of
+  questions 1 to 3 and in what is reported beside them, each number over its cases, each count
+  within them, each interval with its value, each answer the one its number or interval gives,
+  a gate exactly where the gates' files have one, each AUROC where enough predictions fail and
+  pass, S2's OODGuard and each ensemble's members), with question 3's two answers and why a set
+  has none, are in `checks.py`; the fits what is reported beside the answers is given for, S2's
+  fields and S0's kernels are in `layout.py`. Each definition is as `table.py` had it, character
+  for character. `table.py` imports both, checks the results first as before (`checked()`), and
+  is still the one command that writes the README's tables and `results.md`, both only once both
+  are made.

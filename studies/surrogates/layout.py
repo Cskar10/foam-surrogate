@@ -1,9 +1,11 @@
 """How the README's tables (``readme_tables.py``) and those of ``results.md`` (``table.py``) are
 laid out: the surrogates, quantities, judged sets and populations their rows are given for, in
-their order; question 2's fits, the grids they are trained on and where it is asked; and how a
+their order; question 2's fits, the grids they are trained on and where it is asked; what is
+reported beside the answers (the fits it is reported for, S2's fields and S0's kernels); and how a
 number, an interval, an answer, a surrogate's name and a Markdown table are written.
-``table.py`` and ``readme_tables.py`` import them from here (``GRIDS`` is ``table.py``'s alone, and
-``side`` serves ``number``), and this file imports neither.
+``table.py``, ``readme_tables.py`` and ``checks.py`` import them from here (``GRIDS``, and what is
+reported beside the answers, are not the README's; how a number is written, and ``KERNELS``, are
+not ``checks.py``'s; ``side`` serves ``number``), and this file imports none of them.
 """
 
 from __future__ import annotations
@@ -21,6 +23,21 @@ POPULATIONS = ("all", "unflagged")
 TRAINED_AGAIN = SURROGATES[:2]
 GRIDS = (("coarse", "coarse grid"), ("medium", "medium grid"))
 ASKED = ("coarse", "test")
+
+#: What is reported beside the answers: the fits it is reported for, and S2's fields and S0's
+#: kernels, each with what it is.
+SCALAR = SURROGATES[:2]
+ENSEMBLES = SURROGATES[1:]
+FIELDS = (
+    ("box_u", "u in the box"),
+    ("box_v", "v in the box"),
+    ("box_p", "p in the box"),
+    ("box_nut", "ν_t in the box"),
+    ("surface_p", "p on the section"),
+    ("surface_tau_x", "the wall shear stress's x on the section"),
+    ("surface_tau_y", "the wall shear stress's y on the section"),
+)
+KERNELS = (("Cl", "lift"), ("Cd", "drag"), ("Cm", "moment"))
 
 Json = Mapping[str, Any]
 #: Each set's cases, all of them and the unflagged ones, keyed by the set and the population.
