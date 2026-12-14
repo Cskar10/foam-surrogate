@@ -1081,3 +1081,43 @@ rule, check or number, and no line of the README or of `results.md`.
   for character. `table.py` imports both, checks the results first as before (`checked()`), and
   is still the one command that writes the README's tables and `results.md`, both only once both
   are made.
+
+### 14 December 2026: question 4's tables
+
+Set in `studies/surrogates/table.py`, `readme_tables.py`, `checks.py` and `layout.py`, and in the
+top README, before question 4's searches run, so that what is written of their results, and the
+checks made of them first, are fixed before there are any. Without question 4 in `results.json`,
+`results.md` is unchanged; the README gains its section.
+
+- **In `results.md`, once `results.json` has question 4.** As "Question 4" lists it: for each
+  surrogate and search, plain against gated, the candidates, the solves, how many survive and how
+  many are not verified, and the unflagged numbers (candidates, solves and survivors); each run's
+  attempts as its record gives them, and whether it gave a candidate; for each candidate, in the
+  order they are solved, the solve it takes, its predicted Cl, Cd and L/D, its band, its verified
+  Cl and Cd with their U (in Cl and in Cd) and its verified L/D, its re-run's flag and whether it
+  survives; each fine-trained surrogate's predictions of every candidate beside its verified values
+  ("Also reported"); and the training case it is compared with. A search with a run missing has no
+  counts, and before the re-run a search has no survivors and a candidate no verified values; each
+  is written so.
+- **In the README.** A section of its own, `### Does its optimum survive a re-run in CFD?`, with a
+  table between its own two marker lines: for each surrogate and search, its candidates, their
+  solves, how many survive and how many are not verified, and how many of the unflagged ones
+  survive. Until `results.json` has question 4 the table is a note that it is not there yet, so
+  that the session that commits the searches' results writes the table and changes no code.
+- **How its numbers are written.** A verified L/D and the ends of its band have three significant
+  figures, or all as many more as show, as written, which side of each end the L/D lies on, or
+  that it meets it, so that what is written shows whether the candidate survives; the L/D is
+  written so beside the other surrogates' predictions too. Every other number of question 4 is
+  written as those of questions 1 to 3 are, three significant figures, and from 1,000 up, the whole
+  number, a break-even apart.
+- **What is checked first.** `checked()` refuses a question 4 that `results.json` says is not
+  there; searches other than the prereg's, by the gates' files (a gated search exactly where its
+  surrogate has a gate on lift or on drag), or runs other than seeds 0, 1 and 2, in order;
+  candidates other than the runs' that gave one, each named for its run, in the order they are
+  solved; a solve that is not a candidate's own or that of an earlier candidate whose solve is its
+  own; counts where a run is missing, or none where each run is there; the re-run's numbers where
+  `results.json` says the re-runs are missing, or none where it does not; a count that is not a
+  whole number, or not its candidates' as `judge.py` counts them, over all of a search's candidates
+  or over its unflagged ones; a band that is not the one about its prediction, verified values that
+  are not those of the solve a candidate takes, an L/D that is not its lift over its drag, and an
+  answer that does not follow from the verified L/D and the band.

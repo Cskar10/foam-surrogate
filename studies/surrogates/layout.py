@@ -5,7 +5,8 @@ reported beside the answers (the fits it is reported for, S2's fields and S0's k
 number, an interval, an answer, a surrogate's name and a Markdown table are written.
 ``table.py``, ``readme_tables.py`` and ``checks.py`` import them from here (``GRIDS``, and what is
 reported beside the answers, are not the README's; how a number is written, and ``KERNELS``, are
-not ``checks.py``'s; ``side`` serves ``number``), and this file imports none of them.
+not ``checks.py``'s; ``side``, ``figures`` and ``read`` serve ``number`` and ``together``), and
+this file imports none of them.
 """
 
 from __future__ import annotations
@@ -48,6 +49,20 @@ def side(found: float, about: float) -> tuple[bool, bool]:
     return found > about, found < about
 
 
+def figures(found: float, digits: int) -> str:
+    """``found`` to ``digits`` significant figures; from 1,000 up, the whole number and
+    ``digits - 3`` decimals."""
+    text = f"{found:.{digits}g}"
+    if "e+" in text or abs(found) >= 1000.0:
+        text = f"{found:,.{digits - 3}f}"
+    return text
+
+
+def read(text: str) -> float:
+    """A number as ``figures`` writes it."""
+    return float(text.replace(",", ""))
+
+
 def number(found: float | None, about: float | None = None) -> str:
     """A number to three significant figures, or to as many more as it takes to show which side of
     ``about`` it lies on; from 1,000 up, the whole number, or as many decimals as that takes;
@@ -58,12 +73,25 @@ def number(found: float | None, about: float | None = None) -> str:
     if found == 0.0:
         found = 0.0  # a negative zero is written as zero
     for digits in range(3, 18):
-        text = f"{found:.{digits}g}"
-        if "e+" in text or abs(found) >= 1000.0:
-            text = f"{found:,.{digits - 3}f}"
-        if about is None or side(float(text.replace(",", "")), about) == side(found, about):
+        text = figures(found, digits)
+        if about is None or side(read(text), about) == side(found, about):
             return text
     return repr(found)
+
+
+def together(found: float, ends: Sequence[float]) -> tuple[str, list[str]]:
+    """A number and the ends it is judged against (question 4's verified L/D and its band), all
+    to three significant figures, or all to as many more as show, as written, which side of each
+    end the number lies on, or that it meets it. (A negative zero is written as zero.)"""
+    found, ends = found + 0.0, [end + 0.0 for end in ends]  # -0.0 + 0.0 is 0.0
+    for digits in range(3, 18):
+        shown = [figures(value, digits) for value in (found, *ends)]
+        if all(
+            side(read(shown[0]), read(text)) == side(found, end)
+            for text, end in zip(shown[1:], ends, strict=True)
+        ):
+            return shown[0], shown[1:]
+    return repr(found), [repr(end) for end in ends]
 
 
 def interval(found: Json | None, about: float | None = None, unit: str = "") -> str:

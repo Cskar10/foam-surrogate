@@ -195,11 +195,12 @@ def one(found: set[Any]) -> Any:
 
 
 @functools.cache
-def answers() -> list[str]:
-    """The sentences of the results that say how questions 1 to 3 were answered, and that state
-    their answers and the reading beside them, in the order the results give them: each held word
-    for word, each number and answer in it written from the committed results and checked
-    against them."""
+def answers() -> dict[str, list[str]]:
+    """What each part of the results held to its claims says (``held``), by its heading and in
+    the order it says it: the sentences that say how questions 1 to 4 were answered, that state
+    the answers and the reading beside them and that show S2's fields, with each question's table
+    and its marker lines where it stands. Each is held word for word, each number and answer in it
+    written from the committed results and checked against them."""
     found = results()
     table = table_script()
     number, names = table.number, dict(table.SURROGATES)
@@ -287,7 +288,10 @@ def answers() -> list[str]:
     # and in test_results_md_study).
     assert list(q1["S0"]["Cl"]) == ["test", *OUT_OF_RANGE] and len(OUT_OF_RANGE) == 3
     assert (SURROGATES / "table.py").is_file() and (SURROGATES / "results.md").is_file()
-    return [
+    fields = found["also"]["fields"]["box_p"]["all"]["cases"]
+    assert fields % 2 == 0  # its median the lower of the two middle cases
+    q1_table, q2_table, q3_table, q4_table = tables()
+    opening = [
         f"The {names['S0']} (S0), the {names['S1']} (S1) and the Transolver's five members (S2)"
         " were fitted and frozen ([studies/surrogates](studies/surrogates/README.md)), and then"
         " each predicted the cases it is judged on, once, as [the pre-registration](prereg.md)"
@@ -298,6 +302,8 @@ def answers() -> list[str]:
         " settled on every grid and have a U_num",
         "`studies/surrogates/table.py` writes the tables from the committed results, and every"
         " number behind them is in [studies/surrogates/results.md](studies/surrogates/results.md)",
+    ]
+    bigger = [
         "E is a prediction less the fine grid's value, and U the CFD's own error bar on the case,"
         " its numerical and iterative uncertainty combined",
         "The surrogate's error is bigger than the CFD's where the median of |E|/U over a set's"
@@ -315,8 +321,11 @@ def answers() -> list[str]:
         "S0's are bigger on the thick set over all its cases but not over its unflagged ones, and"
         " not bigger on the high-alpha set",
         "The errors of S2 are bigger on every set, in lift and in drag",
+        *q1_table,
         "Each cell gives the median of |E|/U and the answer read from it, over the set's cases, or"
         " over those with a U where some have none",
+    ]
+    beats = [
         "S0 and S1 were trained again on the coarse grid's values, and their errors measured, as"
         " the coarse grid's own are, against φ_ext, the value extrapolated from the three grids",
         "A fit beats the coarse CFD where the interval of mean |e_S| − mean |e_C| lies below zero,"
@@ -326,9 +335,12 @@ def answers() -> list[str]:
         "The hypothesis that the coarse-trained surrogate averages out part of the coarse grid's"
         " case-to-case scatter and keeps its bias, supported where its scatter is shown smaller"
         " and no shift in bias is detected, is supported for neither",
+        *q2_table,
         "Each row is over the test cases with a φ_ext, as its third cell says; the answer is read"
         " from the interval of mean |e_S| − mean |e_C|, and the hypothesis from the two intervals"
         " beside it",
+    ]
+    wrong = [
         "A prediction fails where |E| exceeds the engineering tolerance",
         # judge.question3's rule: the interval of g's AUROC above 0.5.
         "A gate flags a prediction from the surrogate's spread and its inputs' distance to the"
@@ -345,8 +357,16 @@ def answers() -> list[str]:
         f" drag fails on {min(failing)} to {max(failing)} of each out-of-range set's {size}",
         f"Over the unflagged cases {len(other)} answers differ: S1's lift on the thick set has"
         " none, and S2's lift on the thick set and its drag on the test set are not shown",
+        *q3_table,
         "Each cell gives the interval of the AUROC of the gate's score and the answer read from"
         " it, or the failing predictions where there is none",
+    ]
+    survives = [
+        "For each surrogate and search: its candidates, their solves, how many survive the re-run"
+        " in CFD and how many are not verified, and how many of the unflagged ones survive",
+        *q4_table,
+    ]
+    reading = [
         "The pre-registration ranks no surrogate against another, so what follows is a reading of"
         " the numbers above, not one of its answers",
         f"On the test set S0 has the smallest errors: its median |E|/U is {m[0][0]} in lift and"
@@ -362,6 +382,20 @@ def answers() -> list[str]:
         f" {far_held[2]['count']} of the {far_held[2]['cases']} cases there, those of S0 and S1 on"
         " none",
     ]
+    flow = [
+        "S2 predicts the flow around the section as well. Its fields beside the CFD's, on the"
+        " test case whose error in the pressure in the box around the section is the median of"
+        f" the {fields}, the lower of the two middle ones",
+    ]
+    return {
+        "## The result so far": opening,
+        "### Is the surrogate's error bigger than the CFD's?": bigger,
+        "### Can it beat the CFD it learned from?": beats,
+        "### Does it know when it is wrong?": wrong,
+        "### Does its optimum survive a re-run in CFD?": survives,
+        "### A reading beside the answers": reading,
+        "### S2's fields": flow,
+    }
 
 
 @functools.cache
@@ -412,8 +446,6 @@ def claims() -> dict[str, list[str]]:
     for cell in [*unanswered, *unflagged]:  # each for too few failing or passing, not for want
         assert cell["gate"] is not None  # of a gate
         assert min(cell["failing"], cell["others"]) < CLASS_CASES
-    fields = found["also"]["fields"]["box_p"]["all"]["cases"]
-    assert fields % 2 == 0  # its median the lower of the two middle cases
     generate = script(DATASET / "generate.py", "dataset_generate")
     low, high = generate.SETS["high-alpha"].space["alpha_deg"]
     palmo = sorted({p.name.split("-")[0] for p in (ROOT / "studies" / "palmo").glob("*-a*")})
@@ -421,8 +453,7 @@ def claims() -> dict[str, list[str]]:
     (at,) = {10 * int(name[1]) for name in cambered}  # a 4-digit section's camber position
     said = {
         "The result so far": [
-            *(line for lines in tables() for line in lines),
-            *answers(),
+            *(claim for part in answers().values() for claim in part),
             f"The dataset holds {counts['cases']} cases: {families['4-digit']} NACA 4-digit "
             f"sections and {families['230xx']} of the NACA 230 series",
             f"{sets['train']['cases']} are for training, {sets['validation']['cases']} for "
@@ -439,9 +470,6 @@ def claims() -> dict[str, list[str]]:
             f"({way(cd['deviation_with_drag_ratio_percent'])} with drag's own measured ratio "
             "applied)",
             f"inside tolerances of {cl['tolerance']} and {cd['tolerance']}",
-            "S2 predicts the flow around the section as well. Its fields beside the CFD's, on the"
-            " test case whose error in the pressure in the box around the section is the median of"
-            f" the {fields}, the lower of the two middle ones",
         ],
         "What it cost": [
             f"the dataset ran {sized['concurrency']} single-core OpenFOAM runs at once (the timing "
@@ -702,18 +730,45 @@ def held(readme: str) -> list[tuple[str, str]]:
     return parts
 
 
+def walk(text: str, said: list[str]) -> tuple[str, list[str]]:
+    """``text`` with each of ``said`` taken out once, in their order, each where it stands whole
+    (``where``) after the one before it; and those not found so."""
+    rest, start = text, 0
+    missed: list[str] = []
+    for claim in said:
+        claim = " ".join(claim.split())
+        # From the space left where the claim before stood: what stood before this one is seen.
+        at = where(rest[start:], claim)
+        if at < 0:
+            missed.append(claim)
+            continue
+        start += at
+        rest = rest[:start] + " " + rest[start + len(claim) :]
+    return rest, missed
+
+
 def unclaimed(readme: str) -> list[tuple[str, str]]:
-    """Each word a part of the results section ``held`` to its claims says besides its claims and
-    its figures, each read as ``unbacked`` reads a section: on one line and without bold."""
-    said = claims()["The result so far"]
+    """What a part of the results section ``held`` to its claims says besides them: each claim of
+    its own (``answers``) not found after the one before it, and each word left once they are
+    taken out, each once, and its figures with them; an HTML comment that is not one of the
+    tables' marker lines (a claim) counts as a word, as do a strike-through's ``~~`` and a line
+    that shows code (a fence after up to three spaces, or an indent of four, a tab counted to its
+    stop). Each part is read as ``unbacked`` reads a section: on one line and without bold."""
+    said = answers()
     found: list[tuple[str, str]] = []
     for heading, text in held(readme):
         rest = " ".join(text.replace("**", "").split())
         rest = re.sub(r"!\[[^\]]*\]\([^)\s]+\)", " ", rest)
-        for claim in said:
-            while (at := where(rest, claim)) >= 0:
-                rest = rest[:at] + " " + rest[at + len(claim) :]
-        found += [(heading, word) for word in re.findall(r"[^\W_]+", rest)]
+        rest, missed = walk(rest, said.get(heading, []))
+        found += [(heading, claim) for claim in missed]
+        found += [(heading, word) for word in re.findall(r"<!--|~~|[^\W_]+", rest)]
+        # Shown as code, a claim is its source: a fence (after up to three spaces), or a line
+        # indented as code.
+        for line in text.split("\n"):
+            indented = line.expandtabs(4)
+            fence = indented.lstrip(" ").startswith(("```", "~~~"))
+            if fence or indented.startswith("    "):
+                found.append((heading, "code"))
     return found
 
 
@@ -727,9 +782,11 @@ def test_the_results_state_nothing_but_their_claims_outside_the_data_s_sub_secti
         "### Is the surrogate's error bigger than the CFD's?",
         "### Can it beat the CFD it learned from?",
         "### Does it know when it is wrong?",
+        "### Does its optimum survive a re-run in CFD?",
         "### A reading beside the answers",
         "### S2's fields",
     ]
+    assert list(answers()) == [heading for heading, _ in held(readme)]
     assert unclaimed(readme) == []
 
 
@@ -737,21 +794,58 @@ def test_a_sub_section_added_to_the_results_is_held_to_its_claims():
     readme = (ROOT / "README.md").read_text()
     (data,) = EXEMPT
     assert readme.count(data) == 1
-    heading = "### Does its optimum survive a re-run in CFD?"
-    added = "The optimum of S0 survives the re-run in CFD, and that of S2 does not."
+    heading = "### Which surrogate is the best?"
+    added = "S0 is the best of the three, in lift and in drag, on every set."
     edited = readme.replace(data, f"{heading}\n\n{added}\n\n{data}")
     assert unclaimed(edited) == [(heading, word) for word in re.findall(r"[^\W_]+", added)]
 
 
 def test_the_answers_stand_in_the_order_they_are_written():
-    """Each sentence ``answers()`` writes stands in the results after the one before it, so that
-    one that leans on the sentence before it ("Their lift errors...", "S1's are bigger...") is
-    read where it is true."""
+    """Each claim ``answers()`` writes stands in the results after the one before it, part after
+    part, so that one that leans on the sentence before it ("Their lift errors...", "S1's are
+    bigger...") is read where it is true."""
     readme = (ROOT / "README.md").read_text()
     text = " ".join(under(readme, "## The result so far").replace("**", "").split())
-    at = [where(text, " ".join(claim.split())) for claim in answers()]
-    assert -1 not in at
-    assert at == sorted(at)
+    _, missed = walk(text, [claim for part in answers().values() for claim in part])
+    assert missed == []
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        "a fence about question 4's table",
+        "a fence about a sentence",
+        "question 1's table indented",
+        "a sentence indented",
+        "a fence indented three spaces about question 4's table",
+        "a sentence indented two spaces and a tab",
+        "a claim struck through",
+    ],
+)
+def test_a_claim_or_table_shown_as_code_is_seen(edit: str):
+    """A held part's claims fenced or indented as code are read as before, but a reader sees
+    their source: each such line counts as a word."""
+    readme = (ROOT / "README.md").read_text()
+    markers = table_script().MARKERS
+    start, end = markers[3]
+    first = readme.split(markers[0][0] + "\n")[1].split("\n")[2]  # its first row
+    said = "A prediction fails where |E| exceeds the engineering tolerance."
+    for found in (start, end, first, said):
+        assert readme.count(found) == 1, found
+    edited = {
+        "a fence about question 4's table": readme.replace(start, f"```\n{start}").replace(
+            end, f"{end}\n```"
+        ),
+        "a fence about a sentence": readme.replace(said, f"\n~~~\n{said}\n~~~\n"),
+        "question 1's table indented": readme.replace(first, f"    {first}"),
+        "a sentence indented": readme.replace(said, f"\n    {said}\n"),
+        "a fence indented three spaces about question 4's table": readme.replace(
+            start, f"   ```\n{start}"
+        ).replace(end, f"{end}\n   ```"),
+        "a sentence indented two spaces and a tab": readme.replace(said, f"\n  \t{said}\n"),
+        "a claim struck through": readme.replace(said, f"~~{said[:-1]}~~."),
+    }[edit]
+    assert unclaimed(edited) != []
 
 
 @pytest.mark.parametrize(

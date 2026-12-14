@@ -49,18 +49,23 @@ def blanked(readme: str) -> str:
     return "\n".join(out)
 
 
-def test_the_command_writes_the_committed_tables_and_results_md_from_a_copy(tmp_path: Path):
+def copied(tmp_path: Path) -> Path:
+    """A copy of what the command reads, and of ``SCRIPTS``, in ``tmp_path``: its README's tables
+    blanked, and no ``results.md``."""
     copy = tmp_path / "repository"
     for name in READ:
         (copy / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, copy / name)
     for name in SCRIPTS:
         shutil.copyfile(STUDY / name, copy / "studies" / "surrogates" / name)
-    readme, report = copy / "README.md", copy / "studies" / "surrogates" / "results.md"
+    readme = copy / "README.md"
     readme.write_text(blanked(readme.read_text()))
-    assert len(START.findall(readme.read_text())) == 3
-    assert readme.read_bytes() != (ROOT / "README.md").read_bytes()  # the tables are gone
-    assert not report.exists()
+    return copy
+
+
+def ran(copy: Path, tmp_path: Path) -> None:
+    """The copy's ``table.py`` run as a command, from a folder of its own and with nothing on
+    ``PYTHONPATH``; refused unless it exits cleanly."""
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     # PYTHONPATH could lend the command the tests' own paths; PYTHONHOME is a shell's own Python's.
@@ -70,6 +75,15 @@ def test_the_command_writes_the_committed_tables_and_results_md_from_a_copy(tmp_
         command, cwd=elsewhere, env=env, capture_output=True, text=True, timeout=300, check=False
     )
     assert run.returncode == 0, run.stderr
+
+
+def test_the_command_writes_the_committed_tables_and_results_md_from_a_copy(tmp_path: Path):
+    copy = copied(tmp_path)
+    readme, report = copy / "README.md", copy / "studies" / "surrogates" / "results.md"
+    assert len(START.findall(readme.read_text())) == 4
+    assert readme.read_bytes() != (ROOT / "README.md").read_bytes()  # the tables are gone
+    assert not report.exists()
+    ran(copy, tmp_path)
     assert readme.read_bytes() == (ROOT / "README.md").read_bytes()
     assert report.read_bytes() == (STUDY / "results.md").read_bytes()
 

@@ -416,26 +416,35 @@ manifest's order), with the pressure coefficient around the section and along it
 beside their mean. It reads the field errors only as `fields.json` names them (SHA-256), made from
 the committed predictions, a row for each test case in order; a colour bar whose tick labels would
 overlap at the saved size loses every other tick until they do not. `table.py` first checks copies
-of the gates' files and of `results.json`'s questions 1 to 3 and what is reported beside them
+of the gates' files and of `results.json`'s questions 1 to 4 and what is reported beside them
 (`checked()`): each count for a whole number of cases, each number's cases against the set's size in
 the dataset's manifest, each count against the cases it counts, each interval for its value, and
-each answer against the number or interval it is read from; it writes nothing if it refuses (or if a
-record lacks a key it reads), and writes everything from the copies it checked. Into the top README,
-each between its two marker lines (all six looked at first), it writes a table of each of questions
-1 to 3, for every surrogate, quantity and judged set over all of a set's cases and over its
-unflagged ones: question 1's median of |E|/U, with the cases it takes where some have no U, question
-2's intervals where the prereg asks it (the coarse-trained fits on the test set), with the cases
-each row takes, and question 3's interval of the AUROC of g, or the failing predictions where there
-is no answer, each with the answer read from it. `readme_tables.py` makes these tables, `checks.py`
-holds the checks `checked()` makes, and `layout.py` holds how the tables of both documents are laid
-out (the surrogates, quantities, judged sets and populations their rows are given for, and how a
-number is written); `table.py` imports the three, and is the one command that writes. It also
-writes [results.md](results.md) whole: every
-number of questions 1 to 3 and of what is reported beside them, over all of a set's cases and over
-its unflagged ones, with the cases each takes and leaves out, and why a set has no answer where it
-has none. Each number has three significant figures, or as many more as show which side of 1 a ratio
-of |E| to U or a rank correlation lies on, of 0.5 an AUROC, or of its nearest whole number a
-break-even; from 1,000 up, the whole number, except a break-even. `tests/test_predict_study.py` runs
+each answer against the number or interval it is read from; in question 4, its searches and runs
+against the prereg's (a gated search exactly where its surrogate has a gate), its candidates against
+the runs that gave one, each solve against the candidates', each search's counts against its
+candidates, each band, L/D and verified value against the prediction and the solve it comes from,
+and the re-run's numbers against whether `results.json` holds the re-runs; it writes nothing if it
+refuses (or if a record lacks a key it reads), and writes everything from the copies it checked.
+Into the top README, each between its two marker lines (all eight looked at first), it writes a
+table of each of questions 1 to 4, for every surrogate, quantity and judged set over all of a set's
+cases and over its unflagged ones: question 1's median of |E|/U, with the cases it takes where some
+have no U, question 2's intervals where the prereg asks it (the coarse-trained fits on the test
+set), with the cases each row takes, and question 3's interval of the AUROC of g, or the failing
+predictions where there is no answer, each with the answer read from it; and question 4's
+candidates, solves, survivors and candidates not verified for each surrogate and search, with the
+unflagged ones that survive (until `results.json` has question 4, a note). `readme_tables.py` makes
+these tables, `checks.py` holds the checks `checked()` makes, and `layout.py` holds how the tables
+of both documents are laid out (the surrogates, quantities, judged sets and populations their rows
+are given for, and how a number is written); `table.py` imports the three, and is the one command
+that writes. It also writes [results.md](results.md) whole: every number of questions 1 to 3, of
+question 4 once `results.json` has it (each search, run and candidate, each fine-trained surrogate's
+predictions of the candidates beside their verified values, and the training case they are compared
+with) and of what is reported beside them, over all of a set's cases and over its unflagged ones,
+with the cases each takes and leaves out, and why a set has no answer where it has none. Each number
+has three significant figures, or as many more as show which side of 1 a ratio of |E| to U or a rank
+correlation lies on, of 0.5 an AUROC, or of its nearest whole number a break-even; in question 4 a
+verified L/D and the ends of its band all as many as show, as written, which side of each end it
+lies on; from 1,000 up, the whole number, except a break-even. `tests/test_predict_study.py` runs
 `predict.py` end to end on a made-up root (the gate's tiny members and a quick run of `fit.py`):
 every fit's predictions against `fit.py`'s and the members' own, each member called once a case, the
 validation check moved by one unit in a last place, the field errors on hand-worked arrays, the
@@ -447,17 +456,21 @@ committed `results.md` is the one `table.py` writes from the committed files, wi
 refuses (among them each count set wrong in turn; and, on the committed results too, each answer,
 hypothesis and name of question 1's highest |E|/U given otherwise, each record question 3 may hold
 or not held otherwise, each gate of the gates' files taken out and each ensemble one member short or
-over, each refused by the rule it is there for) and that it takes question 4 as `judge.py` writes
-it, and `tests/test_top_readme.py` that the top README holds the tables as `table.py` writes them,
-with every number written in digits in its results sections backed by a committed file, and that the
-result so far, but for the data's sub-section, says nothing besides sentences it holds word for
-word, each number and answer in them written from the committed files, its answers in their order.
-`tests/test_table_command_study.py` runs `table.py` as its one command, from a folder of its own
-with nothing on `PYTHONPATH`, on a copy of what it reads (`table.py`, the modules it imports beside
-it, and its files) whose tables are blanked and whose `results.md` is absent, and finds both files
-as committed; it also checks that `layout.py` imports no script of the study, that
-`readme_tables.py` imports `layout.py` and takes `table.py` for the type checker alone, and that
-`checks.py` imports `layout.py` and no other script of the study.
+over, each refused by the rule it is there for), `tests/test_question4_tables_study.py` checks
+question 4's part of `results.md`, its README table and its checks on results the frozen `judge.py`
+works out on a made-up repository (with its re-run, before it, with a run missing, near the ends of
+two bands, and with predictions a surrogate could not make or of a drag of zero), every count set
+wrong in turn, and nothing of it written without question 4, and `tests/test_top_readme.py` that the
+top README holds the tables as `table.py` writes them, with every number written in digits in its
+results sections backed by a committed file, and that the result so far, but for the data's
+sub-section, says nothing besides sentences it holds word for word, each number and answer in them
+written from the committed files, its answers in their order. `tests/test_table_command_study.py`
+runs `table.py` as its one command, from a folder of its own with nothing on `PYTHONPATH`, on a copy
+of what it reads (`table.py`, the modules it imports beside it, and its files) whose tables are
+blanked and whose `results.md` is absent, and finds both files as committed; it also checks that
+`layout.py` imports no script of the study, that `readme_tables.py` imports `layout.py` and takes
+`table.py` for the type checker alone, and that `checks.py` imports `layout.py` and no other script
+of the study.
 
 ## Question 4's candidates: their predictions and the re-run
 

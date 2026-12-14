@@ -1,6 +1,7 @@
-"""``studies/surrogates/table.py``: the top README's tables of questions 1 to 3, from made-up
-results laid out as ``judge.py`` writes them (``test_results_md_study.made_up``, every number a
-different one, so that a number taken from the wrong place shows), and how a number is rounded."""
+"""``studies/surrogates/table.py``: the top README's tables of questions 1 to 3 (question 4's in
+``test_question4_tables_study``) and the markers of all four, from made-up results laid out as
+``judge.py`` writes them (``test_results_md_study.made_up``, every number a different one, so that
+a number taken from the wrong place shows), and how a number is rounded."""
 
 from __future__ import annotations
 
@@ -217,23 +218,26 @@ def test_question_3_s_table_gives_each_auroc_and_its_answer_or_why_there_is_none
 def test_the_tables_are_written_between_their_markers_in_order_and_nothing_else_changes():
     module = script()
     found = module.checked(*made_up(), SIZES)
-    (s1, e1), (s2, e2), (s3, e3) = module.MARKERS
+    (s1, e1), (s2, e2), (s3, e3), (s4, e4) = module.MARKERS
     readme = "\n".join(
-        ["# x", "before", s1, "old", e1, "between", s2, e2, s3, "o", "r", e3, "end", ""]
+        ["# x", "before", s1, "old", e1, "between", s2, e2, s3, "o", "r", e3, s4, e4, "end", ""]
     )
-    q1, q2, q3 = module.readme_tables(found)
-    expected = ["# x", "before", s1, *q1, e1, "between", s2, *q2, e2, s3, *q3, e3, "end", ""]
+    q1, q2, q3, q4 = module.readme_tables(found)
+    expected = ["# x", "before", s1, *q1, e1, "between", s2, *q2, e2, s3, *q3, e3, s4, *q4, e4]
+    expected += ["end", ""]
     assert module.written(readme, found) == "\n".join(expected)
     assert module.written("\n".join(expected), found) == "\n".join(expected)  # again, the same
     for wrong in (
         readme.replace(s2, ""),
         readme.replace(e3, ""),
+        readme.replace(s4, ""),
         readme + s1 + "\n",
-        "\n".join([s1, e1, s3, e3, s2, e2]),  # out of order
-        "\n".join([e1, "x", s1, s2, e2, s3, e3]),  # an end before its start
-        "\n".join([s1, s2, e1, e2, s3, e3]),  # one table inside another
-        "\n".join([s1, "old", s2, e1, "between", s2, e2, s3, e3]),  # a second start in a table
-        "\n".join([s1, e3, e1, s2, e2, s3, "o", e3]),  # a second end in another table
+        "\n".join([s1, e1, s3, e3, s2, e2, s4, e4]),  # out of order
+        "\n".join([s1, e1, s2, e2, s4, e4, s3, e3]),  # question 4's before question 3's
+        "\n".join([e1, "x", s1, s2, e2, s3, e3, s4, e4]),  # an end before its start
+        "\n".join([s1, s2, e1, e2, s3, e3, s4, e4]),  # one table inside another
+        "\n".join([s1, "old", s2, e1, "between", s2, e2, s3, e3, s4, e4]),  # a second start
+        "\n".join([s1, e3, e1, s2, e2, s3, "o", e3, s4, e4]),  # a second end in another table
     ):
         with pytest.raises(ValueError, match="README.md"):
             module.written(wrong, found)
@@ -250,7 +254,7 @@ OTHER_SIZES = {
 
 def test_each_set_heads_its_column_with_its_cases_in_the_manifest():
     module = script()
-    q1, _, q3 = module.readme_tables(module.checked(*made_up(OTHER_SIZES), OTHER_SIZES))
+    q1, _, q3, _ = module.readme_tables(module.checked(*made_up(OTHER_SIZES), OTHER_SIZES))
     heads = (
         "| Surrogate | Quantity | Cases | test: 152 cases, 101 unflagged | thick: 31 cases, 12"
         " unflagged | high-alpha: 33 cases, 32 unflagged | 230xx: 29 cases, 18 unflagged |"
@@ -317,6 +321,25 @@ def test_a_number_has_three_figures_and_more_only_to_show_its_side_of_1_or_0_5()
         "0",
     ]
     assert table.number(None) == "no value"
+
+
+def test_a_verified_l_d_and_its_band_show_together_which_side_of_each_end_it_lies_on():
+    """Question 4's verified L/D and the ends of its band: all three figures, or all as many more
+    as show, as written, which side of each end it lies on, or that it meets it; so two that
+    differ are never written the same (96.99 against 97.02, at three figures both 97)."""
+    table = script()
+    band = (97.02, 103.02)
+    assert [table.together(x, band) for x in (97.04, 100.0, 96.99, 97.02, 103.021, 96.9)] == [
+        ("97.04", ["97.02", "103"]),
+        ("100", ["97", "103"]),
+        ("96.99", ["97.02", "103"]),
+        ("97", ["97", "103"]),
+        ("103.021", ["97.02", "103.02"]),
+        ("96.9", ["97", "103"]),
+    ]
+    assert table.together(1234.56, (1234.5, 1300.0)) == ("1,235", ["1,234", "1,300"])
+    assert table.together(-0.0, (-0.0, 1.0)) == ("0", ["0", "1"])  # as number() writes zero
+    assert table.together(1234.56, (1234.6, 1300.0)) == ("1,234.56", ["1,234.60", "1,300.00"])
 
 
 def test_a_break_even_shows_which_side_of_its_nearest_whole_number_it_lies_on():

@@ -1,4 +1,4 @@
-"""The top README's tables of questions 1 to 3 (prereg.md), each made anew between its two marker
+"""The top README's tables of questions 1 to 4 (prereg.md), each made anew between its two marker
 lines from the results ``table.py`` has checked (``checked()``), and written by ``table.py``, the
 one command that writes them.
 
@@ -8,7 +8,10 @@ with the cases it takes where some have no U; question 2's interval of mean |e_S
 its answer, and the intervals the hypothesis is read from and the hypothesis, for the
 coarse-trained fits on the test set, where the prereg asks it, with the cases each row takes and
 those without a φ_ext; and question 3's interval of the AUROC of g and its answer, or the failing
-predictions where too few fail or pass for one.
+predictions where too few fail or pass for one. For question 4, for each surrogate and search
+(prereg.md, "Question 4"): its candidates, their solves, how many survive the re-run and how many
+are not verified, and how many of the unflagged ones survive; a note until ``results.json`` has
+question 4.
 
 This file imports ``table.py`` for the type checker alone (``Checked``), so that ``table.py`` can
 import it.
@@ -36,17 +39,21 @@ from layout import (
     number,
 )
 
+from foam_surrogate.search import SEARCHES
+
 if TYPE_CHECKING:
     from table import Checked
 
-#: The marker lines of each of the README's tables, questions 1, 2 and 3 in the README's order.
+#: The marker lines of each of the README's tables, questions 1 to 4 in the README's order.
 MARKERS = tuple(
     (
         f"<!-- question {k}, written by studies/surrogates/table.py -->",
         f"<!-- end of question {k}, written by studies/surrogates/table.py -->",
     )
-    for k in (1, 2, 3)
+    for k in (1, 2, 3, 4)
 )
+#: What stands between question 4's markers while ``results.json`` has no question 4.
+NOT_YET = "Not in `results.json` yet."
 
 
 def set_heads(sizes: Sizes) -> list[str]:
@@ -147,20 +154,73 @@ def readme_question3(results: Json, sizes: Sizes) -> list[str]:
     return by_set(results["question3"], ranked_by_g, sizes)
 
 
+def by_search(
+    found: Json, cells: Callable[[Json, Json | None], list[str]], width: int
+) -> list[list[str]]:
+    """A table's rows of question 4's searches, a row for each surrogate and search, plain before
+    gated: its surrogate and search, then ``cells`` of its counts over all its candidates and over
+    the unflagged ones (none before the re-run), or in each of its ``width`` cells why it has
+    none: a run missing, or a gated search not run, its surrogate with no gate on lift or on
+    drag."""
+    names = dict(SURROGATES)
+    rows: list[list[str]] = []
+    for surrogate, kind in SEARCHES:
+        label = [named(surrogate, names[surrogate]), kind]
+        search = found["searches"].get(surrogate, {}).get(kind)
+        if search is None:
+            rows.append([*label, "not searched: no gate", *["not searched"] * (width - 1)])
+        elif search["all"] is None:
+            rows.append([*label, "no count: a run is missing", *["no count"] * (width - 1)])
+        else:
+            rows.append([*label, *cells(search["all"], search["unflagged"])])
+    return rows
+
+
+def survivors(every: Json, unflagged: Json | None) -> list[str]:
+    """A search's cells in the README: its candidates and their solves, and, once it is re-run,
+    how many survive and how many are not verified, and how many of the unflagged ones survive
+    of them."""
+    head = [str(every["candidates"]), str(every["solves"])]
+    if unflagged is None:
+        return [*head, *["not re-run yet"] * 3]
+    of = f"{unflagged['survive']} of {unflagged['candidates']}"
+    return [*head, str(every["survive"]), str(every["not_verified"]), of]
+
+
+def readme_question4(results: Json) -> list[str]:
+    """Question 4 for the README: for each surrogate and search, its candidates, their solves,
+    how many survive the re-run and how many are not verified, and how many of the unflagged
+    ones survive; a note while ``results.json`` has no question 4."""
+    found = results["question4"]
+    if found is None:
+        return [NOT_YET]
+    header = (
+        "Surrogate",
+        "Search",
+        "Candidates",
+        "Solves",
+        "Survive",
+        "Not verified",
+        "Unflagged that survive",
+    )
+    return markdown(header, "lllllll", by_search(found, survivors, 5))
+
+
 def readme_tables(checked: Checked) -> list[list[str]]:
-    """The README's tables of questions 1, 2 and 3, in its order."""
+    """The README's tables of questions 1 to 4, in its order."""
     results, sizes = checked.results, checked.sizes
     return [
         readme_question1(results, sizes),
         readme_question2(results),
         readme_question3(results, sizes),
+        readme_question4(results),
     ]
 
 
 def written(readme: str, checked: Checked) -> str:
     """``readme`` with each of its tables made anew between its two marker lines; refused unless
-    each of the six markers is there once and they are in order, all of them looked at before any
-    table is put in."""
+    each of the eight markers is there once and they are in order, all of them looked at before
+    any table is put in."""
     lines = readme.split("\n")
     markers = [marker for pair in MARKERS for marker in pair]
     for marker in markers:

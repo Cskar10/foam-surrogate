@@ -1,5 +1,5 @@
-"""The top README's tables of questions 1 to 3 (prereg.md), and ``results.md``, every number of
-questions 1 to 3 and of what is reported beside them, from ``results.json`` as ``judge.py`` writes
+"""The top README's tables of questions 1 to 4 (prereg.md), and ``results.md``, every number of
+questions 1 to 4 and of what is reported beside them, from ``results.json`` as ``judge.py`` writes
 it.
 
 ``checked()`` reads the results first, with the gates' files (``gate.json`` and ``gate-S2.json``)
@@ -7,22 +7,26 @@ and each set's cases in the dataset's manifest, and refuses results whose number
 cases than their set's or their row's, a count outside the cases it counts, an interval without
 its value, an answer that does not follow from the number or the interval it is read from (or one
 where the prereg asks for none), a gate the gates' files do not hold, an AUROC where too few
-predictions fail or pass (or none where enough do), and an ensemble without its five members or S2
-without its OODGuard. Everything is written from the copies it checked and returns, and nothing is
-written if it refuses.
+predictions fail or pass (or none where enough do), an ensemble without its five members or S2
+without its OODGuard, and a question 4 that does not hold together (``check_question4``).
+Everything is written from the copies it checked and returns, and nothing is written if it
+refuses.
 
-In ``README.md`` at the repository's root it rewrites three tables, each between its two marker
-lines, and nothing else; it refuses a README without each of the six markers once, in order, all
-of them looked at before any table is made. ``readme_tables.py`` makes the tables and puts them
+In ``README.md`` at the repository's root it rewrites four tables, each between its two marker
+lines, and nothing else (question 4's a note until ``results.json`` has question 4); it refuses a
+README without each of the eight markers once, in order, all of them looked at before any table is
+made. ``readme_tables.py`` makes the tables and puts them
 between their markers, ``checks.py`` holds the checks ``checked()`` makes, and ``layout.py`` holds
 how both documents' tables are laid out: the surrogates, quantities, judged sets and populations
 their rows are given for, and how a number is written. This script imports the three, and is the
 one command that writes.
 
 It writes ``results.md`` beside this file whole: questions 1, 2 and 3 on every judged set, the
-gates' thresholds and what they flag on the validation cases, and the numbers reported without an
-answer, each over all of a set's cases and over its unflagged ones, with the cases it takes and
-those it leaves out.
+gates' thresholds and what they flag on the validation cases, question 4 once ``results.json`` has
+it (each search's counts, each run's attempts, each candidate with its band and its verified
+values, each fine-trained surrogate's predictions of the candidates, and the training case they
+are compared with), and the numbers reported without an answer, each over all of a set's cases
+and over its unflagged ones, with the cases it takes and those it leaves out.
 
 Usage: python studies/surrogates/table.py
 """
@@ -45,6 +49,7 @@ from checks import (
     check_question1,
     check_question2,
     check_question3,
+    check_question4,
     gate_file,
     none_because,
 )
@@ -67,15 +72,23 @@ from layout import (
     markdown,
     named,
     number,
+    together,
 )
 
 # MARKERS and readme_tables are not used here: the tests reach them through this script.
 from readme_tables import MARKERS as MARKERS
+from readme_tables import by_search, written
 from readme_tables import readme_tables as readme_tables
-from readme_tables import written
 
-from foam_surrogate.judge import CLASS_CASES, COVERAGE_WIDTH, PERCENTILE_CASES
+from foam_surrogate.judge import (
+    CLASS_CASES,
+    COMPARISON_THICKNESS,
+    COVERAGE_WIDTH,
+    PERCENTILE_CASES,
+    SAME_DESIGN,
+)
 from foam_surrogate.scalar import DRAG_TOLERANCE, LIFT_TOLERANCE, NEAREST
+from foam_surrogate.search import SEARCHES, SEEDS
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
@@ -260,7 +273,7 @@ def question3_rows(results: Json) -> tuple[list[list[str]], list[list[str]]]:
 
 def intro(results: Json) -> list[str]:
     lines = [
-        "# Every number of questions 1 to 3",
+        f"# Every number of questions 1 to {3 if results['question4'] is None else 4}",
         "",
         "Written by `table.py` from `results.json`, which `judge.py` worked out from the committed",
         "predictions as [prereg.md](../../prereg.md) sets out, and from the gates' files",
@@ -278,6 +291,15 @@ def intro(results: Json) -> list[str]:
         "- Each number has three significant figures, or as many more as show which side of 1 a",
         "  ratio of |E| to U or a rank correlation lies on, of 0.5 an AUROC, or of its nearest",
         "  whole number a break-even; from 1,000 up, the whole number, except a break-even.",
+        *(
+            []
+            if results["question4"] is None
+            else [
+                "- In question 4 a verified L/D and the ends of its band have three",
+                "  significant figures, or all as many more as show, as written, which side of",
+                "  each end the L/D lies on, or that it meets it; a verified drag's U is in Cd.",
+            ]
+        ),
         "- Lift is in Cl and drag in Cd, and drag's U in per cent of the fine grid's value.",
         "- The test set lies within the ranges the cases were drawn from, though one of its cases",
         "  (test-049) has a camber just below the training set's least. The thick, high-alpha and",
@@ -442,6 +464,162 @@ def question3_part(results: Json, gates: Json) -> list[str]:
             "lllrrrr",
             guard,
         ),
+    ]
+
+
+def lift_and_drag(found: Json) -> str:
+    """A lift, a drag and their L/D, each to three significant figures."""
+    return f"{number(found['Cl'])}, {number(found['Cd'])}, {number(found['L/D'])}"
+
+
+def search_counts(every: Json, unflagged: Json | None) -> list[str]:
+    """A search's counts over all its candidates, and over the unflagged ones once it is
+    re-run."""
+    head = [str(every["candidates"]), str(every["solves"])]
+    if unflagged is None:
+        return [*head, *["not re-run yet"] * 5]
+    found = [every["survive"], every["not_verified"]]
+    found += [unflagged[key] for key in ("candidates", "solves", "survive")]
+    return [*head, *(str(count) for count in found)]
+
+
+def run_rows(found: Json) -> list[list[str]]:
+    """Each run of each search: its seed, its attempts' endings, and whether it gave a
+    candidate."""
+    names = dict(SURROGATES)
+    rows: list[list[str]] = []
+    for surrogate, kind in SEARCHES:
+        search = found["searches"].get(surrogate, {}).get(kind)
+        if search is None:
+            continue
+        for seed, run in search["runs"].items():
+            label = [named(surrogate, names[surrogate]), kind, seed]
+            if run is None:
+                rows.append([*label, "the run is missing", "no record"])
+            else:
+                gave = "yes" if run["candidate"] else "no"
+                rows.append([*label, ", then ".join(run["attempts"]), gave])
+    return rows
+
+
+def candidate_rows(found: Json, rerun: bool) -> list[list[str]]:
+    """Each candidate, in the order they are solved: the solve it takes, its predicted lift,
+    drag and L/D, its band, its verified lift and drag with their U and its verified L/D (it and
+    the ends of the band to as many figures as show, as written, which side of each end it lies
+    on), its re-run's flag, and whether it survives."""
+    rows: list[list[str]] = []
+    for candidate in found["candidates"]:
+        predicted, check = candidate["predicted"], candidate["verified"]
+        if check is None:
+            ratio, ends = "", [number(end) for end in candidate["band"]]
+        else:
+            ratio, ends = together(check["L/D"], candidate["band"])
+        solve = "its own" if candidate["solve"] == candidate["name"] else candidate["solve"]
+        head = [candidate["name"], solve, *lift_and_drag(predicted).split(", ")]
+        head.append(" to ".join(ends))
+        if not rerun:
+            rows.append([*head, *["not re-run yet"] * 7])
+        elif check is None:
+            rows.append([*head, *["no value"] * 5, "no flag", "not verified"])
+        else:
+            u = ["no U" if check[key] is None else number(check[key]) for key in ("Cl_U", "Cd_U")]
+            verified = [number(check["Cl"]), u[0], number(check["Cd"]), u[1], ratio]
+            said = "survives" if candidate["survives"] else "does not survive"
+            rows.append([*head, *verified, "yes" if check["flagged"] else "no", said])
+    return rows
+
+
+def prediction_rows(found: Json, rerun: bool) -> list[list[str]]:
+    """Each fine-trained surrogate's lift, drag and L/D of each candidate, beside its verified
+    ones."""
+    rows: list[list[str]] = []
+    for candidate in found["candidates"]:
+        check = candidate["verified"]
+        said = "not verified"
+        if check is not None:  # its L/D as the candidates' table writes it, beside its band
+            ratio = together(check["L/D"], candidate["band"])[0]
+            said = f"{number(check['Cl'])}, {number(check['Cd'])}, {ratio}"
+        cells = [said if rerun else "not re-run yet"]
+        for surrogate, _ in SURROGATES:
+            predictions = candidate["predictions"]
+            if surrogate not in predictions:
+                cells.append("not there yet")  # its file of predictions not there yet
+            elif predictions[surrogate] is None:
+                cells.append("could not predict it")
+            else:
+                cells.append(lift_and_drag(predictions[surrogate]))
+        rows.append([candidate["name"], *cells])
+    return rows
+
+
+def question4_part(results: Json) -> list[str]:
+    """Question 4, where ``results.json`` has it: how it is searched and judged, each search's
+    counts, plain against gated, each run, each candidate, each fine-trained surrogate's
+    predictions of them, and the training case they are compared with."""
+    found = results["question4"]
+    rerun = "question 4's re-runs" not in (results.get("missing") or {})
+    seeds = ", ".join(str(seed) for seed in SEEDS[:-1]) + f" and {SEEDS[-1]}"
+    lift, drag = number(LIFT_TOLERANCE), number(100.0 * DRAG_TOLERANCE)
+    best = found["comparison"]
+    counts = ("Candidates", "Solves", "Survive", "Not verified")
+    unflagged = ("Unflagged candidates", "Unflagged solves", "Unflagged that survive")
+    predicted = ("Predicted Cl", "Predicted Cd", "Predicted L/D", "Band")
+    verified = ("Verified Cl", "U of Cl", "Verified Cd", "U of Cd", "Verified L/D")
+    return [
+        "## Question 4: does its optimum survive a re-run in CFD?",
+        "",
+        "Each surrogate's search maximises its predicted L/D over the box prereg.md sets out,",
+        f"once with each of seeds {seeds}; the gated search takes no design its gate flags. A run",
+        "whose best L/D is finite gives a candidate. The candidates are solved in CFD on three",
+        f"grids, and one within {number(SAME_DESIGN)} of an earlier one in every scaled input",
+        "takes that solve, and adds none to its search's solves. A candidate survives where its",
+        "verified L/D, φ1 of Cl over φ1 of Cd, lies within its band, ends included: the L/D of",
+        f"every lift within {lift} of its predicted lift and every drag its predicted drag is",
+        f"within {drag}% of. A candidate whose solve failed is not verified. The unflagged numbers",
+        "take each candidate's own re-run's flag, and leave out those not verified.",
+        "",
+        "### The searches",
+        "",
+        *markdown(
+            ("Surrogate", "Search", *counts, *unflagged),
+            "ll" + "r" * 7,
+            by_search(found, search_counts, 7),
+        ),
+        "",
+        "### The runs",
+        "",
+        "Each run's attempts as its record gives them, and whether it gave a candidate.",
+        "",
+        *markdown(
+            ("Surrogate", "Search", "Seed", "Attempts", "Candidate"), "llrll", run_rows(found)
+        ),
+        "",
+        "### The candidates",
+        "",
+        "In the order they are solved. Each U is the verified value's error bar, in Cl or in Cd.",
+        "",
+        *markdown(
+            ("Candidate", "Solve", *predicted, *verified, "Re-run flagged", "Survives?"),
+            "llrrrlrrrrrll",
+            candidate_rows(found, rerun),
+        ),
+        "",
+        "### Each fine-trained surrogate's predictions of the candidates",
+        "",
+        "Reported without an answer: each surrogate's Cl, Cd and L/D, beside the verified ones.",
+        "",
+        *markdown(
+            ("Candidate", "Verified", *(named(s, what) for s, what in SURROGATES)),
+            "lllll",
+            prediction_rows(found, rerun),
+        ),
+        "",
+        "### For comparison",
+        "",
+        f"The training case with t of {percent(COMPARISON_THICKNESS)} or more and the highest"
+        f" fine-grid L/D, at its own Re: {best['name']}, at Re = {number(best['reynolds'])} and"
+        f" t = {percent(best['t'])}, with Cl {number(best['Cl'])}, Cd {number(best['Cd'])} and"
+        f" L/D {number(best['L/D'])}.",
     ]
 
 
@@ -668,15 +846,16 @@ class Checked:
 
 
 def checked(results: Json, gates: Json, sizes: Sizes) -> Checked:
-    """Copies of ``results`` and ``gates``, refused unless they hold together (``results`` in the
-    parts it checks, ``CHECKED``; ``sizes``: each set's cases in the dataset's manifest, all of
-    them and the unflagged ones): every count a whole number of cases, every number over its
-    row's cases and its set's, each count within the cases it counts and each interval with its
-    value, every answer the one its number or interval gives and none where the prereg asks for
-    none, each gate the gates' files', an AUROC with its interval exactly where enough
-    predictions fail and pass, S2 alone with its OODGuard and each ensemble with its five
-    members. The copies are checked, and returned, before anything is made from them, so that
-    what is written is what was checked."""
+    """Copies of ``results`` and ``gates``, refused unless they hold together (``results`` in
+    questions 1 to 3 and what is reported beside them, ``CHECKED``, and in question 4; ``sizes``:
+    each set's cases in the dataset's manifest, all of them and the unflagged ones): every count a
+    whole number of cases, every number over its row's cases and its set's, each count within the
+    cases it counts and each interval with its value, every answer the one its number or interval
+    gives and none where the prereg asks for none, a gate exactly where the gates' files have one,
+    an AUROC with its interval exactly where enough predictions fail and pass, S2 alone with its
+    OODGuard and each ensemble with its five members; and question 4, where it is there, as
+    ``check_question4`` sets out. The copies are checked, and returned, before anything is made
+    from them, so that what is written is what was checked."""
     results, gates, sizes = copy.deepcopy(results), copy.deepcopy(gates), dict(sizes)
     for part in CHECKED:
         check_counts(results[part], part, "results.json")
@@ -687,14 +866,18 @@ def checked(results: Json, gates: Json, sizes: Sizes) -> Checked:
     check_question3(results, gates, sizes)
     check_gates(gates, sizes)
     check_also(results, sizes)
+    check_question4(results, gates)
     return Checked(results, gates, sizes, _BY_CHECKED)
 
 
 def document(checked: Checked) -> str:
-    """``results.md``: every number of questions 1 to 3 and of what is reported beside them."""
+    """``results.md``: every number of questions 1 to 3, of question 4 once ``results.json`` has
+    it, and of what is reported beside them."""
     results = checked.results
     parts = [intro(results), question1_part(results), question2_part(results)]
-    parts += [question3_part(results, checked.gates), also_part(results, checked.cases)]
+    parts += [question3_part(results, checked.gates)]
+    parts += [] if results["question4"] is None else [question4_part(results)]
+    parts += [also_part(results, checked.cases)]
     lines: list[str] = []
     for part in parts:
         lines += [*([""] if lines else []), *part]

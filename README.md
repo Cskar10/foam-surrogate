@@ -117,6 +117,15 @@ failing predictions where there is none.
 
 ![Each gate's score against the error over the tolerance](studies/surrogates/question3.png)
 
+### Does its optimum survive a re-run in CFD?
+
+For each surrogate and search: its candidates, their solves, how many survive the re-run in CFD and
+how many are not verified, and how many of the unflagged ones survive.
+
+<!-- question 4, written by studies/surrogates/table.py -->
+Not in `results.json` yet.
+<!-- end of question 4, written by studies/surrogates/table.py -->
+
 ### A reading beside the answers
 
 The pre-registration ranks no surrogate against another, so what follows is a reading of the numbers
@@ -221,7 +230,7 @@ mix coarse and fine training data on this kind of airfoil set, so that is not as
 
 How each answer is decided, and on which cases, is fixed in [prereg.md](prereg.md), committed and
 pushed before any surrogate was trained on the dataset. The first three are answered above; the
-fourth's searches are still to run.
+fourth is not answered yet.
 
 ## Reproduce
 
@@ -317,7 +326,8 @@ training and validation cases: [studies/surrogates](studies/surrogates/README.md
 - The surrogates are judged against the CFD, not against experiment: against the fine grid and its
   error bar, and in question 2 against the value extrapolated from the three grids; and only on the
   sections and in the regime above.
-- Question 4, whether an optimum found on a surrogate survives a re-run in CFD, is still to run.
+- Question 4, whether an optimum found on a surrogate survives a re-run in CFD, is not answered
+  yet.
 
 ## Builds on
 

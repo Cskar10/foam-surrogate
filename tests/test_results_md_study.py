@@ -677,11 +677,26 @@ def leaves(tree: Any, path: tuple[Any, ...] = ()) -> list[tuple[tuple[Any, ...],
     return [(path, tree)]
 
 
-def test_the_committed_results_md_is_the_one_table_py_writes_and_holds_every_number():
-    table = script()
-    results = json.loads((STUDY / "results.json").read_text())
-    text = table.document(table.checked(results, table.gate_files(), table.set_sizes()))
-    assert (STUDY / "results.md").read_bytes() == text.encode()
+def together_forms(table: ModuleType, results: dict[str, Any], path: tuple[Any, ...]) -> set[str]:
+    """How question 4's verified L/D, or an end of its band, is written, where ``path`` is one of
+    them: together, to the figures that show which side of each end the L/D lies on; each its own
+    text alone."""
+    if path[:2] != ("question4", "candidates"):
+        return set()
+    found = results["question4"]["candidates"][path[2]]
+    if found["verified"] is None:
+        return set()
+    ratio, ends = table.together(found["verified"]["L/D"], found["band"])
+    if path[3:] == ("verified", "L/D"):
+        return {ratio}
+    return {ends[path[4]]} if path[3] == "band" else set()
+
+
+def unwritten(table: ModuleType, results: dict[str, Any], text: str) -> list[tuple[Any, ...]]:
+    """The path of every number and word of ``results`` that ``text`` does not hold in a form
+    ``table.py`` may write it in (``forms``, and with what it is written together,
+    ``together_forms``), but a share's value, a flag, a count of none left out, and what is
+    missing."""
     missed: list[tuple[Any, ...]] = []
     for path, found in leaves(results):
         if found is None or path[0] == "missing":
@@ -691,6 +706,16 @@ def test_the_committed_results_md_is_the_one_table_py_writes_and_holds_every_num
         if isinstance(found, str):
             if found not in text:
                 missed.append(path)
-        elif not any(form in text for form in forms(table, found)):
+        elif not any(
+            form in text for form in forms(table, found) | together_forms(table, results, path)
+        ):
             missed.append(path)
-    assert missed == []
+    return missed
+
+
+def test_the_committed_results_md_is_the_one_table_py_writes_and_holds_every_number():
+    table = script()
+    results = json.loads((STUDY / "results.json").read_text())
+    text = table.document(table.checked(results, table.gate_files(), table.set_sizes()))
+    assert (STUDY / "results.md").read_bytes() == text.encode()
+    assert unwritten(table, results, text) == []

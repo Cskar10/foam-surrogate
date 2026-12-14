@@ -4,11 +4,11 @@ ask for or that does not follow from what it is read from (or with nothing to re
 count of cases one more or one fewer, and each count that is not a whole number within its cases;
 each answer, hypothesis and name of question 1's highest |E|/U otherwise, each record question 3
 may hold or not held otherwise, each gate of the gates' files taken out and each ensemble without
-its five members, in the committed results too, each refused by the rule it is there for;
-question 4 as ``judge.py`` writes it, taken; the ties broken as ``judge.py`` breaks them; and a
-refusal that leaves both files as they were. Every refusal is ``checked()``'s, which runs before
-anything is written. From made-up results laid out as ``judge.py``, ``fit.py`` and ``s2gate.py``
-write them (``test_results_md_study.made_up``)."""
+its five members, in the committed results too, each refused by the rule it is there for; the
+ties broken as ``judge.py`` breaks them; and a refusal that leaves both files as they were
+(question 4's in ``test_question4_tables_study``). Every refusal is ``checked()``'s, which runs
+before anything is written. From made-up results laid out as ``judge.py``, ``fit.py`` and
+``s2gate.py`` write them (``test_results_md_study.made_up``)."""
 
 from __future__ import annotations
 
@@ -23,8 +23,6 @@ from typing import Any, cast
 import pytest
 
 from foam_surrogate.judge import CLASS_CASES
-from test_judge_study import build as judged_repository
-from test_judge_study import script as judge_script
 from test_results_md_study import (
     BEATS,
     KNOWS,
@@ -495,20 +493,6 @@ def test_every_count_that_is_not_a_whole_number_within_its_cases_is_refused(
             set_cases = path[0] == "question3" and path[-1] in ("failing", "others")
             changes.append((path, node["cases"] + 1, Q3_CASES if set_cases else COUNT))
     assert let_through(uncopied, made, SIZES, changes) == []
-
-
-def test_question_4_as_the_frozen_judge_py_writes_it_is_not_refused(tmp_path: Path):
-    """The committed results with a question 4 as the frozen ``judge.py`` writes it once its
-    re-runs are in (``test_judge_study``'s made-up repository, a verified candidate's flag among
-    it) are taken: the counts are checked where ``checked()`` checks the results, in questions 1
-    to 3, what is reported beside them and the gates' files, and question 4's own records, with
-    their bools, are not read as theirs."""
-    judged_repository(tmp_path)
-    question4 = judge_script().numbers(tmp_path)["question4"]
-    assert any(found["verified"] is not None for found in question4["candidates"])
-    table = script()
-    results = json.loads((table.HERE / "results.json").read_text())
-    table.checked(results | {"question4": question4}, table.gate_files(), table.set_sizes())
 
 
 @pytest.mark.parametrize("name", ["made-up", "committed"])

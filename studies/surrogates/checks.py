@@ -6,7 +6,11 @@ questions 1 to 3 and in what is reported beside them, each number over its set's
 row's, each count within the cases it counts, each interval with its value, each answer the one
 its number or interval gives and none where the prereg asks for none, a gate exactly where the
 gates' files have one, an AUROC with its interval exactly where enough predictions fail and pass,
-S2 alone with its OODGuard, and each ensemble with its five members.
+S2 alone with its OODGuard, and each ensemble with its five members; and in question 4, its
+searches and runs the prereg's and its candidates exactly the runs' that gave one, each solve a
+candidate's own or an earlier one's, each count a whole number and its candidates', each band,
+verified value, L/D and answer the one its prediction and its solve give, and the re-run's
+numbers exactly where ``results.json`` holds the re-runs there (``check_question4``).
 
 ``table.py`` imports them from here, and this file imports ``layout.py`` and no other script of the
 study.
@@ -33,8 +37,17 @@ from layout import (
     Sizes,
 )
 
-from foam_surrogate.judge import CLASS_CASES, PERCENTILE_CASES, Estimate, averaged_out, compared
+from foam_surrogate.judge import (
+    CLASS_CASES,
+    PERCENTILE_CASES,
+    Estimate,
+    averaged_out,
+    band,
+    compared,
+    survives,
+)
 from foam_surrogate.scalar import MEMBERS
+from foam_surrogate.search import SEARCHES, SEEDS
 
 #: What each gate counts of the validation cases (``gate.json``, ``gate-S2.json``).
 GATE_COUNTS = ("failing", "flagged", "flagged_by_sigma", "flagged_by_d")
@@ -56,9 +69,13 @@ def counts(found: object) -> bool:
 #: gates' files: the cases a number takes and leaves out, the failing predictions and the others,
 #: a share's count and the gates'.
 COUNTED = frozenset({"cases", "left_out", "failing", "others", "count", *GATE_COUNTS})
-#: The parts of ``results.json`` that ``checked()`` checks: questions 1 to 3 and what is reported
-#: beside them. Question 4's records are not among them: a re-run's flag there is a bool.
+#: The parts of ``results.json`` whose counts ``check_counts`` checks: questions 1 to 3 and what
+#: is reported beside them. Question 4's are checked apart (``check_question4``): its counts are
+#: of candidates and solves, and a re-run's flag there is a bool.
 CHECKED = ("question1", "question2", "question3", "also")
+#: What question 4 counts in each search: its candidates, their solves and, with the re-run, how
+#: many survive and how many are not verified; over the unflagged ones, all but the last.
+SEARCH_COUNTS = ("candidates", "solves", "survive", "not_verified")
 
 
 def check_counts(tree: object, where: str, source: str) -> None:
@@ -228,9 +245,10 @@ def ranked(auroc: Json | None) -> bool:
 
 def check_question3(results: Json, gates: Json, sizes: Sizes) -> None:
     """Question 3 on every judged set, refused unless its failing predictions and the others are
-    its set's cases, its gate is the gates' files', S2 alone has its OODGuard, an AUROC with its
-    interval is given exactly where at least 5 predictions fail and 5 pass, the answer is the one
-    the interval of g's AUROC gives, and each rate is over the predictions it counts."""
+    its set's cases, it has a gate exactly where the gates' files have one, S2 alone has its
+    OODGuard, an AUROC with its interval is given exactly where at least 5 predictions fail and 5
+    pass, the answer is the one the interval of g's AUROC gives, and each rate is over the
+    predictions it counts."""
     for (surrogate, _), (quantity, _), set_, population in product(
         SURROGATES, QUANTITIES, SETS, POPULATIONS
     ):
@@ -299,3 +317,140 @@ def check_also(results: Json, sizes: Sizes) -> None:
             whole(found[key], sizes[(set_, population)], where)
     for (key, _), p in product(FIELDS, POPULATIONS):
         whole(also["fields"][key][p], sizes[("test", p)], f"also/fields/{key}/{p}")
+
+
+def ratio(found: Json, where: str) -> None:
+    """Refused unless ``found``'s L/D is its lift over its drag (none where its drag is zero)."""
+    if found["L/D"] != (found["Cl"] / found["Cd"] if found["Cd"] != 0.0 else None):
+        raise refused(where, "an L/D that is not its lift over its drag")
+
+
+def tallied(mine: Sequence[Json], keys: Sequence[str]) -> dict[str, int]:
+    """What ``keys`` count of a search's candidates, as ``judge.py`` counts them: a solve is a
+    candidate's own, and a candidate that takes an earlier one's adds none."""
+    every = {
+        "candidates": len(mine),
+        "solves": sum(found["solve"] == found["name"] for found in mine),
+        "survive": sum(found["survives"] is True for found in mine),
+        "not_verified": sum(found["verified"] is None for found in mine),
+    }
+    return {key: every[key] for key in keys}
+
+
+def check_search(found: Json, mine: Sequence[Json], rerun: bool, where: str) -> None:
+    """A search of question 4, refused unless its counts are there exactly where each of its runs
+    is, the re-run's exactly where the re-run is, and each is a whole number and its candidates'
+    (``mine``, as ``tallied`` counts them), over all of them and over the unflagged ones."""
+    every, unflagged = found["all"], found["unflagged"]
+    if (every is None) != any(run is None for run in found["runs"].values()):
+        raise refused(where, "counts where a run is not there, or none where each is")
+    if every is None:
+        if unflagged is not None:
+            raise refused(where, "counts where a run is not there, or none where each is")
+        return
+    keys = SEARCH_COUNTS if rerun else SEARCH_COUNTS[:2]
+    if set(every) != set(keys) or (unflagged is not None) != rerun:
+        raise refused(
+            where,
+            "the re-run's numbers where results.json says it is not there, or none where it is",
+        )
+    kept = [c for c in mine if c["verified"] is not None and not c["verified"]["flagged"]]
+    for part, counted, taken in ((every, keys, mine), (unflagged, SEARCH_COUNTS[:3], kept)):
+        if part is None:
+            continue
+        if not all(counts(count) for count in part.values()):
+            raise refused(where, "a count of candidates or solves that is not a whole number")
+        if part != tallied(taken, counted):
+            raise refused(where, "counts that are not its candidates'")
+
+
+def searched(found: Json, gates: Json) -> list[tuple[str, str]]:
+    """Question 4's searches, refused unless they are those the prereg runs, by the gates' files
+    (a gated search exactly where its surrogate has a gate on lift or on drag), each with a run
+    for each seed in order; in the order their candidates are solved."""
+    run = [
+        (surrogate, kind)
+        for surrogate, kind in SEARCHES
+        if kind == "plain" or any(gates[surrogate][q]["gate"] is not None for q, _ in QUANTITIES)
+    ]
+    given = {(surrogate, kind) for surrogate, kinds in found["searches"].items() for kind in kinds}
+    if given != set(run):
+        raise refused("question4/searches", "searches other than those the prereg runs")
+    for surrogate, kind in run:
+        if list(found["searches"][surrogate][kind]["runs"]) != [str(seed) for seed in SEEDS]:
+            raise refused(
+                f"question4/searches/{surrogate}/{kind}", "runs other than the prereg's seeds"
+            )
+    return run
+
+
+def check_question4(results: Json, gates: Json) -> None:
+    """Question 4 where it is there, refused unless ``results.json`` holds it there (its searches
+    and candidates not missing) and, where it does not hold the re-runs there, no candidate is
+    verified; its searches and runs are the prereg's (``searched``), and its candidates exactly
+    the runs' that gave one, in the order they are solved, each named for its run; each takes its
+    own solve or that of an earlier candidate whose solve is its own; each search holds together
+    (``check_search``); each candidate's band is the one about its prediction, its verified
+    values are those of the solve it takes, and its answer is the one its verified L/D and its
+    band give (none where it is not verified); and each L/D, predicted, verified or of the
+    training case it is compared with, is its lift over its drag."""
+    found = results["question4"]
+    if found is None:
+        return
+    missing: Json = results.get("missing") or {}
+    if {"question 4's searches", "question 4's candidates"} & set(missing):
+        raise refused("question4", "question 4 where results.json says it is not there")
+    rerun = "question 4's re-runs" not in missing
+    run = searched(found, gates)
+    candidates = found["candidates"]
+    gave = [
+        (surrogate, kind, seed)
+        for surrogate, kind in run
+        for seed in SEEDS
+        if (record := found["searches"][surrogate][kind]["runs"][str(seed)]) is not None
+        and record["candidate"]
+    ]
+    named = [(c["surrogate"], c["search"], c["seed"]) for c in candidates]
+    if named != gave or any(
+        c["name"] != "-".join(map(str, key)) for c, key in zip(candidates, gave, strict=True)
+    ):
+        raise refused(
+            "question4/candidates",
+            "a run's candidate not among the candidates, or a candidate of no run",
+        )
+    by_name = {candidate["name"]: candidate for candidate in candidates}
+    owners: set[str] = set()
+    for k, candidate in enumerate(candidates):
+        where = f"question4/candidates/{k}"
+        if candidate["solve"] == candidate["name"]:
+            owners.add(candidate["name"])
+        elif candidate["solve"] not in owners:
+            raise refused(where, "a solve that is not its own or an earlier candidate's own")
+        cl, cd = candidate["predicted"]["Cl"], candidate["predicted"]["Cd"]
+        ratio(candidate["predicted"], where)
+        if list(candidate["band"]) != list(band(cl, cd)):
+            raise refused(where, "a band that is not the one about its prediction")
+        check = candidate["verified"]
+        if check != by_name[candidate["solve"]]["verified"]:
+            raise refused(where, "verified values that are not those of the solve it takes")
+        if check is not None and not rerun:
+            raise refused(
+                where,
+                "the re-run's numbers where results.json says it is not there, or none where it is",
+            )
+        if check is not None:
+            ratio(check, where)
+        if candidate["survives"] is not (
+            None if check is None else survives(check["Cl"], check["Cd"], cl, cd)
+        ):
+            raise refused(
+                where, "an answer that does not follow from its verified L/D and its band"
+            )
+        for prediction in candidate["predictions"].values():
+            if prediction is not None:
+                ratio(prediction, where)
+    for surrogate, kind in run:
+        mine = [c for c in candidates if (c["surrogate"], c["search"]) == (surrogate, kind)]
+        where = f"question4/searches/{surrogate}/{kind}"
+        check_search(found["searches"][surrogate][kind], mine, rerun, where)
+    ratio(found["comparison"], "question4/comparison")
