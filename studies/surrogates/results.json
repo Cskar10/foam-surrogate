@@ -8619,8 +8619,15 @@
           89.06464621589963,
           94.06672326553203
         ],
-        "verified": null,
-        "survives": null,
+        "verified": {
+          "Cl": 1.366523013255,
+          "Cd": 0.01492767768257,
+          "L/D": 91.54290723001024,
+          "Cl_U": 0.0016384583189399695,
+          "Cd_U": 0.00041101211194737367,
+          "flagged": false
+        },
+        "survives": true,
         "predictions": {
           "S0": {
             "Cl": 1.3664666424798484,
@@ -8654,8 +8661,15 @@
           89.08786771383224,
           94.11171456496261
         ],
-        "verified": null,
-        "survives": null,
+        "verified": {
+          "Cl": 1.346600262723,
+          "Cd": 0.01469855097557,
+          "L/D": 91.61449077267154,
+          "Cl_U": 0.0015541481562209648,
+          "Cd_U": 0.00038325393811946217,
+          "flagged": false
+        },
+        "survives": true,
         "predictions": {
           "S0": {
             "Cl": 1.346460303933447,
@@ -8689,8 +8703,15 @@
           89.0919281352366,
           94.11383399345357
         ],
-        "verified": null,
-        "survives": null,
+        "verified": {
+          "Cl": 1.348701676059,
+          "Cd": 0.01472111544209,
+          "L/D": 91.6168126908949,
+          "Cl_U": 0.001567569867262722,
+          "Cd_U": 0.0003877087104343748,
+          "flagged": false
+        },
+        "survives": true,
         "predictions": {
           "S0": {
             "Cl": 1.348553465326395,
@@ -8724,8 +8745,15 @@
           88.99793825070097,
           93.9772538316365
         ],
-        "verified": null,
-        "survives": null,
+        "verified": {
+          "Cl": 1.385687574197,
+          "Cd": 0.0151496371579,
+          "L/D": 91.46671697509356,
+          "Cl_U": 0.0016804551858649287,
+          "Cd_U": 0.0004271678521533669,
+          "flagged": false
+        },
+        "survives": true,
         "predictions": {
           "S0": {
             "Cl": 1.3856188751511027,
@@ -8759,8 +8787,15 @@
           89.03478159318449,
           94.05503782534088
         ],
-        "verified": null,
-        "survives": null,
+        "verified": {
+          "Cl": 1.346969750807,
+          "Cd": 0.01472312038853,
+          "L/D": 91.4867035833214,
+          "Cl_U": 0.0016052592642921823,
+          "Cd_U": 0.00038963226266600846,
+          "flagged": false
+        },
+        "survives": true,
         "predictions": {
           "S0": {
             "Cl": 1.3470358741577306,
@@ -8794,8 +8829,15 @@
           89.02431420583466,
           94.03416069042211
         ],
-        "verified": null,
-        "survives": null,
+        "verified": {
+          "Cl": 1.356549414134,
+          "Cd": 0.01482830773731,
+          "L/D": 91.483764578256,
+          "Cl_U": 0.001613166380998162,
+          "Cd_U": 0.0003947786296586981,
+          "flagged": false
+        },
+        "survives": true,
         "predictions": {
           "S0": {
             "Cl": 1.356575961459682,
@@ -8829,8 +8871,15 @@
           152250391.76784757,
           160882784.57982308
         ],
-        "verified": null,
-        "survives": null,
+        "verified": {
+          "Cl": 1.411269896331,
+          "Cd": 0.0173995628039,
+          "L/D": 81.10950328100617,
+          "Cl_U": 0.0013256980187161792,
+          "Cd_U": 0.00033145759597185786,
+          "flagged": false
+        },
+        "survives": false,
         "predictions": {
           "S0": {
             "Cl": 1.421724277854795,
@@ -8864,8 +8913,15 @@
           84437740.97235754,
           89663779.74576104
         ],
-        "verified": null,
-        "survives": null,
+        "verified": {
+          "Cl": 1.087236216855,
+          "Cd": 0.01694738781411,
+          "L/D": 64.15361640274689,
+          "Cl_U": 0.0005179513969610633,
+          "Cd_U": 0.0001496437202502655,
+          "flagged": true
+        },
+        "survives": false,
         "predictions": {
           "S0": {
             "Cl": 1.1005841374834668,
@@ -8899,8 +8955,15 @@
           5110299.145312782,
           5383175.117643229
         ],
-        "verified": null,
-        "survives": null,
+        "verified": {
+          "Cl": 1.737924076196,
+          "Cd": 0.03342906945039,
+          "L/D": 51.988407238650325,
+          "Cl_U": 0.004325969543705056,
+          "Cd_U": 0.0007585898806708398,
+          "flagged": false
+        },
+        "survives": false,
         "predictions": {
           "S0": {
             "Cl": 1.7818828360683563,
@@ -8934,8 +8997,15 @@
           101.05591448325109,
           106.62997598036979
         ],
-        "verified": null,
-        "survives": null,
+        "verified": {
+          "Cl": 1.455841003475,
+          "Cd": 0.01628491323299,
+          "L/D": 89.39814309392544,
+          "Cl_U": 0.0017040653124198721,
+          "Cd_U": 0.00043832692964880266,
+          "flagged": false
+        },
+        "survives": false,
         "predictions": {
           "S0": {
             "Cl": 1.4564956253652626,
@@ -8969,8 +9039,15 @@
           99.4382693283253,
           104.9023087595197
         ],
-        "verified": null,
-        "survives": null,
+        "verified": {
+          "Cl": 1.483955408617,
+          "Cd": 0.01686483811003,
+          "L/D": 87.99108529446538,
+          "Cl_U": 0.0020969937080334462,
+          "Cd_U": 0.0005284937355878386,
+          "flagged": false
+        },
+        "survives": false,
         "predictions": {
           "S0": {
             "Cl": 1.4834589645616494,
@@ -9004,8 +9081,15 @@
           99.76167829215242,
           105.24431790664885
         ],
-        "verified": null,
-        "survives": null,
+        "verified": {
+          "Cl": 1.482614865387,
+          "Cd": 0.01693713658369,
+          "L/D": 87.5363352040697,
+          "Cl_U": 0.0021488650323972396,
+          "Cd_U": 0.000538673121280639,
+          "flagged": false
+        },
+        "survives": false,
         "predictions": {
           "S0": {
             "Cl": 1.4821518435020788,
@@ -9050,9 +9134,15 @@
           },
           "all": {
             "candidates": 3,
-            "solves": 3
+            "solves": 3,
+            "survive": 3,
+            "not_verified": 0
           },
-          "unflagged": null
+          "unflagged": {
+            "candidates": 3,
+            "solves": 3,
+            "survive": 3
+          }
         },
         "gated": {
           "runs": {
@@ -9077,9 +9167,15 @@
           },
           "all": {
             "candidates": 3,
-            "solves": 3
+            "solves": 3,
+            "survive": 3,
+            "not_verified": 0
           },
-          "unflagged": null
+          "unflagged": {
+            "candidates": 3,
+            "solves": 3,
+            "survive": 3
+          }
         }
       },
       "S2": {
@@ -9108,9 +9204,15 @@
           },
           "all": {
             "candidates": 3,
-            "solves": 3
+            "solves": 3,
+            "survive": 0,
+            "not_verified": 0
           },
-          "unflagged": null
+          "unflagged": {
+            "candidates": 2,
+            "solves": 2,
+            "survive": 0
+          }
         },
         "gated": {
           "runs": {
@@ -9138,9 +9240,15 @@
           },
           "all": {
             "candidates": 3,
-            "solves": 3
+            "solves": 3,
+            "survive": 0,
+            "not_verified": 0
           },
-          "unflagged": null
+          "unflagged": {
+            "candidates": 3,
+            "solves": 3,
+            "survive": 0
+          }
         }
       }
     },
@@ -11966,7 +12074,5 @@
       }
     }
   },
-  "missing": {
-    "question 4's re-runs": "rerun/manifest.csv"
-  }
+  "missing": {}
 }

@@ -1,0 +1,78 @@
+{
+  "solves": [
+    "S0-plain-0",
+    "S0-plain-1",
+    "S0-plain-2",
+    "S0-gated-0",
+    "S0-gated-1",
+    "S0-gated-2",
+    "S2-plain-0",
+    "S2-plain-1",
+    "S2-plain-2",
+    "S2-gated-0",
+    "S2-gated-1",
+    "S2-gated-2"
+  ],
+  "failed": {},
+  "cases": 12,
+  "flagged": 1,
+  "rule": {
+    "Cd": {
+      "miss": 1,
+      "pass": 11
+    },
+    "Cl": {
+      "miss": 1,
+      "pass": 11
+    }
+  },
+  "missed": {
+    "coarse": 0,
+    "medium": 0,
+    "fine": 1
+  },
+  "left": {
+    "coarse": 0,
+    "medium": 0,
+    "fine": 1
+  },
+  "run_on_hours": {
+    "coarse": 0.0,
+    "medium": 0.0,
+    "fine": 0.058398611111111116
+  },
+  "sets": {
+    "candidate": {
+      "cases": 12,
+      "flagged": 1
+    }
+  },
+  "ran_on": {
+    "coarse": 2,
+    "medium": 0,
+    "fine": 0
+  },
+  "run_on_failed": {
+    "coarse": 0,
+    "medium": 0,
+    "fine": 0
+  },
+  "check": [],
+  "assessed_with": {
+    "foam_verify": "0.1.0",
+    "foam_verify_commit": "d9c875d9daf682ce95c46506a11c507294b88de7",
+    "judged": [
+      "Cd",
+      "Cl"
+    ],
+    "tail": 0.3333333333333333,
+    "u_it_limit": 0.01,
+    "tail_limit": 0.1,
+    "run_on_factor": 2,
+    "check_cases": 0,
+    "run_on_levels": [
+      "coarse",
+      "medium"
+    ]
+  }
+}

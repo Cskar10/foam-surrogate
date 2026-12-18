@@ -125,10 +125,10 @@ how many are not verified, and how many of the unflagged ones survive.
 <!-- question 4, written by studies/surrogates/table.py -->
 | Surrogate | Search | Candidates | Solves | Survive | Not verified | Unflagged that survive |
 |---|---|---|---|---|---|---|
-| S0 (Gaussian process) | plain | 3 | 3 | not re-run yet | not re-run yet | not re-run yet |
-| S0 (Gaussian process) | gated | 3 | 3 | not re-run yet | not re-run yet | not re-run yet |
-| S2 (Transolver ensemble) | plain | 3 | 3 | not re-run yet | not re-run yet | not re-run yet |
-| S2 (Transolver ensemble) | gated | 3 | 3 | not re-run yet | not re-run yet | not re-run yet |
+| S0 (Gaussian process) | plain | 3 | 3 | 3 | 0 | 3 of 3 |
+| S0 (Gaussian process) | gated | 3 | 3 | 3 | 0 | 3 of 3 |
+| S2 (Transolver ensemble) | plain | 3 | 3 | 0 | 0 | 0 of 2 |
+| S2 (Transolver ensemble) | gated | 3 | 3 | 0 | 0 | 0 of 3 |
 <!-- end of question 4, written by studies/surrogates/table.py -->
 
 ### A reading beside the answers

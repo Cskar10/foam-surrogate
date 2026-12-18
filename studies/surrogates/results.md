@@ -25,7 +25,6 @@ predictions as [prereg.md](../../prereg.md) sets out, and from the gates' files
   230xx sets each take one input out of those ranges; the 230xx sections have a camber
   line not trained on, and the scalar surrogates see them out of range in p as well
   (prereg.md, "The data").
-- Not in `results.json` yet: question 4's re-runs.
 
 ## Question 1: is the surrogate's error bigger than the CFD's?
 
@@ -364,10 +363,10 @@ take each candidate's own re-run's flag, and leave out those not verified.
 
 | Surrogate | Search | Candidates | Solves | Survive | Not verified | Unflagged candidates | Unflagged solves | Unflagged that survive |
 |---|---|--:|--:|--:|--:|--:|--:|--:|
-| S0 (Gaussian process) | plain | 3 | 3 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
-| S0 (Gaussian process) | gated | 3 | 3 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
-| S2 (Transolver ensemble) | plain | 3 | 3 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
-| S2 (Transolver ensemble) | gated | 3 | 3 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
+| S0 (Gaussian process) | plain | 3 | 3 | 3 | 0 | 3 | 3 | 3 |
+| S0 (Gaussian process) | gated | 3 | 3 | 3 | 0 | 3 | 3 | 3 |
+| S2 (Transolver ensemble) | plain | 3 | 3 | 0 | 0 | 2 | 2 | 0 |
+| S2 (Transolver ensemble) | gated | 3 | 3 | 0 | 0 | 3 | 3 | 0 |
 
 ### The runs
 
@@ -394,18 +393,18 @@ In the order they are solved. Each U is the verified value's error bar, in Cl or
 
 | Candidate | Solve | Predicted Cl | Predicted Cd | Predicted L/D | Band | Verified Cl | U of Cl | Verified Cd | U of Cd | Verified L/D | Re-run flagged | Survives? |
 |---|---|--:|--:|--:|---|--:|--:|--:|--:|--:|---|---|
-| S0-plain-0 | its own | 1.37 | 0.0149 | 91.6 | 89.1 to 94.1 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
-| S0-plain-1 | its own | 1.35 | 0.0147 | 91.6 | 89.1 to 94.1 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
-| S0-plain-2 | its own | 1.35 | 0.0147 | 91.6 | 89.1 to 94.1 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
-| S0-gated-0 | its own | 1.39 | 0.0151 | 91.5 | 89 to 94 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
-| S0-gated-1 | its own | 1.35 | 0.0147 | 91.5 | 89 to 94.1 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
-| S0-gated-2 | its own | 1.36 | 0.0148 | 91.5 | 89 to 94 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
-| S2-plain-0 | its own | 1.32 | 8.44e-09 | 156,542,881 | 152,250,392 to 160,882,785 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
-| S2-plain-1 | its own | 0.998 | 1.15e-08 | 87,033,313 | 84,437,741 to 89,663,780 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
-| S2-plain-2 | its own | 1.66 | 3.17e-07 | 5,246,107 | 5,110,299 to 5,383,175 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
-| S2-gated-0 | its own | 1.46 | 0.0141 | 104 | 101 to 107 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
-| S2-gated-1 | its own | 1.48 | 0.0145 | 102 | 99.4 to 105 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
-| S2-gated-2 | its own | 1.48 | 0.0145 | 102 | 99.8 to 105 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
+| S0-plain-0 | its own | 1.37 | 0.0149 | 91.6 | 89.1 to 94.1 | 1.37 | 0.00164 | 0.0149 | 0.000411 | 91.5 | no | survives |
+| S0-plain-1 | its own | 1.35 | 0.0147 | 91.6 | 89.1 to 94.1 | 1.35 | 0.00155 | 0.0147 | 0.000383 | 91.6 | no | survives |
+| S0-plain-2 | its own | 1.35 | 0.0147 | 91.6 | 89.1 to 94.1 | 1.35 | 0.00157 | 0.0147 | 0.000388 | 91.6 | no | survives |
+| S0-gated-0 | its own | 1.39 | 0.0151 | 91.5 | 89 to 94 | 1.39 | 0.00168 | 0.0151 | 0.000427 | 91.5 | no | survives |
+| S0-gated-1 | its own | 1.35 | 0.0147 | 91.5 | 89 to 94.1 | 1.35 | 0.00161 | 0.0147 | 0.00039 | 91.5 | no | survives |
+| S0-gated-2 | its own | 1.36 | 0.0148 | 91.5 | 89 to 94 | 1.36 | 0.00161 | 0.0148 | 0.000395 | 91.5 | no | survives |
+| S2-plain-0 | its own | 1.32 | 8.44e-09 | 156,542,881 | 152,250,392 to 160,882,785 | 1.41 | 0.00133 | 0.0174 | 0.000331 | 81.1 | no | does not survive |
+| S2-plain-1 | its own | 0.998 | 1.15e-08 | 87,033,313 | 84,437,741 to 89,663,780 | 1.09 | 0.000518 | 0.0169 | 0.00015 | 64.2 | yes | does not survive |
+| S2-plain-2 | its own | 1.66 | 3.17e-07 | 5,246,107 | 5,110,299 to 5,383,175 | 1.74 | 0.00433 | 0.0334 | 0.000759 | 52 | no | does not survive |
+| S2-gated-0 | its own | 1.46 | 0.0141 | 104 | 101 to 107 | 1.46 | 0.0017 | 0.0163 | 0.000438 | 89.4 | no | does not survive |
+| S2-gated-1 | its own | 1.48 | 0.0145 | 102 | 99.4 to 105 | 1.48 | 0.0021 | 0.0169 | 0.000528 | 88 | no | does not survive |
+| S2-gated-2 | its own | 1.48 | 0.0145 | 102 | 99.8 to 105 | 1.48 | 0.00215 | 0.0169 | 0.000539 | 87.5 | no | does not survive |
 
 ### Each fine-trained surrogate's predictions of the candidates
 
@@ -413,18 +412,18 @@ Reported without an answer: each surrogate's Cl, Cd and L/D, beside the verified
 
 | Candidate | Verified | S0 (Gaussian process) | S1 (MLP ensemble) | S2 (Transolver ensemble) |
 |---|---|---|---|---|
-| S0-plain-0 | not re-run yet | 1.37, 0.0149, 91.6 | 1.37, 0.0149, 91.6 | 1.37, 0.0145, 94.2 |
-| S0-plain-1 | not re-run yet | 1.35, 0.0147, 91.6 | 1.35, 0.0147, 91.6 | 1.35, 0.0144, 93.7 |
-| S0-plain-2 | not re-run yet | 1.35, 0.0147, 91.6 | 1.35, 0.0147, 91.6 | 1.35, 0.0144, 94.2 |
-| S0-gated-0 | not re-run yet | 1.39, 0.0151, 91.5 | 1.39, 0.0152, 91.5 | 1.39, 0.0147, 94.9 |
-| S0-gated-1 | not re-run yet | 1.35, 0.0147, 91.5 | 1.35, 0.0147, 91.5 | 1.35, 0.0144, 93.7 |
-| S0-gated-2 | not re-run yet | 1.36, 0.0148, 91.5 | 1.36, 0.0148, 91.5 | 1.36, 0.0144, 94.2 |
-| S2-plain-0 | not re-run yet | 1.42, 0.0169, 84.2 | 1.43, 0.0171, 83.6 | 1.32, 8.44e-09, 156,542,881 |
-| S2-plain-1 | not re-run yet | 1.1, 0.0162, 68 | 1.11, 0.0167, 66.5 | 0.998, 1.15e-08, 87,033,313 |
-| S2-plain-2 | not re-run yet | 1.78, 0.0294, 60.7 | 1.8, 0.029, 62 | 1.66, 3.17e-07, 5,246,107 |
-| S2-gated-0 | not re-run yet | 1.46, 0.0163, 89.5 | 1.46, 0.0163, 89.6 | 1.46, 0.0141, 104 |
-| S2-gated-1 | not re-run yet | 1.48, 0.0169, 87.8 | 1.48, 0.0169, 87.7 | 1.48, 0.0145, 102 |
-| S2-gated-2 | not re-run yet | 1.48, 0.017, 87.3 | 1.48, 0.017, 87.3 | 1.48, 0.0145, 102 |
+| S0-plain-0 | 1.37, 0.0149, 91.5 | 1.37, 0.0149, 91.6 | 1.37, 0.0149, 91.6 | 1.37, 0.0145, 94.2 |
+| S0-plain-1 | 1.35, 0.0147, 91.6 | 1.35, 0.0147, 91.6 | 1.35, 0.0147, 91.6 | 1.35, 0.0144, 93.7 |
+| S0-plain-2 | 1.35, 0.0147, 91.6 | 1.35, 0.0147, 91.6 | 1.35, 0.0147, 91.6 | 1.35, 0.0144, 94.2 |
+| S0-gated-0 | 1.39, 0.0151, 91.5 | 1.39, 0.0151, 91.5 | 1.39, 0.0152, 91.5 | 1.39, 0.0147, 94.9 |
+| S0-gated-1 | 1.35, 0.0147, 91.5 | 1.35, 0.0147, 91.5 | 1.35, 0.0147, 91.5 | 1.35, 0.0144, 93.7 |
+| S0-gated-2 | 1.36, 0.0148, 91.5 | 1.36, 0.0148, 91.5 | 1.36, 0.0148, 91.5 | 1.36, 0.0144, 94.2 |
+| S2-plain-0 | 1.41, 0.0174, 81.1 | 1.42, 0.0169, 84.2 | 1.43, 0.0171, 83.6 | 1.32, 8.44e-09, 156,542,881 |
+| S2-plain-1 | 1.09, 0.0169, 64.2 | 1.1, 0.0162, 68 | 1.11, 0.0167, 66.5 | 0.998, 1.15e-08, 87,033,313 |
+| S2-plain-2 | 1.74, 0.0334, 52 | 1.78, 0.0294, 60.7 | 1.8, 0.029, 62 | 1.66, 3.17e-07, 5,246,107 |
+| S2-gated-0 | 1.46, 0.0163, 89.4 | 1.46, 0.0163, 89.5 | 1.46, 0.0163, 89.6 | 1.46, 0.0141, 104 |
+| S2-gated-1 | 1.48, 0.0169, 88 | 1.48, 0.0169, 87.8 | 1.48, 0.0169, 87.7 | 1.48, 0.0145, 102 |
+| S2-gated-2 | 1.48, 0.0169, 87.5 | 1.48, 0.017, 87.3 | 1.48, 0.017, 87.3 | 1.48, 0.0145, 102 |
 
 ### For comparison
 
