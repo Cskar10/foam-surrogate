@@ -1,0 +1,106 @@
+{
+  "name": "S2-gated-1",
+  "seed": 1,
+  "call": "differential_evolution(f, BOUNDS, rng=seed), its other settings SciPy's defaults",
+  "bounds": {
+    "m": [
+      0.0,
+      0.08
+    ],
+    "p": [
+      0.2,
+      0.6
+    ],
+    "t": [
+      0.12,
+      0.18
+    ],
+    "alpha_deg": [
+      -4.0,
+      14.0
+    ]
+  },
+  "reynolds": 3000000.0,
+  "gate": {
+    "Cl": {
+      "sigma": 0.00870242312792611,
+      "distance": 0.32104057397516544
+    },
+    "Cd": {
+      "sigma": 0.0008339679348406425,
+      "distance": 0.32688618294345806
+    }
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "code": {
+        "commit": "75ced2d11e7930cda52d6b8801af3cbdc8ca12c8",
+        "modified": false
+      },
+      "ended": "stopped part-way"
+    },
+    {
+      "attempt": 2,
+      "code": {
+        "commit": "75ced2d11e7930cda52d6b8801af3cbdc8ca12c8",
+        "modified": false
+      },
+      "ended": "with a result",
+      "log": "S2-gated-1-attempt-2.csv",
+      "calls": 1995,
+      "warnings": [
+        "invalid value encountered in subtract",
+        "invalid value encountered in subtract",
+        "invalid value encountered in subtract",
+        "invalid value encountered in subtract"
+      ],
+      "cpu_seconds": 2177.5,
+      "wall_seconds": 1876.2
+    }
+  ],
+  "result": {
+    "best": -102.1565112541122,
+    "evaluations": 1995,
+    "iterations": 32,
+    "success": true,
+    "message": "Optimization terminated successfully."
+  },
+  "candidate": {
+    "design": {
+      "m": 0.04642316747068697,
+      "p": 0.5223643411832153,
+      "t": 0.12107031679053096,
+      "alpha_deg": 9.215022180601979
+    },
+    "prediction": {
+      "cl": 1.4829158037778896,
+      "cd": 0.014516116354924918,
+      "cl_sigma": 0.005858676954565489,
+      "cd_sigma": 0.00031586975998859016,
+      "distance": 0.25942459383207994
+    },
+    "flagged": false,
+    "f": -102.1565112541122
+  },
+  "fit": {
+    "file": "studies/surrogates/fits-S2.json",
+    "sha256": "7c3511bccdee3e57940bd84444e3d823ccbd6e8c69704d38fea7ae2468a0b7e2"
+  },
+  "environment": {
+    "python": "3.12.13",
+    "numpy": "2.5.4",
+    "scipy": "1.18.1",
+    "cpu": "Intel(R) Core(TM) Ultra 9 290HX Plus",
+    "torch": "2.15.0+cu132",
+    "physicsnemo": "2.2.2",
+    "device": "cuda",
+    "gpu": "NVIDIA GeForce RTX 5090 Laptop GPU",
+    "cuda": "13.2",
+    "driver": "620.70.10"
+  },
+  "code": {
+    "commit": "75ced2d11e7930cda52d6b8801af3cbdc8ca12c8",
+    "modified": false
+  }
+}

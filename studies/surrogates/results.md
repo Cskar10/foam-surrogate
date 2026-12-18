@@ -1,4 +1,4 @@
-# Every number of questions 1 to 3
+# Every number of questions 1 to 4
 
 Written by `table.py` from `results.json`, which `judge.py` worked out from the committed
 predictions as [prereg.md](../../prereg.md) sets out, and from the gates' files
@@ -16,13 +16,16 @@ predictions as [prereg.md](../../prereg.md) sets out, and from the gates' files
 - Each number has three significant figures, or as many more as show which side of 1 a
   ratio of |E| to U or a rank correlation lies on, of 0.5 an AUROC, or of its nearest
   whole number a break-even; from 1,000 up, the whole number, except a break-even.
+- In question 4 a verified L/D and the ends of its band have three
+  significant figures, or all as many more as show, as written, which side of
+  each end the L/D lies on, or that it meets it; a verified drag's U is in Cd.
 - Lift is in Cl and drag in Cd, and drag's U in per cent of the fine grid's value.
 - The test set lies within the ranges the cases were drawn from, though one of its cases
   (test-049) has a camber just below the training set's least. The thick, high-alpha and
   230xx sets each take one input out of those ranges; the 230xx sections have a camber
   line not trained on, and the scalar surrogates see them out of range in p as well
   (prereg.md, "The data").
-- Not in `results.json` yet: question 4's searches.
+- Not in `results.json` yet: S0-fine-500-candidates, S1-fine-500-candidates, S2-fine-500-candidates, question 4's re-runs.
 
 ## Question 1: is the surrogate's error bigger than the CFD's?
 
@@ -344,6 +347,88 @@ the answer.
 | drag | high-alpha | unflagged, 30 | 29 | 7 of 29 (12.2% to 42.1%) | 0 of 1 (0% to 79.3%) | no value |
 | drag | 230xx | all, 30 | 27 | 0 of 27 (0% to 12.5%) | 0 of 3 (0% to 56.1%) | no value |
 | drag | 230xx | unflagged, 19 | 18 | 0 of 18 (0% to 17.6%) | 0 of 1 (0% to 79.3%) | no value |
+
+## Question 4: does its optimum survive a re-run in CFD?
+
+Each surrogate's search maximises its predicted L/D over the box prereg.md sets out,
+once with each of seeds 0, 1 and 2; the gated search takes no design its gate flags. A run
+whose best L/D is finite gives a candidate. The candidates are solved in CFD on three
+grids, and one within 0.001 of an earlier one in every scaled input
+takes that solve, and adds none to its search's solves. A candidate survives where its
+verified L/D, φ1 of Cl over φ1 of Cd, lies within its band, ends included: the L/D of
+every lift within 0.01 of its predicted lift and every drag its predicted drag is
+within 2% of. A candidate whose solve failed is not verified. The unflagged numbers
+take each candidate's own re-run's flag, and leave out those not verified.
+
+### The searches
+
+| Surrogate | Search | Candidates | Solves | Survive | Not verified | Unflagged candidates | Unflagged solves | Unflagged that survive |
+|---|---|--:|--:|--:|--:|--:|--:|--:|
+| S0 (Gaussian process) | plain | 3 | 3 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
+| S0 (Gaussian process) | gated | 3 | 3 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
+| S2 (Transolver ensemble) | plain | 3 | 3 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
+| S2 (Transolver ensemble) | gated | 3 | 3 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
+
+### The runs
+
+Each run's attempts as its record gives them, and whether it gave a candidate.
+
+| Surrogate | Search | Seed | Attempts | Candidate |
+|---|---|--:|---|---|
+| S0 (Gaussian process) | plain | 0 | with a result | yes |
+| S0 (Gaussian process) | plain | 1 | with a result | yes |
+| S0 (Gaussian process) | plain | 2 | with a result | yes |
+| S0 (Gaussian process) | gated | 0 | with a result | yes |
+| S0 (Gaussian process) | gated | 1 | with a result | yes |
+| S0 (Gaussian process) | gated | 2 | with a result | yes |
+| S2 (Transolver ensemble) | plain | 0 | with a result | yes |
+| S2 (Transolver ensemble) | plain | 1 | stopped part-way, then with a result | yes |
+| S2 (Transolver ensemble) | plain | 2 | stopped part-way, then with a result | yes |
+| S2 (Transolver ensemble) | gated | 0 | stopped part-way, then with a result | yes |
+| S2 (Transolver ensemble) | gated | 1 | stopped part-way, then with a result | yes |
+| S2 (Transolver ensemble) | gated | 2 | stopped part-way, then with a result | yes |
+
+### The candidates
+
+In the order they are solved. Each U is the verified value's error bar, in Cl or in Cd.
+
+| Candidate | Solve | Predicted Cl | Predicted Cd | Predicted L/D | Band | Verified Cl | U of Cl | Verified Cd | U of Cd | Verified L/D | Re-run flagged | Survives? |
+|---|---|--:|--:|--:|---|--:|--:|--:|--:|--:|---|---|
+| S0-plain-0 | its own | 1.37 | 0.0149 | 91.6 | 89.1 to 94.1 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
+| S0-plain-1 | its own | 1.35 | 0.0147 | 91.6 | 89.1 to 94.1 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
+| S0-plain-2 | its own | 1.35 | 0.0147 | 91.6 | 89.1 to 94.1 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
+| S0-gated-0 | its own | 1.39 | 0.0151 | 91.5 | 89 to 94 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
+| S0-gated-1 | its own | 1.35 | 0.0147 | 91.5 | 89 to 94.1 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
+| S0-gated-2 | its own | 1.36 | 0.0148 | 91.5 | 89 to 94 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
+| S2-plain-0 | its own | 1.32 | 8.44e-09 | 156,542,881 | 152,250,392 to 160,882,785 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
+| S2-plain-1 | its own | 0.998 | 1.15e-08 | 87,033,313 | 84,437,741 to 89,663,780 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
+| S2-plain-2 | its own | 1.66 | 3.17e-07 | 5,246,107 | 5,110,299 to 5,383,175 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
+| S2-gated-0 | its own | 1.46 | 0.0141 | 104 | 101 to 107 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
+| S2-gated-1 | its own | 1.48 | 0.0145 | 102 | 99.4 to 105 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
+| S2-gated-2 | its own | 1.48 | 0.0145 | 102 | 99.8 to 105 | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet | not re-run yet |
+
+### Each fine-trained surrogate's predictions of the candidates
+
+Reported without an answer: each surrogate's Cl, Cd and L/D, beside the verified ones.
+
+| Candidate | Verified | S0 (Gaussian process) | S1 (MLP ensemble) | S2 (Transolver ensemble) |
+|---|---|---|---|---|
+| S0-plain-0 | not re-run yet | not there yet | not there yet | not there yet |
+| S0-plain-1 | not re-run yet | not there yet | not there yet | not there yet |
+| S0-plain-2 | not re-run yet | not there yet | not there yet | not there yet |
+| S0-gated-0 | not re-run yet | not there yet | not there yet | not there yet |
+| S0-gated-1 | not re-run yet | not there yet | not there yet | not there yet |
+| S0-gated-2 | not re-run yet | not there yet | not there yet | not there yet |
+| S2-plain-0 | not re-run yet | not there yet | not there yet | not there yet |
+| S2-plain-1 | not re-run yet | not there yet | not there yet | not there yet |
+| S2-plain-2 | not re-run yet | not there yet | not there yet | not there yet |
+| S2-gated-0 | not re-run yet | not there yet | not there yet | not there yet |
+| S2-gated-1 | not re-run yet | not there yet | not there yet | not there yet |
+| S2-gated-2 | not re-run yet | not there yet | not there yet | not there yet |
+
+### For comparison
+
+The training case with t of 12% or more and the highest fine-grid L/D, at its own Re: train-254, at Re = 5,676,751 and t = 12.9%, with Cl 1.33, Cd 0.0135 and L/D 98.9.
 
 ## Also reported, without an answer
 

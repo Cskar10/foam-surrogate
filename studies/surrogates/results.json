@@ -8602,7 +8602,365 @@
       }
     }
   },
-  "question4": null,
+  "question4": {
+    "candidates": [
+      {
+        "name": "S0-plain-0",
+        "surrogate": "S0",
+        "search": "plain",
+        "seed": 0,
+        "solve": "S0-plain-0",
+        "predicted": {
+          "Cl": 1.3664666422769656,
+          "Cd": 0.01492553292368118,
+          "L/D": 91.55228488417318
+        },
+        "band": [
+          89.06464621589963,
+          94.06672326553203
+        ],
+        "verified": null,
+        "survives": null,
+        "predictions": {}
+      },
+      {
+        "name": "S0-plain-1",
+        "surrogate": "S0",
+        "search": "plain",
+        "seed": 1,
+        "solve": "S0-plain-1",
+        "predicted": {
+          "Cl": 1.3464603039638794,
+          "Cd": 0.01470156522425383,
+          "L/D": 91.58618714574442
+        },
+        "band": [
+          89.08786771383224,
+          94.11171456496261
+        ],
+        "verified": null,
+        "survives": null,
+        "predictions": {}
+      },
+      {
+        "name": "S0-plain-2",
+        "surrogate": "S0",
+        "search": "plain",
+        "seed": 2,
+        "solve": "S0-plain-2",
+        "predicted": {
+          "Cl": 1.3485534654751758,
+          "Cd": 0.014723919704313273,
+          "L/D": 91.58929772485286
+        },
+        "band": [
+          89.0919281352366,
+          94.11383399345357
+        ],
+        "verified": null,
+        "survives": null,
+        "predictions": {}
+      },
+      {
+        "name": "S0-gated-0",
+        "surrogate": "S0",
+        "search": "gated",
+        "seed": 0,
+        "solve": "S0-gated-0",
+        "predicted": {
+          "Cl": 1.3856188752288747,
+          "Cd": 0.01514761492481742,
+          "L/D": 91.47439264241635
+        },
+        "band": [
+          88.99793825070097,
+          93.9772538316365
+        ],
+        "verified": null,
+        "survives": null,
+        "predictions": {}
+      },
+      {
+        "name": "S0-gated-1",
+        "surrogate": "S0",
+        "search": "gated",
+        "seed": 1,
+        "solve": "S0-gated-1",
+        "predicted": {
+          "Cl": 1.3470358739785173,
+          "Cd": 0.01471666615060522,
+          "L/D": 91.53131967481104
+        },
+        "band": [
+          89.03478159318449,
+          94.05503782534088
+        ],
+        "verified": null,
+        "survives": null,
+        "predictions": {}
+      },
+      {
+        "name": "S0-gated-2",
+        "surrogate": "S0",
+        "search": "gated",
+        "seed": 2,
+        "solve": "S0-gated-2",
+        "predicted": {
+          "Cl": 1.3565759613007569,
+          "Cd": 0.014823415983004025,
+          "L/D": 91.51574528139507
+        },
+        "band": [
+          89.02431420583466,
+          94.03416069042211
+        ],
+        "verified": null,
+        "survives": null,
+        "predictions": {}
+      },
+      {
+        "name": "S2-plain-0",
+        "surrogate": "S2",
+        "search": "plain",
+        "seed": 0,
+        "solve": "S2-plain-0",
+        "predicted": {
+          "Cl": 1.3206594123198314,
+          "Cd": 8.436406692680088e-09,
+          "L/D": 156542881.39827487
+        },
+        "band": [
+          152250391.76784757,
+          160882784.57982308
+        ],
+        "verified": null,
+        "survives": null,
+        "predictions": {}
+      },
+      {
+        "name": "S2-plain-1",
+        "surrogate": "S2",
+        "search": "plain",
+        "seed": 1,
+        "solve": "S2-plain-1",
+        "predicted": {
+          "Cl": 0.9976844379250451,
+          "Cd": 1.1463247808624067e-08,
+          "L/D": 87033313.29664391
+        },
+        "band": [
+          84437740.97235754,
+          89663779.74576104
+        ],
+        "verified": null,
+        "survives": null,
+        "predictions": {}
+      },
+      {
+        "name": "S2-plain-2",
+        "surrogate": "S2",
+        "search": "plain",
+        "seed": 2,
+        "solve": "S2-plain-2",
+        "predicted": {
+          "Cl": 1.6645931603259445,
+          "Cd": 3.173006610790452e-07,
+          "L/D": 5246106.814480494
+        },
+        "band": [
+          5110299.145312782,
+          5383175.117643229
+        ],
+        "verified": null,
+        "survives": null,
+        "predictions": {}
+      },
+      {
+        "name": "S2-gated-0",
+        "surrogate": "S2",
+        "search": "gated",
+        "seed": 0,
+        "solve": "S2-gated-0",
+        "predicted": {
+          "Cl": 1.461437897108061,
+          "Cd": 0.014075466502276307,
+          "L/D": 103.82873611128376
+        },
+        "band": [
+          101.05591448325109,
+          106.62997598036979
+        ],
+        "verified": null,
+        "survives": null,
+        "predictions": {}
+      },
+      {
+        "name": "S2-gated-1",
+        "surrogate": "S2",
+        "search": "gated",
+        "seed": 1,
+        "solve": "S2-gated-1",
+        "predicted": {
+          "Cl": 1.4829158037778896,
+          "Cd": 0.014516116354924918,
+          "L/D": 102.1565112541122
+        },
+        "band": [
+          99.4382693283253,
+          104.9023087595197
+        ],
+        "verified": null,
+        "survives": null,
+        "predictions": {}
+      },
+      {
+        "name": "S2-gated-2",
+        "surrogate": "S2",
+        "search": "gated",
+        "seed": 2,
+        "solve": "S2-gated-2",
+        "predicted": {
+          "Cl": 1.4820500916655077,
+          "Cd": 0.014460553536474314,
+          "L/D": 102.48916737020375
+        },
+        "band": [
+          99.76167829215242,
+          105.24431790664885
+        ],
+        "verified": null,
+        "survives": null,
+        "predictions": {}
+      }
+    ],
+    "searches": {
+      "S0": {
+        "plain": {
+          "runs": {
+            "0": {
+              "attempts": [
+                "with a result"
+              ],
+              "candidate": true
+            },
+            "1": {
+              "attempts": [
+                "with a result"
+              ],
+              "candidate": true
+            },
+            "2": {
+              "attempts": [
+                "with a result"
+              ],
+              "candidate": true
+            }
+          },
+          "all": {
+            "candidates": 3,
+            "solves": 3
+          },
+          "unflagged": null
+        },
+        "gated": {
+          "runs": {
+            "0": {
+              "attempts": [
+                "with a result"
+              ],
+              "candidate": true
+            },
+            "1": {
+              "attempts": [
+                "with a result"
+              ],
+              "candidate": true
+            },
+            "2": {
+              "attempts": [
+                "with a result"
+              ],
+              "candidate": true
+            }
+          },
+          "all": {
+            "candidates": 3,
+            "solves": 3
+          },
+          "unflagged": null
+        }
+      },
+      "S2": {
+        "plain": {
+          "runs": {
+            "0": {
+              "attempts": [
+                "with a result"
+              ],
+              "candidate": true
+            },
+            "1": {
+              "attempts": [
+                "stopped part-way",
+                "with a result"
+              ],
+              "candidate": true
+            },
+            "2": {
+              "attempts": [
+                "stopped part-way",
+                "with a result"
+              ],
+              "candidate": true
+            }
+          },
+          "all": {
+            "candidates": 3,
+            "solves": 3
+          },
+          "unflagged": null
+        },
+        "gated": {
+          "runs": {
+            "0": {
+              "attempts": [
+                "stopped part-way",
+                "with a result"
+              ],
+              "candidate": true
+            },
+            "1": {
+              "attempts": [
+                "stopped part-way",
+                "with a result"
+              ],
+              "candidate": true
+            },
+            "2": {
+              "attempts": [
+                "stopped part-way",
+                "with a result"
+              ],
+              "candidate": true
+            }
+          },
+          "all": {
+            "candidates": 3,
+            "solves": 3
+          },
+          "unflagged": null
+        }
+      }
+    },
+    "comparison": {
+      "name": "train-254",
+      "reynolds": 5676750.980317593,
+      "t": 0.12943004148080944,
+      "Cl": 1.330689918568,
+      "Cd": 0.01345004212189,
+      "L/D": 98.93574358420011
+    }
+  },
   "also": {
     "spearman": {
       "S0": {
@@ -11417,6 +11775,9 @@
     }
   },
   "missing": {
-    "question 4's searches": "search/"
+    "S0-fine-500-candidates": "predictions/S0-fine-500-candidates.csv",
+    "S1-fine-500-candidates": "predictions/S1-fine-500-candidates.csv",
+    "S2-fine-500-candidates": "predictions/S2-fine-500-candidates.csv",
+    "question 4's re-runs": "rerun/manifest.csv"
   }
 }

@@ -1,0 +1,94 @@
+{
+  "name": "S0-gated-0",
+  "seed": 0,
+  "call": "differential_evolution(f, BOUNDS, rng=seed), its other settings SciPy's defaults",
+  "bounds": {
+    "m": [
+      0.0,
+      0.08
+    ],
+    "p": [
+      0.2,
+      0.6
+    ],
+    "t": [
+      0.12,
+      0.18
+    ],
+    "alpha_deg": [
+      -4.0,
+      14.0
+    ]
+  },
+  "reynolds": 3000000.0,
+  "gate": {
+    "Cl": {
+      "sigma": 0.0009186465777460213,
+      "distance": 0.32104057397516544
+    },
+    "Cd": {
+      "sigma": 3.061678960838648e-05,
+      "distance": 0.32104057397516544
+    }
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "code": {
+        "commit": "75ced2d11e7930cda52d6b8801af3cbdc8ca12c8",
+        "modified": false
+      },
+      "ended": "with a result",
+      "log": "S0-gated-0-attempt-1.csv",
+      "calls": 1275,
+      "warnings": [
+        "invalid value encountered in subtract",
+        "invalid value encountered in subtract",
+        "invalid value encountered in subtract",
+        "invalid value encountered in subtract"
+      ],
+      "cpu_seconds": 0.6,
+      "wall_seconds": 0.4
+    }
+  ],
+  "result": {
+    "best": -91.47439264241635,
+    "evaluations": 1275,
+    "iterations": 20,
+    "success": true,
+    "message": "Optimization terminated successfully."
+  },
+  "candidate": {
+    "design": {
+      "m": 0.0630292933479436,
+      "p": 0.3648249799380857,
+      "t": 0.12000401619525443,
+      "alpha_deg": 7.002430372565465
+    },
+    "prediction": {
+      "cl": 1.3856188752288747,
+      "cd": 0.01514761492481742,
+      "cl_sigma": 0.0007449618777179808,
+      "cd_sigma": 2.3049817218760645e-05,
+      "distance": 0.31993659946382
+    },
+    "flagged": false,
+    "f": -91.47439264241635
+  },
+  "fit": {
+    "file": "studies/surrogates/fits/s0-fine-500.json",
+    "sha256": "03b83ce4860c8415a83f3eaa3f3b348a69e1ed93e6f6a254d30976d73e9bd71e"
+  },
+  "environment": {
+    "python": "3.12.13",
+    "numpy": "2.5.4",
+    "scipy": "1.18.1",
+    "cpu": "Intel(R) Core(TM) Ultra 9 290HX Plus",
+    "scikit-learn": "1.9.1",
+    "threads": 8
+  },
+  "code": {
+    "commit": "75ced2d11e7930cda52d6b8801af3cbdc8ca12c8",
+    "modified": false
+  }
+}
