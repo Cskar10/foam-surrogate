@@ -130,6 +130,12 @@ FIGURES = {
             "studies/surrogates/question3.png",
         )
     ],
+    "### Does its optimum survive a re-run in CFD?": [
+        (
+            "Each candidate's Cp from the re-run in CFD and from S2",
+            "studies/surrogates/question4.png",
+        )
+    ],
     "### A reading beside the answers": [],
     "### S2's fields": [
         (
@@ -361,10 +367,44 @@ def answers() -> dict[str, list[str]]:
         "Each cell gives the interval of the AUROC of the gate's score and the answer read from"
         " it, or the failing predictions where there is none",
     ]
+    # Question 4, by the band about each candidate's own prediction (judge.question4): every
+    # candidate verified, S0's all surviving and S2's none, over the unflagged ones too.
+    q4 = found["question4"]["candidates"]
+    s0, s2 = ([c for c in q4 if c["surrogate"] == s] for s in ("S0", "S2"))
+    gated, plain = ([c for c in s2 if c["search"] == k] for k in ("gated", "plain"))
+    assert len(s0) + len(s2) == len(q4) and all(c["verified"] is not None for c in q4)
+    assert all(c["survives"] for c in s0) and not any(c["survives"] for c in s2)
+    (flagged,) = [c["name"] for c in q4 if c["verified"]["flagged"]]
+    # Why it is flagged, from the committed re-run's manifest, as results.json carries the flag
+    # alone: the one row it flags, and each of its reasons the fine grid's ("did not settle").
+    with (SURROGATES / "rerun" / "manifest.csv").open(newline="") as f:
+        rerun = {row["name"]: row for row in csv.DictReader(f)}
+    assert [name for name, row in rerun.items() if row["flagged"] == "True"] == [flagged]
+    reasons = rerun[flagged]["flag_reason"].split("; ")
+    assert all(reason.endswith(" unsettled on fine") for reason in reasons)
+    unflagged = [c for c in q4 if not c["verified"]["flagged"]]
+    assert {c["surrogate"] for c in unflagged} == {"S0", "S2"}  # each answer over some
+
+    def span(values: list[float]) -> str:
+        return f"{number(min(values))} to {number(max(values))}"
+
+    def ratios(candidates: list[dict[str, Any]], key: str) -> list[float]:
+        return [c[key]["L/D"] for c in candidates]
+
     survives = [
         "For each surrogate and search: its candidates, their solves, how many survive the re-run"
         " in CFD and how many are not verified, and how many of the unflagged ones survive",
         *q4_table,
+        f"S0's {len(s0)} candidates all survive, plain and gated: each one's verified L/D,"
+        f" {span(ratios(s0, 'verified'))}, lies within its band about S0's prediction",
+        f"S2's {len(s2)} do not: its gated candidates verify at {span(ratios(gated, 'verified'))}"
+        f" against a predicted {span(ratios(gated, 'predicted'))}, and its plain ones at"
+        f" {span(ratios(plain, 'verified'))} against a predicted"
+        f" {span(ratios(plain, 'predicted'))}, at designs where S2 predicts a drag of"
+        f" {number(max(c['predicted']['Cd'] for c in plain))} or less",
+        f"None is not verified, and the one flagged candidate, {flagged}, whose fine grid did not"
+        " settle, changes neither answer",
+        "Each candidate's Cp around its section, from the re-run in CFD and from S2",
     ]
     reading = [
         "The pre-registration ranks no surrogate against another, so what follows is a reading of"

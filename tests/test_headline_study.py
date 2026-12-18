@@ -1,4 +1,4 @@
-"""``studies/surrogates/headline.py``: the headline figures of questions 1 to 3, drawn from the
+"""``studies/surrogates/headline.py``: the headline figures of questions 1 to 4, drawn from the
 committed files. The numbers on each case that figures 2 and 3 draw come through ``judge.py``'s
 readers, and they summarise to the numbers of ``results.json``; CI runs these, as the script needs
 matplotlib only to draw. Drawn again from the committed files, each figure is its committed PNG
@@ -195,7 +195,7 @@ def drawn(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Drawn]:
     return found
 
 
-FIGURES = ("question1", "question2", "question3")
+FIGURES = ("question1", "question2", "question3", "question4")
 
 
 def test_each_figure_drawn_again_from_the_committed_files_is_its_committed_png(

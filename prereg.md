@@ -1121,3 +1121,32 @@ checks made of them first, are fixed before there are any. Without question 4 in
   or over its unflagged ones; a band that is not the one about its prediction, verified values that
   are not those of the solve a candidate takes, an L/D that is not its lift over its drag, and an
   answer that does not follow from the verified L/D and the band.
+
+### 18 December 2026: question 4's figure and the README's answer
+
+Set in `studies/surrogates/surfaces.py` and `headline.py`, and in the top README, after the re-run's
+results were committed (`b08b0af`) and read, so neither the figure nor the README's words on
+question 4 are blind to them; they change no number, rule or answer of it, which `judge.py` and
+`table.py` wrote before.
+
+- **The surfaces.** Question 4's figure, for which the 12 December entry keeps S2's faces (each
+  candidate's shape and Cp, predicted against verified), needs each candidate's surface from the CFD
+  and from S2, and neither is in git. `surfaces.py` writes them once into `rerun/surfaces.csv`, face
+  by face in the section's order, Cp = 2p with the freestream at unit speed and pressure 0: the
+  CFD's from each candidate's fine level of record, refused unless it is the manifest's case and
+  mesh with its iterations, Cl and Cd; S2's from its prediction kept at the faces by
+  `candidates.py`, refused unless its SHA-256 is the one `candidates.json` names and its pressure is
+  finite. It refuses unless the re-run's solves are the candidates, each its own solve, in their
+  order, as all twelve are: a candidate that took an earlier one's solve would have the CFD's
+  surface of another section. `headline.py` draws the figure from that file and `results.json`, from
+  committed files alone, as it draws the others.
+- **The figure.** Every candidate, a row a search and a column a seed, none chosen: Cp around its
+  section from the CFD and from S2's members' mean, the section's shape below it at its true aspect,
+  and above it its finder's predicted L/D, its band, its verified L/D and whether it survives, as
+  `table.py` writes them in the candidate's row of `results.md`, and "flagged" where its re-run is
+  flagged. S2's Cp is drawn on S0's candidates too, since S2 alone predicts a surface; S0 and S1
+  predict Cl and Cd only.
+- **The README.** Under question 4's table, its answer in words, each number and answer from
+  `results.json`, and the one flag's reason from the re-run's manifest, held to them by
+  `tests/test_top_readme.py` like every other answer, then the figure. Its limits no longer say
+  question 4 is not answered, and say what its answer is not; what broke gains the searches' sizing.

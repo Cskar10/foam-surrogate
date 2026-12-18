@@ -131,6 +131,16 @@ how many are not verified, and how many of the unflagged ones survive.
 | S2 (Transolver ensemble) | gated | 3 | 3 | 0 | 0 | 0 of 3 |
 <!-- end of question 4, written by studies/surrogates/table.py -->
 
+S0's 6 candidates all survive, plain and gated: each one's verified L/D, 91.5 to 91.6, lies within
+its band about S0's prediction. S2's 6 do not: its gated candidates verify at 87.5 to 89.4 against a
+predicted 102 to 104, and its plain ones at 52 to 81.1 against a predicted 5,246,107 to 156,542,881,
+at designs where S2 predicts a drag of 3.17e-07 or less. None is not verified, and the one flagged
+candidate, S2-plain-1, whose fine grid did not settle, changes neither answer.
+
+Each candidate's Cp around its section, from the re-run in CFD and from S2:
+
+![Each candidate's Cp from the re-run in CFD and from S2](studies/surrogates/question4.png)
+
 ### A reading beside the answers
 
 The pre-registration ranks no surrogate against another, so what follows is a reading of the numbers
@@ -234,8 +244,7 @@ mix coarse and fine training data on this kind of airfoil set, so that is not as
 4. Does its optimum survive a re-run in CFD?
 
 How each answer is decided, and on which cases, is fixed in [prereg.md](prereg.md), committed and
-pushed before any surrogate was trained on the dataset. The first three are answered above; the
-fourth is not answered yet.
+pushed before any surrogate was trained on the dataset. All four are answered above.
 
 ## Reproduce
 
@@ -304,6 +313,10 @@ training and validation cases: [studies/surrogates](studies/surrogates/README.md
   been read: the commit had left out its marker lines, and its tests used made-up READMEs only. The
   markers were added with tests on the real file, and both documents that script writes are now
   tested on the real files as well as on made-up results.
+- S2's searches were sized at 15 to 35 minutes a run, from a made-up smooth L/D. Its plain searches
+  took 7.5 to 16.1 hours each, two of the three running to SciPy's cap of 1,000 generations without
+  settling, and S2 predicts a drag of zero or less on about a third of the designs they tried. The
+  six took 41 hours, where 2 to 4 had been planned; the gated ones settled within the hour each.
 
 ## Limits
 
@@ -331,8 +344,9 @@ training and validation cases: [studies/surrogates](studies/surrogates/README.md
 - The surrogates are judged against the CFD, not against experiment: against the fine grid and its
   error bar, and in question 2 against the value extrapolated from the three grids; and only on the
   sections and in the regime above.
-- Question 4, whether an optimum found on a surrogate survives a re-run in CFD, is not answered
-  yet.
+- Question 4 re-runs one candidate a search run, at the searches' Reynolds number alone: it says
+  whether these optima survive, not how often a surrogate's optimum would, or at other
+  conditions.
 
 ## Builds on
 

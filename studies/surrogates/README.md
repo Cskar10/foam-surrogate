@@ -543,14 +543,38 @@ run-ons without check cases, a failed solve's row, a start that goes on where th
 the record of what a root's levels were set up from, its refusals, a smoke run and the re-run at
 the dataset's caps, and its manifest read back by `judge.py`.
 
-## The headline figures of questions 1 to 3
+`surfaces.py` then writes, once, what question 4's figure draws: `rerun/surfaces.csv`, a row for
+each face of each candidate's section, in the candidates' order and the section's (the order S2
+predicts its faces in), with the face's centre and Cp = 2p from the CFD (the pressure of the wall
+cell beside it, as `solution.read` takes it) and from S2 (the members' mean), the freestream at unit
+speed and pressure 0. It reads each candidate's fine level of record in `build/rerun/`, refused
+unless it is the manifest's case on the mesh its design builds with the manifest's iterations, Cl
+and Cd at its last time (as `fields.load` checks a dataset case's), and S2's kept prediction in
+`build/s2/candidates/`, refused unless its SHA-256 is the one `candidates.json` names, checked
+before numpy reads it, and its pressure finite (`solution.read` refuses the CFD's fields where they
+are not). It refuses unless the re-run's solves are the candidates, each its own solve in their
+order, as all twelve are (a candidate that took an earlier one's solve would have the CFD's surface
+of another section), and where the file is there already; it needs only the base dependencies:
+
+```bash
+uv run python studies/surrogates/surfaces.py   # rerun/surfaces.csv, about 10 s
+```
+
+`tests/test_surfaces_study.py` runs it end to end on a made-up root, each candidate's fine level
+solved with known pressures and S2's kept prediction made up beside its record: every face's centre,
+the CFD's Cp and S2's in order, and its refusals: the re-run's solves not the candidates, each its
+own in their order; a kept file that is not its record's, whether numpy reads it or not; a kept
+pressure not finite; a level that is not its manifest row's case or does not hold its iterations, Cl
+or Cd; and the file already there.
+
+## The headline figures of questions 1 to 4
 
 ```bash
 uv run --group plots python studies/surrogates/headline.py   # or make plots
 ```
 
-`headline.py` draws three figures from the committed files alone, once `results.json` is there,
-and works none of the prereg's numbers out anew:
+`headline.py` draws four figures from the committed files alone, once `results.json` and
+`rerun/surfaces.csv` are there, and works none of the prereg's numbers out anew:
 
 - `question1.png`: for S0, S1 and S2, in lift and in drag, on each judged set, the median of
   |E|/U with its 95% interval, over the set's cases with a U (filled) and over its unflagged ones
@@ -568,6 +592,12 @@ and works none of the prereg's numbers out anew:
   panel the set's failing predictions, those the gate catches and its false alarms, the AUROC of g
   with its interval, and the answer or why there is none, with the answer over the set's unflagged
   cases beside it.
+- `question4.png`: each of question 4's candidates, a row a search (S0's and S2's, plain and gated)
+  and a column a seed: Cp around its section from the re-run in CFD and from S2 (its members' mean)
+  against x, with the section's shape below it at its true aspect, from `rerun/surfaces.csv`; and
+  above it its finder's predicted L/D, its band, its verified L/D and whether it survives, as
+  `table.py` writes them in the candidate's row of `results.md`, and "flagged" where its re-run is
+  flagged.
 
 In figures 2 and 3 every case is drawn, a case the dataset flags hollow, and a number written in
 them is `results.json`'s over all of a set's cases, the headline; [results.md](results.md) gives

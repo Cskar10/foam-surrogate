@@ -1,4 +1,4 @@
-"""The headline figures of questions 1 to 3 (prereg.md), drawn from committed files only.
+"""The headline figures of questions 1 to 4 (prereg.md), drawn from committed files only.
 
     uv run --group plots python studies/surrogates/headline.py
 
@@ -16,10 +16,17 @@
   tolerance at 1 and the failing predictions marked, with each set's counts, the AUROC of g and the
   answer or why there is none, with the answer over the set's unflagged cases beside it, from
   ``results.json``.
+- ``question4.png``: each of question 4's candidates, a row a search (S0's and S2's, plain and
+  gated) and a column a seed: Cp around its section from the re-run in CFD and from S2 (the members'
+  mean) against x, with the section's shape below it at its true aspect, from ``rerun/surfaces.csv``
+  (``surfaces.py``); above it its finder's predicted L/D, its band, its verified L/D and whether it
+  survives, as ``table.py`` writes them in the candidate's row of ``results.md``, and "flagged"
+  where its re-run is flagged.
 
 In figures 2 and 3 every case is drawn, a case the dataset flags hollow, and a number written in
 them is over all of a set's cases, the headline (``results.md`` gives each over the unflagged ones
-too). Every number is rounded as ``table.py`` rounds it. The numbers on each case come through
+too). Every number is rounded as ``table.py`` rounds it, and figure 4's as ``table.py`` writes
+each candidate's row. The numbers on each case come through
 ``judge.py``'s readers (``judge.Inputs``) and the package's rules (``scalar.fails``,
 ``Gate.score`` and ``Gate.flags``), as the numbers in ``results.json`` were worked out, and
 ``tests/test_headline_study.py`` checks that they summarise to them. The figures need matplotlib
@@ -32,12 +39,13 @@ too). Every number is rounded as ``table.py`` rounds it. The numbers on each cas
 
 from __future__ import annotations
 
+import csv
 import io
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import judge  # the numbers script, beside this file
 import numpy as np
@@ -45,6 +53,7 @@ import table  # the tables' script, beside this file: its rounding
 
 from foam_surrogate.judge import Array, Mask
 from foam_surrogate.scalar import DRAG_TOLERANCE, LIFT_TOLERANCE, fails
+from foam_surrogate.search import SEARCHES, SEEDS
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
@@ -53,7 +62,11 @@ if TYPE_CHECKING:
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 #: The figures, each written beside this file.
-FIGURES = {name: HERE / f"{name}.png" for name in ("question1", "question2", "question3")}
+FIGURES = {
+    name: HERE / f"{name}.png" for name in ("question1", "question2", "question3", "question4")
+}
+#: Question 4's surfaces, as ``surfaces.py`` wrote them from the re-run and S2's kept predictions.
+SURFACES = HERE / "rerun" / "surfaces.csv"
 #: The figures' resolution, at which they are drawn and saved.
 DPI = 150
 #: The fine-trained and the scalar surrogates, the quantities, the judged sets and the populations,
@@ -472,6 +485,84 @@ def figure3(cases: list[Scored], results: Json) -> Figure:
     return fig
 
 
+class Surface(NamedTuple):
+    """A candidate's section as ``rerun/surfaces.csv`` holds it, face by face in the section's
+    order: each face's centre, and Cp there from the CFD and from S2."""
+
+    x: Array
+    y: Array
+    cfd: Array
+    s2: Array
+
+
+def read_surfaces(path: Path) -> dict[str, Surface]:
+    """Each candidate's surface from ``rerun/surfaces.csv``, by its name."""
+    columns: dict[str, dict[str, list[float]]] = {}
+    with path.open(newline="") as f:
+        for row in csv.DictReader(f):
+            found = columns.setdefault(row["name"], {"x": [], "y": [], "cfd": [], "s2": []})
+            for key, column in (("x", "x"), ("y", "y"), ("cfd", "Cp_CFD"), ("s2", "Cp_S2")):
+                found[key].append(float(row[column]))
+    return {name: Surface(**{k: np.array(v) for k, v in c.items()}) for name, c in columns.items()}
+
+
+def candidate_title(row: list[str]) -> str:
+    """A candidate's panel title from its row as ``table.candidate_rows`` writes it: its name, its
+    finder's predicted L/D and its band, and its verified L/D and whether it survives, with
+    "flagged" where its re-run is flagged (the row's "yes")."""
+    name, ratio, band, verified, flagged, said = row[0], row[4], row[5], row[10], row[11], row[12]
+    flag = ", flagged" if flagged == "yes" else ""
+    return "\n".join(
+        [name, f"predicted L/D {ratio}", f"band {band}", f"verified L/D {verified}{flag}: {said}"]
+    )
+
+
+def figure4(results: Json, surfaces: Mapping[str, Surface]) -> Figure:
+    """Question 4: each candidate's Cp around its section from the CFD and from S2, a row a search
+    and a column a seed, with its section's shape below it and its numbers above, as
+    ``results.md`` writes them."""
+    from matplotlib.figure import Figure
+    from matplotlib.lines import Line2D
+
+    found = results["question4"]
+    rows = table.candidate_rows(found, True)
+    fig = Figure(figsize=(13.0, 18.0), dpi=DPI, layout="constrained")
+    grid = fig.add_gridspec(2 * len(SEARCHES), len(SEEDS), height_ratios=[3.0, 1.1] * len(SEARCHES))
+    cfd_colour, s2_colour = "black", COLOURS["S2"]
+    for candidate, row in zip(found["candidates"], rows, strict=True):
+        i = SEARCHES.index((candidate["surrogate"], candidate["search"]))
+        j = SEEDS.index(candidate["seed"])
+        surface = surfaces[candidate["name"]]
+        ax: Axes = fig.add_subplot(grid[2 * i, j])
+        shape: Axes = fig.add_subplot(grid[2 * i + 1, j], sharex=ax)
+        ax.plot(surface.x, surface.cfd, color=cfd_colour, linewidth=1.1)
+        ax.plot(surface.x, surface.s2, color=s2_colour, linestyle="--", linewidth=1.1)
+        ax.invert_yaxis()  # suction up, as Cp is drawn
+        ax.axhline(0.0, color="0.75", linewidth=0.6)
+        ax.set_title(candidate_title(row), fontsize=8)
+        ax.tick_params(labelsize=8, labelbottom=False)
+        if j == 0:
+            ax.set_ylabel("Cp", fontsize=9)
+        shape.fill(surface.x, surface.y, color="0.82", edgecolor="0.3", linewidth=0.8)
+        shape.set_aspect("equal", adjustable="datalim")  # each box as wide as its panel
+        shape.set_xlim(-0.04, 1.04)
+        shape.set_yticks([])
+        shape.tick_params(labelsize=8)
+        if i == len(SEARCHES) - 1:
+            shape.set_xlabel("x / c", fontsize=9)
+    handles = [
+        Line2D([], [], color=cfd_colour, label="Cp from the re-run in CFD (its fine grid)"),
+        Line2D([], [], color=s2_colour, linestyle="--", label="Cp from S2 (its members' mean)"),
+    ]
+    fig.legend(handles=handles, loc="outside lower center", ncol=2, frameon=False)
+    fig.suptitle(
+        "Question 4: does its optimum survive a re-run in CFD? Each candidate, a row a search and"
+        " a column a seed:\nCp around its section from the CFD and from S2, with its finder's"
+        " predicted L/D, its band and its verified L/D"
+    )
+    return fig
+
+
 def save(fig: Figure, path: Path) -> None:
     """``fig`` as a PNG at ``path``, drawn once into memory and written whole."""
     drawn = io.BytesIO()
@@ -486,6 +577,7 @@ def main() -> None:
         "question1": figure1(results),
         "question2": figure2(question2_cases(inputs), results),
         "question3": figure3(question3_cases(inputs), results),
+        "question4": figure4(results, read_surfaces(SURFACES)),
     }
     for name, fig in made.items():
         save(fig, FIGURES[name])
