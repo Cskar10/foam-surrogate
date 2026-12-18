@@ -25,7 +25,7 @@ predictions as [prereg.md](../../prereg.md) sets out, and from the gates' files
   230xx sets each take one input out of those ranges; the 230xx sections have a camber
   line not trained on, and the scalar surrogates see them out of range in p as well
   (prereg.md, "The data").
-- Not in `results.json` yet: S0-fine-500-candidates, S1-fine-500-candidates, S2-fine-500-candidates, question 4's re-runs.
+- Not in `results.json` yet: question 4's re-runs.
 
 ## Question 1: is the surrogate's error bigger than the CFD's?
 
@@ -413,18 +413,18 @@ Reported without an answer: each surrogate's Cl, Cd and L/D, beside the verified
 
 | Candidate | Verified | S0 (Gaussian process) | S1 (MLP ensemble) | S2 (Transolver ensemble) |
 |---|---|---|---|---|
-| S0-plain-0 | not re-run yet | not there yet | not there yet | not there yet |
-| S0-plain-1 | not re-run yet | not there yet | not there yet | not there yet |
-| S0-plain-2 | not re-run yet | not there yet | not there yet | not there yet |
-| S0-gated-0 | not re-run yet | not there yet | not there yet | not there yet |
-| S0-gated-1 | not re-run yet | not there yet | not there yet | not there yet |
-| S0-gated-2 | not re-run yet | not there yet | not there yet | not there yet |
-| S2-plain-0 | not re-run yet | not there yet | not there yet | not there yet |
-| S2-plain-1 | not re-run yet | not there yet | not there yet | not there yet |
-| S2-plain-2 | not re-run yet | not there yet | not there yet | not there yet |
-| S2-gated-0 | not re-run yet | not there yet | not there yet | not there yet |
-| S2-gated-1 | not re-run yet | not there yet | not there yet | not there yet |
-| S2-gated-2 | not re-run yet | not there yet | not there yet | not there yet |
+| S0-plain-0 | not re-run yet | 1.37, 0.0149, 91.6 | 1.37, 0.0149, 91.6 | 1.37, 0.0145, 94.2 |
+| S0-plain-1 | not re-run yet | 1.35, 0.0147, 91.6 | 1.35, 0.0147, 91.6 | 1.35, 0.0144, 93.7 |
+| S0-plain-2 | not re-run yet | 1.35, 0.0147, 91.6 | 1.35, 0.0147, 91.6 | 1.35, 0.0144, 94.2 |
+| S0-gated-0 | not re-run yet | 1.39, 0.0151, 91.5 | 1.39, 0.0152, 91.5 | 1.39, 0.0147, 94.9 |
+| S0-gated-1 | not re-run yet | 1.35, 0.0147, 91.5 | 1.35, 0.0147, 91.5 | 1.35, 0.0144, 93.7 |
+| S0-gated-2 | not re-run yet | 1.36, 0.0148, 91.5 | 1.36, 0.0148, 91.5 | 1.36, 0.0144, 94.2 |
+| S2-plain-0 | not re-run yet | 1.42, 0.0169, 84.2 | 1.43, 0.0171, 83.6 | 1.32, 8.44e-09, 156,542,881 |
+| S2-plain-1 | not re-run yet | 1.1, 0.0162, 68 | 1.11, 0.0167, 66.5 | 0.998, 1.15e-08, 87,033,313 |
+| S2-plain-2 | not re-run yet | 1.78, 0.0294, 60.7 | 1.8, 0.029, 62 | 1.66, 3.17e-07, 5,246,107 |
+| S2-gated-0 | not re-run yet | 1.46, 0.0163, 89.5 | 1.46, 0.0163, 89.6 | 1.46, 0.0141, 104 |
+| S2-gated-1 | not re-run yet | 1.48, 0.0169, 87.8 | 1.48, 0.0169, 87.7 | 1.48, 0.0145, 102 |
+| S2-gated-2 | not re-run yet | 1.48, 0.017, 87.3 | 1.48, 0.017, 87.3 | 1.48, 0.0145, 102 |
 
 ### For comparison
 

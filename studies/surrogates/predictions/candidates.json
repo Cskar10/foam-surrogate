@@ -1,0 +1,94 @@
+{
+  "code": {
+    "commit": "0614ca790d0291b5005221fce5ec3b7b987dbe13",
+    "modified": false
+  },
+  "freeze": "aa6fa117d69985f6be356bf028f28548a31513d5",
+  "candidates": {
+    "file": "studies/surrogates/search/candidates.csv",
+    "sha256": "118f70c3ccef210062f6be5e041d7bf711b9a950bc8ec7d830c92ccd1357ae30",
+    "names": [
+      "S0-plain-0",
+      "S0-plain-1",
+      "S0-plain-2",
+      "S0-gated-0",
+      "S0-gated-1",
+      "S0-gated-2",
+      "S2-plain-0",
+      "S2-plain-1",
+      "S2-plain-2",
+      "S2-gated-0",
+      "S2-gated-1",
+      "S2-gated-2"
+    ]
+  },
+  "fits": [
+    {
+      "surrogate": "S0",
+      "labels": "fine",
+      "cases": 500,
+      "file": "studies/surrogates/fits/s0-fine-500.json",
+      "sha256": "03b83ce4860c8415a83f3eaa3f3b348a69e1ed93e6f6a254d30976d73e9bd71e"
+    },
+    {
+      "surrogate": "S1",
+      "labels": "fine",
+      "cases": 500,
+      "file": "studies/surrogates/fits/s1-fine-500.pt",
+      "sha256": "57182e500f2f8198df28d7400099252957909feab2b116eadd6b66cd5365954b"
+    },
+    {
+      "surrogate": "S2",
+      "labels": "fine",
+      "cases": 500,
+      "file": "studies/surrogates/fits-S2.json",
+      "sha256": "7c3511bccdee3e57940bd84444e3d823ccbd6e8c69704d38fea7ae2468a0b7e2"
+    }
+  ],
+  "fits_json": "6b9e72b5d45a073d9c9f3d5644b0c73892bf0ef452370124ae725e1830871232",
+  "validation": "Before any candidate, this code predicted the 50 validation cases, to the bit as frozen: the fine-trained S0's and S1's means and spreads (validation.csv), and S2's members' Cl and Cd, means, spreads, scores and flags (validation-S2.csv).",
+  "files": {
+    "S0-fine-500-candidates.csv": "5cbcc2aa975791ed87ca276fec75983f98f0ce7c343dc15ae52d661d1a87a7cf",
+    "S1-fine-500-candidates.csv": "2eb91efd2f826e43b5e4d729cf37e529dcac11bbbf63d39a94fbc07f3002661a",
+    "S2-fine-500-candidates.csv": "fd2e72bb05b1b2f40024f7fc4b901fe3f19601ac732c0165fcd75a7237b8770e"
+  },
+  "not_finite": {},
+  "not_predicted": {},
+  "kept": {
+    "folder": "studies/surrogates/build/s2/candidates",
+    "what": "S2's prediction at each candidate's faces: kept()'s faces and faces_members, as numpy's savez",
+    "files": {
+      "S0-gated-0.npz": "e639a311672d75375db56f568696a4bd902aedaf053e962399acee2d1a43a7a5",
+      "S0-gated-1.npz": "aac9a94308fa0977b8a28716029a8cb5d76d12b98caf87f56164ba7fabe40fc7",
+      "S0-gated-2.npz": "9018ece26026e3a55821137b44f32075ee41d78b88d37940e0bf93a332d6ca8c",
+      "S0-plain-0.npz": "3e7105daec15c9a2bad9fa61e6583bf90310967592f7bc42c79f59e3159bd384",
+      "S0-plain-1.npz": "7538fe7eea344f351c9157437740fe0a7587b5481858a09feecbcab49cd10f6f",
+      "S0-plain-2.npz": "faa8ac64265d9fc8941dccb2ff6ef13bcb6cb3f6464b05b833bcd5f8b4c0b67b",
+      "S2-gated-0.npz": "4516d5738c51d4b45915c0dc09972597796d9078f7f99144d9cbe47f7df82368",
+      "S2-gated-1.npz": "7981737133b8ee0255cdeb01c50a562d8bc1cc3c6193c64790ad5314ea60bcec",
+      "S2-gated-2.npz": "a0fdd4b452684bb8c9d3cf0d140326b9b2fc13eec5e9c44b128f748fb6bd810c",
+      "S2-plain-0.npz": "b1aec3d32848e91e3a632170e93eadbdea950db2ddbc39bf2ecb5ecd9e4e641b",
+      "S2-plain-1.npz": "5fffb67e020845bfe6e706ff3a6a775d503db4abd949b48e2d689cbe0a8876e3",
+      "S2-plain-2.npz": "6ef4a9d848f121f5e86498007353b6b7c30974ec19d1362ef911693667be8522"
+    },
+    "not_finite": []
+  },
+  "environment": {
+    "device": "cuda",
+    "gpu": "NVIDIA GeForce RTX 5090 Laptop GPU",
+    "driver": "620.70.10",
+    "cpu": "Intel(R) Core(TM) Ultra 9 290HX Plus",
+    "host": "raider",
+    "python": "3.12.13",
+    "numpy": "2.5.4",
+    "scipy": "1.18.1",
+    "torch": "2.15.0+cu132",
+    "cuda": "13.2",
+    "physicsnemo": "2.2.2",
+    "threads": 8
+  },
+  "run": {
+    "cpu_seconds": 74.1,
+    "wall_seconds": 60.8
+  }
+}
