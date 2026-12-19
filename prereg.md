@@ -1189,3 +1189,34 @@ every grid built so far is the same to the bit.
 - **The once-only commands refuse.** `predict.py`'s freeze, `rerun.py`'s solver and the searches'
   records each hold all of `src`, so from this commit on they find it changed since the commit
   they record and refuse to run. Each has run, and its outputs are committed; none of them changes.
+
+### 19 December 2026: the camber study's rule, its new inputs and its commands
+
+Set in `studies/camber/` and `src/foam_surrogate/thin_airfoil.py` after questions 1 to 4 were
+answered, for the study of the 5-digit series' other mean lines (`studies/camber/README.md`). It
+changes no section, grid, number, rule or answer of questions 1 to 4, and no committed fit, gate or
+prediction.
+
+- **The rule.** The study's question, cases, models, answer and limits are in its README, whose
+  text above its "Files" heading is held to its SHA-256 by `studies/camber/design.py`. The README
+  also lists what was known when the rule was written: the 230 probe of 18 December, and the same
+  probe's model on the test and 230xx sets in question 1's terms, both on sets already judged.
+- **The design.** 32 cases, 8 on each of the 210, 220, 240 and 250 lines, drawn once as the
+  dataset drew its sets: one scrambled Sobol sequence, seed 7, over t, α and Re in the dataset's
+  in-distribution ranges, cut into four blocks of 8 in sequence order.
+- **The new inputs.** `thin_airfoil` works out a mean line's zero-lift angle, its moment about the
+  quarter chord and its design lift by thin-airfoil theory, with Gauss-Legendre quadrature on each
+  smooth piece of the line. It also gives each 5-digit line its own peak as m and p for the
+  committed S0, where `scalar.inputs` gives every row without m and p the 230's. For the 230xx
+  set the two are the same, to the bit.
+- **The new model.** S0-thin is S0's recipe on the zero-lift angle, the moment, t, α and log10 Re.
+  `fit_thin.py` fits it to the 500 training cases' fine values and sets its gate from the 50
+  validation cases by S0's rule, with `fit.py`'s own code, unchanged. No judged set enters it. A
+  fit that fails or is stopped before its record is in place counts for nothing and runs again;
+  once its record is there, it refuses to run.
+- **The predictions.** `predict_design.py` predicts the design once with S0, as committed, and
+  with S0-thin. It first reproduces each model's recorded validation predictions to the bit, and
+  starts only from the pushed commit S0-thin was fitted from. Both commands refuse a commit that is
+  not pushed, and a modified file of the code, the rule or the design. A prediction run stopped
+  once its checks have passed and its marker is written, just before its first prediction of the
+  design, leaves its staging folder, and no run predicts the design again.

@@ -25,3 +25,6 @@ studies/surrogates/.fits-replaced/
 studies/surrogates/.s2gate-*/
 # And studies/surrogates/predict.py, with the judged predictions.
 studies/surrogates/.predict-*/
+# And the camber study's commands: studies/camber/fit_thin.py and predict_design.py.
+studies/camber/.fit-thin-*/
+studies/camber/.predict-design-*/
