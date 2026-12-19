@@ -76,7 +76,7 @@ def test_the_rule_is_the_text_committed_with_its_sha256():
 
 def test_the_rule_ends_where_the_files_begin():
     headings = re.findall(r"^## (.+)$", text(), re.M)
-    assert headings[-2:] == ["Files", "Changes after the rule"]
+    assert headings[-4:] == ["Files", "The run", "The result", "Changes after the rule"]
     design = load("camber_design", STUDY / "design.py")
     assert design.rule(b"no heading") is None
     assert design.rule(design.RULE_ENDS * 2) is None
@@ -241,7 +241,33 @@ def test_the_cost_named_is_the_230xx_set_s():
     assert f"about {32 * mean / 3600:.0f} core-hours" in flat()
 
 
-@pytest.mark.parametrize("name", ["design.py", "fit_thin.py", "predict_design.py", "design.csv"])
+def test_the_run_s_numbers_are_the_dataset_s():
+    dataset = load("dataset_generate_for_readme", ROOT / "studies" / "dataset" / "generate.py")
+    run = load("camber_run_for_readme", STUDY / "run.py")
+    words = flat()
+    caps = dataset.ITERATIONS
+    assert caps["medium"] == caps["fine"]
+    assert (
+        f"at the dataset's caps ({caps['coarse']:,} iterations on the coarse grid,"
+        f" {caps['medium']:,} on the medium and on the fine), {dataset.WORKERS} at once" in words
+    )
+    assert dataset.RUN_ON_FACTOR == 2 and "runs on once, to twice its cap" in words
+    assert run.RUN_ON == dataset.RUN_ON_LEVELS == ("coarse", "medium")
+    assert f"every level of its {dataset.CHECK_COUNT} cases nearest zero lift" in words
+    manifest = rows(ROOT / "studies" / "dataset" / "manifest.csv")
+    checks = [row for row in manifest if row["check"] == "True"]
+    assert len(checks) == dataset.CHECK_COUNT
+    assert not [row for row in checks if row["set"] == "230xx"]
+    assert "none of them was a 230xx case" in words
+    sets = [row for row in manifest if row["set"] == "230xx"]
+    hours = 32 * sum(float(row["core_seconds"]) for row in sets) / len(sets) / 3600
+    assert f"the run takes about {round(hours / dataset.WORKERS)} hours" in words
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["design.py", "fit_thin.py", "predict_design.py", "design.csv", "run.py", "answer.py"],
+)
 def test_every_file_the_readme_names_is_there(name: str):
     assert f"`{name}`" in text()
     assert (STUDY / name).exists()

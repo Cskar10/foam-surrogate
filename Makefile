@@ -1,5 +1,5 @@
 .PHONY: setup setup-ml test lint fmt typecheck ci gpu-check naca0012 palmo timing dataset-summary \
-	plots surrogates
+	plots surrogates camber
 
 setup:
 	uv sync
@@ -63,6 +63,11 @@ dataset-summary:
 # on the CPU).
 surrogates:
 	uv run --extra ml python studies/surrogates/fit.py
+
+# The camber study's numbers from its committed run (no solver): results.json, results.md and the
+# block of its README; before the run, the block alone, saying so.
+camber:
+	uv run python studies/camber/answer.py
 
 # The figures of the studies (the plots group: matplotlib), from their committed results.
 plots:

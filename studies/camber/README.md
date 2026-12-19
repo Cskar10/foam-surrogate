@@ -229,6 +229,67 @@ For each model and quantity, over all the cases, over each line and over the unf
   `validation.csv` (its validation predictions), `gate.json` and `fits.json` (the record).
 - `predict_design.py` predicts the design with both models. It writes `predictions.csv` and
   `predictions.json` (the record).
+- `run.py` solves the design's cases ([The run](#the-run)). It writes `manifest.csv`, a row for
+  every case in the dataset manifest's columns, and `summary.json`, its counts and why any case
+  failed.
+- `answer.py` works out the numbers by the rule from the run's manifest and both models'
+  predictions. It writes `results.json` (every number) and `results.md` (the answer and its
+  tables), and puts `results.md` under [The result](#the-result).
+
+## The run
+
+The 32 cases run as one systemd user unit, from the pushed commit that holds this rule, the design
+and both models' predictions:
+
+```bash
+systemd-run --user --unit=foam-surrogate-camber --property=KillMode=mixed \
+    --property=TimeoutStopSec=120 --working-directory="$PWD" \
+    "$PWD/.venv/bin/python" studies/camber/run.py
+systemctl --user stop foam-surrogate-camber   # loses only the levels in flight
+```
+
+Each case runs as the dataset's cases ran ([studies/dataset](../dataset/README.md)): its three
+levels coarse to fine, each starting from the solution of the one below, at the dataset's caps
+(4,000 iterations on the coarse grid, 3,000 on the medium and on the fine), 12 at once. Then the
+stop rule, as question 4's re-run applied it: a coarse or medium level that misses the rule runs on
+once, to twice its cap, with further passes as in the dataset, and fine levels do not run on. The
+dataset also ran on every level of its 10 cases nearest zero lift, to check the stop rule itself;
+none of them was a 230xx case, and this run, like the re-run, has no such cases. A case whose grid
+the generator refuses, or whose level fails for good, is a failed case, which the rule counts beside
+its numbers. At the 230xx set's cost, as the rule sizes it, the run takes about 5 hours.
+
+`run.py` starts only from a pushed commit with no tracked file modified that holds this rule, the
+design, both models' predictions and their record, `predictions.json`, which must name this rule,
+this design and its cases, and the predictions by their SHA-256; and only while the solver (`src`,
+the dataset's `generate.py` and manifest, the locked dependencies) is unchanged since the commit the
+predictions were made from. It records the commit and the files it started from beside its cases,
+under `build/`, and in its summary. With that folder held, it refuses code that is not at that
+commit or has a tracked file modified, and a folder whose levels were set up from another commit,
+from other files or with other caps. Started again with the same command, it goes on where it
+stopped. Stopped, it ends cleanly: with the status 0, or, between two queues, by the stop signal
+itself, which systemd counts as clean. Waiting on a level or a run-on that ended without a result,
+it exits with 1. `--root` and `--iterations` give a smoke run, in a folder of its own. Before the
+commit that added it, `run.py` was smoke-run on the design in a scratch copy of the repository, at a
+few iterations a level, stopped part-way and started again; its results were thrown away.
+
+## The result
+
+`answer.py` works out the numbers by the rule above, from `manifest.csv` and both models'
+predictions, and writes `results.json` and `results.md`. The text between the two markers below is
+`results.md`, put here by the script; `make camber` writes them again from the committed files,
+without a solver. Until the run has written its manifest, it says so. It refuses the rule, the
+design, both models' predictions and their record where any is not the one the run started from
+(the run's summary names each by its SHA-256), a gate other than the one the record names, and a
+manifest solved from another commit. It reads the manifest's cells as `judge.py` reads the
+dataset's, so a value the prereg refuses, such as a fine-grid drag that is not above zero, stops
+the count, and no number is given.
+
+<!-- results.md: begin -->
+
+Not run yet: `run.py` has not written `manifest.csv`. Once it has, `answer.py` writes the answer and
+its tables here, by the rule above.
+
+<!-- results.md: end -->
 
 ## Changes after the rule
 

@@ -1220,3 +1220,32 @@ prediction.
   not pushed, and a modified file of the code, the rule or the design. A prediction run stopped
   once its checks have passed and its marker is written, just before its first prediction of the
   design, leaves its staging folder, and no run predicts the design again.
+
+### 19 December 2026: the camber study's run and its numbers
+
+Set in `studies/camber/` after both models' predictions of the camber study's design were
+committed and pushed, before any case of the design is solved. It changes no section, grid,
+number, rule or answer of questions 1 to 4, and no committed fit, gate or prediction; the study's
+rule, its README's text above "Files", is unchanged.
+
+- **The run.** `run.py` solves the design's 32 cases as the dataset's cases were solved: the
+  dataset's grid family around each case's own mean line, the section both models were told, and
+  the dataset's case files, caps, runner and manifest code; then the dataset's stop rule as
+  question 4's re-run applied it, without check cases, the coarse and medium levels that miss it
+  running on once, to twice their cap, and the fine levels not. It writes the study's
+  `manifest.csv` in the dataset manifest's columns. It starts only from a pushed commit, with no
+  tracked file modified, that holds the rule, the design and both models' predictions with their
+  record, which names them by their SHA-256, and only while the solver is unchanged since the
+  commit the predictions were made from. With its folder held, it refuses code that is not at the
+  commit it started from, so that every case is solved from one commit, and it names that commit
+  and those files in its summary.
+- **The numbers.** `answer.py` works out the study's numbers by its rule, for lift and for drag:
+  question 1 for each model, the comparison of the two models' mean |E|, read as question 2 reads
+  its own, and the answer, over all the solved cases, each line's and the unflagged ones, with the
+  shares within the tolerance and the error bar, each model's gate, the coverage of its spread and
+  the moment beside them. It refuses the rule, the design, the predictions and their record where
+  any is not the one the run started from, a gate other than the one the predictions' record
+  names, and a manifest solved from another commit. It reads the manifest's cells as `judge.py`
+  reads the dataset's, so a value this file's rules refuse (a fine-grid drag that is not above
+  zero) stops its count, as it stops this file's. It puts its text into the study's README below
+  the rule.
