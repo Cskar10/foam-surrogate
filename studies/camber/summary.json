@@ -1,0 +1,118 @@
+{
+  "design": [
+    "210xx-001",
+    "210xx-002",
+    "210xx-003",
+    "210xx-004",
+    "210xx-005",
+    "210xx-006",
+    "210xx-007",
+    "210xx-008",
+    "220xx-001",
+    "220xx-002",
+    "220xx-003",
+    "220xx-004",
+    "220xx-005",
+    "220xx-006",
+    "220xx-007",
+    "220xx-008",
+    "240xx-001",
+    "240xx-002",
+    "240xx-003",
+    "240xx-004",
+    "240xx-005",
+    "240xx-006",
+    "240xx-007",
+    "240xx-008",
+    "250xx-001",
+    "250xx-002",
+    "250xx-003",
+    "250xx-004",
+    "250xx-005",
+    "250xx-006",
+    "250xx-007",
+    "250xx-008"
+  ],
+  "failed": {},
+  "cases": 32,
+  "flagged": 10,
+  "rule": {
+    "Cd": {
+      "miss": 4,
+      "pass": 28
+    },
+    "Cl": {
+      "miss": 7,
+      "no U_num": 3,
+      "pass": 22
+    }
+  },
+  "missed": {
+    "coarse": 2,
+    "medium": 4,
+    "fine": 8
+  },
+  "left": {
+    "coarse": 0,
+    "medium": 0,
+    "fine": 8
+  },
+  "run_on_hours": {
+    "coarse": 0.0,
+    "medium": 0.0,
+    "fine": 0.48835023148148143
+  },
+  "sets": {
+    "210xx": {
+      "cases": 8,
+      "flagged": 4
+    },
+    "220xx": {
+      "cases": 8,
+      "flagged": 2
+    },
+    "240xx": {
+      "cases": 8,
+      "flagged": 2
+    },
+    "250xx": {
+      "cases": 8,
+      "flagged": 2
+    }
+  },
+  "ran_on": {
+    "coarse": 5,
+    "medium": 6,
+    "fine": 0
+  },
+  "run_on_failed": {
+    "coarse": 0,
+    "medium": 0,
+    "fine": 0
+  },
+  "check": [],
+  "assessed_with": {
+    "foam_verify": "0.1.0",
+    "foam_verify_commit": "d9c875d9daf682ce95c46506a11c507294b88de7",
+    "judged": [
+      "Cd",
+      "Cl"
+    ],
+    "tail": 0.3333333333333333,
+    "u_it_limit": 0.01,
+    "tail_limit": 0.1,
+    "run_on_factor": 2,
+    "check_cases": 0,
+    "run_on_levels": [
+      "coarse",
+      "medium"
+    ]
+  },
+  "started_from": {
+    "studies/camber/README.md": "5f0dcbb47dad0d6806eb8d5a8a94034ce14bfad7942855841a14d949cc56f5f1",
+    "studies/camber/design.csv": "8163a657510573cb6b0a9836ffd1710d3a6f31764abfc563e19c243affefefd6",
+    "studies/camber/predictions.csv": "cc930151594c2db252c3635d66263b7442d629c756131efb9715c0e317f95f65",
+    "studies/camber/predictions.json": "44f277e14f24fdd7f41d39d6ce72cf964791ed98aff9167723865bb5b50bce0d",
+    "commit": "5129343325d8edca4901304cad40137d91589de6"
+  }
+}
