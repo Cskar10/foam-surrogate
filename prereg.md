@@ -1150,3 +1150,42 @@ question 4 are blind to them; they change no number, rule or answer of it, which
   `results.json`, and the one flag's reason from the re-run's manifest, held to them by
   `tests/test_top_readme.py` like every other answer, then the figure. Its limits no longer say
   question 4 is not answered, and say what its answer is not; what broke gains the searches' sizing.
+
+### 19 December 2026: the 5-digit series' other mean lines, and the grid's bend for the 210 and 220
+
+Set in `src/foam_surrogate/geometry.py` and `cgrid.py` after questions 1 to 4 were answered, for a
+study of camber lines the surrogates were not trained on, whose cases take the 5-digit series'
+four other mean lines. It changes no section, grid, number, rule or answer of questions 1 to 4:
+every grid built so far is the same to the bit.
+
+- **The mean lines.** `geometry.Naca5` takes its mean line, one of the five simple ones of the
+  5-digit series (210, 220, 230, 240 and 250), the 230 by default, so `Naca5(t)` and "23012" are
+  the 230 as before. Each line's r and k1 are those of NACA Report 537 (Table I), and each line is
+  NACA's table of it in NACA Report 824 to one unit of the table's last digit, but for five values
+  (heights or slopes) at four stations near the noses of the 210, 220 and 250, which depart from
+  the equations by between one and three units of that digit, as a test checks. A section's
+  `curvature_radius` is now the smallest radius on its mean line wherever it lies: the 210's, 0.072
+  chords, lies just behind its nose; the others' lie at the nose, the 220's 0.191 chords and the
+  230's 0.354 as before.
+- **The grid's bend.** The grid generator wraps the straightened plane onto the extended mean line
+  in full out to 0.15 chords from it, then fades the bend out. Lines parallel to a curved mean line
+  cross at its centre of curvature: the 210's grid folds 0.072 chords below its mean line, and
+  about as close ahead of its nose, where the extension turns back to the chord line, and the
+  220's bend falls to a Jacobian of 0.083, against the 0.4 the grid tests ask. A 5-digit mean line
+  more curved than 0.3 chords, the 210's and the 220's, is now bent in full only inside the
+  parabola that osculates the section's leading edge, which holds the section and the wake cut,
+  and the bend fades out in a layer beyond it, thinnest at the nose. The 4-digit sections and the
+  230, 240 and 250 are bent as before. All five lines build valid grids on the three levels at 8%
+  and 18% thickness, every cell convex, the bend's Jacobian 0.42 or more and the wall on the
+  section as the 230's is. The parabola widens with the thickness: around the 210 the bend's
+  Jacobian stays above 0.4 up to 20% and is negative from 32%, where the generator refuses the
+  grid. It now also refuses a grid with a node that is not a finite number, which its check for
+  folds let through.
+- **Nothing built has moved.** Hashed before the change and after it, the 2,559 grids the studies
+  and the grid tests build (the dataset's 790 designs and question 4's 12 candidates among them,
+  each on its three levels) are the same to the bit; and each of the 2,876 meshes the grid
+  generator wrote under the studies' build folders, rebuilt from its case, has the points of the
+  mesh on disk, to the bit.
+- **The once-only commands refuse.** `predict.py`'s freeze, `rerun.py`'s solver and the searches'
+  records each hold all of `src`, so from this commit on they find it changed since the commit
+  they record and refuse to run. Each has run, and its outputs are committed; none of them changes.

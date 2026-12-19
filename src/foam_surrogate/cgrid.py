@@ -1,4 +1,4 @@
-"""Structured C-grids around NACA 4-digit and 230-series sections, as exact refinement families.
+"""Structured C-grids around NACA 4-digit and 5-digit sections, as exact refinement families.
 
 The grid is a closed-form mapping from the unit square to the flow domain, so every level of a
 family samples one continuous grid and the levels are geometrically similar by construction.
@@ -15,9 +15,12 @@ The mapping has three steps:
    square-root shape of the leading edge becomes nearly flat in ``w``.
 3. Straightened plane to the physical plane: the real axis is bent onto the extended mean line
    and the offset is applied at right angles to it, which is exactly how a NACA 4-digit or
-   230-series section is built. The bend applies in full up to ``blend_inner`` chords from the
+   5-digit section is built. The bend applies in full up to ``blend_inner`` chords from the
    mean line and fades out by ``blend_outer``, or sooner where the mean line is strongly curved
-   (see ``GridFamily.bend_extent``). For a symmetric section this step is the identity.
+   (see ``GridFamily.bend_extent``). Around a mean line too curved for that (the 210 and 220 of
+   the 5-digit series), it applies in full inside the parabola that osculates the leading edge
+   and fades out beyond it, along the lines of constant ``eta`` (see ``bend``). For a symmetric
+   section this step is the identity.
 
 The outer boundary is the parabola ``eta = sqrt(farfield)`` and the outflow boundaries are the
 parabolas ``xi = +-sqrt(farfield)``: the domain reaches ``farfield`` chords upstream and
@@ -33,7 +36,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 from numpy.typing import NDArray
 
-from foam_surrogate.geometry import Section, half_thickness, leading_edge_radius
+from foam_surrogate.geometry import Naca5, Section, half_thickness, leading_edge_radius
 
 Array = NDArray[np.float64]
 ComplexArray = NDArray[np.complex128]
@@ -65,6 +68,8 @@ class GridFamily:
     blend_outer: float = 1.0  # and is gone by here, or sooner (bend_extent)
     band_per_radius: float = 0.9  # see bend_extent()
     decay_per_radius: float = 0.45
+    layer_radius: float = 0.3  # a 5-digit mean line more curved than this: see bend()
+    layer_width: float = 0.15  # in eta, over which the layer's bend fades out
 
     def le_spacing(self, radius: float) -> float:
         """Streamwise cell size at a leading edge of the given radius.
@@ -77,7 +82,8 @@ class GridFamily:
         return math.sqrt(8.0 * self.le_sliver * radius * self.wall_spacing)
 
     def bend_extent(self, airfoil: Section) -> tuple[float, float]:
-        """Where the bend has faded out, and the decay length of the extended mean line.
+        """Where the bend has faded out, and the decay length of the extended mean line, for a
+        section bent in the band of ``bend``: a 5-digit mean line bent in a layer takes neither.
 
         Lines parallel to a curved mean line converge on its concave side and cross at its
         centre of curvature, so the bend must fade out well inside the mean line's smallest
@@ -208,16 +214,53 @@ def bend(zeta: ComplexArray, airfoil: Section, family: GridFamily) -> ComplexArr
     """Straightened plane to physical plane: wrap the real axis onto the extended mean line.
 
     A point at distance ``n`` from the real axis lands at distance ``n`` from the mean line, at
-    right angles to it, while ``|n|`` is below ``blend_inner``; the bend then fades out over the
-    band of ``GridFamily.bend_extent``.
+    right angles to it, where the bend applies in full (``beta`` = 1): while ``|n|`` is below
+    ``blend_inner``. The bend then fades out over the band of ``GridFamily.bend_extent``, and with
+    it the mean line's height and turn.
+
+    Lines parallel to a curved mean line cross at its centre of curvature, inside that band for a
+    5-digit mean line more curved than ``layer_radius``: the 210's (0.072 chords below it just
+    behind its nose, and about as close ahead of the nose, where its extension turns back to the
+    chord line) folds the grid, and the 220's leaves the bend's Jacobian at 0.083. Such a line is
+    bent in a layer instead (``_layer``), which is thinnest at the nose, where these lines are
+    most curved. A 4-digit line is most curved at its maximum camber, where the layer is wide, so
+    every 4-digit section is bent in the band (for the 8218, outside the design space, the layer
+    folds the grid where the band does not).
     """
     if airfoil.symmetric:
         return zeta
-    outer, decay = family.bend_extent(airfoil)
     x, n = zeta.real, zeta.imag
-    yc, dyc = replace(airfoil, decay=decay).camber(x)
-    beta = 1.0 - _smoothstep((np.abs(n) - family.blend_inner) / (outer - family.blend_inner))
+    if isinstance(airfoil, Naca5) and airfoil.curvature_radius() < family.layer_radius:
+        beta, extended = _layer(zeta, airfoil, family), airfoil
+    else:
+        outer, decay = family.bend_extent(airfoil)
+        beta = 1.0 - _smoothstep((np.abs(n) - family.blend_inner) / (outer - family.blend_inner))
+        extended = replace(airfoil, decay=decay)
+    yc, dyc = extended.camber(x)
     return x + 1j * yc * beta + 1j * n * np.exp(1j * np.arctan(dyc) * beta)
+
+
+def _layer(zeta: ComplexArray, airfoil: Naca5, family: GridFamily) -> Array:
+    """How much of the bend applies around a strongly curved 5-digit mean line: all of it inside
+    the parabola through the leading edge on which ``eta = sqrt(x0)``, none beyond
+    ``eta = sqrt(x0) + layer_width``. The extended mean line keeps the section's own decay.
+
+    That parabola is n^2 = 2 rho x in the straightened plane, the one that osculates the leading
+    edge (radius rho). It holds the whole section, whose half thickness is below sqrt(2 rho x)
+    behind the nose, and the wake cut, where eta is zero, so the wall lands on the section and the
+    cut on the extended mean line, as in the band. A band of constant width in eta is 2 |w| times
+    as wide in the plane, so the layer is thinnest at the nose: for a 12% section the bend is gone
+    0.049 chords ahead of the leading edge, while at the trailing edge it holds in full to 0.18
+    chords from the mean line and is gone by 0.49.
+
+    The parabola widens with the thickness. Around the 210 the bend's Jacobian stays above 0.4 up
+    to 20% thickness (0.47 at 18%, the camber study's thickest), falls to 0.05 at 30% and is
+    negative from 32%, where ``generate`` refuses the grid; around the 220 it stays above 0.37 up
+    to 40%.
+    """
+    x0 = 0.5 * leading_edge_radius(airfoil.t)
+    w: ComplexArray = 1j * np.sqrt(x0 - zeta)  # zeta = x0 + w**2, on the branch with eta >= 0
+    return 1.0 - _smoothstep((w.imag - math.sqrt(x0)) / family.layer_width)
 
 
 def generate(airfoil: Section, family: GridFamily, multiplier: int) -> CGrid:
@@ -288,6 +331,11 @@ def generate(airfoil: Section, family: GridFamily, multiplier: int) -> CGrid:
     grid = CGrid(np.ascontiguousarray(z.real), np.ascontiguousarray(z.imag), nw)
 
     # A folded grid fails in the solver, at best at its first iteration; refuse to make one.
+    # Nodes that are not finite numbers, which a setting that is not a number or a zero
+    # `layer_width` (0 / 0 at the nose) can give, are refused first: the fold check's comparison
+    # would let their cells through.
+    if not (np.isfinite(grid.x).all() and np.isfinite(grid.y).all()):
+        raise ValueError("the grid has nodes that are not finite numbers")
     bad = int(np.count_nonzero(corner_areas(grid) <= 0.0))
     if bad:
         raise ValueError(f"the grid folds: {bad} cells are inverted or not convex")

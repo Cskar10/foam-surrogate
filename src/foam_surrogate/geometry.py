@@ -1,15 +1,15 @@
-"""NACA 4-digit and 230-series airfoils with a sharp, closed trailing edge.
+"""NACA 4-digit and 5-digit airfoils with a sharp, closed trailing edge.
 
 The thickness distribution is closed the way NASA's Turbulence Modeling Resource (TMR) closes
 its NACA 0012: the standard polynomial is evaluated out to x = 1.008930411365, where it reaches
 zero, and the result is scaled back to unit chord. A "12% thick" section is then 11.894% thick,
 exactly as TMR's is, so the NACA 0012 check and the dataset share one definition.
 
-Camber is the standard 4-digit mean line (``Naca4``) or the 230 mean line of the 5-digit
-sections (``Naca5``), with the thickness applied at right angles to it. The mean line is also
-defined ahead of the leading edge and behind the trailing edge, where it leaves with the
-section's slope and curvature and decays back to the chord line. The mesh generator uses that
-extension as the spine of the grid and as the wake cut.
+Camber is the standard 4-digit mean line (``Naca4``) or one of the five simple mean lines of the
+5-digit sections, the 210 to the 250 (``Naca5``), with the thickness applied at right angles to
+it. The mean line is also defined ahead of the leading edge and behind the trailing edge, where
+it leaves with the section's slope and curvature and decays back to the chord line. The mesh
+generator uses that extension as the spine of the grid and as the wake cut.
 """
 
 from __future__ import annotations
@@ -128,57 +128,87 @@ class Naca4:
 #: The 230 mean line: a cubic ahead of x = R230 and a straight line behind it, scaled by K1_230
 #: so that the design lift coefficient is 0.3; its maximum camber, 1.84% of the chord, lies at 15%
 #: of it. With these standard constants it is NACA's table of the 230 mean line (NACA Report 824,
-#: 1945) to the table's last digit, as a test checks.
+#: 1945) to one unit of the table's last digit, as a test checks.
 R230 = 0.2025
 K1_230 = 15.957
+
+#: The simple mean lines of the 5-digit series by the three digits that name them, each a cubic
+#: ahead of x = r and a straight line behind it, scaled by k1 so that its design lift coefficient
+#: is 0.3: (r, k1) as NACA Report 537 (Jacobs and Pinkerton, 1935) gives them in its Table I, where
+#: r is called m. Their maximum camber lies at 5, 10, 15, 20 and 25% of the chord. Each is NACA's
+#: table of it (NACA Report 824) to one unit of the table's last digit, but for five values at
+#: four stations near the noses of the 210, 220 and 250, which depart from the equations by less
+#: than three units, as a test checks.
+MEAN_LINES: dict[str, tuple[float, float]] = {
+    "210": (0.0580, 361.4),
+    "220": (0.1260, 51.64),
+    "230": (R230, K1_230),
+    "240": (0.2900, 6.643),
+    "250": (0.3910, 3.230),
+}
 
 
 @dataclass(frozen=True)
 class Naca5:
-    """A NACA 230-series section on unit chord, thickness ``t``: ``Naca5(0.12)`` is the NACA 23012.
+    """A NACA 5-digit section on unit chord, thickness ``t``, with the simple mean line ``line``:
+    ``Naca5(0.12)`` is the NACA 23012, ``Naca5(0.12, line="210")`` the NACA 21012.
 
-    Of the 5-digit sections only the 230 series is defined, the dataset's out-of-distribution
-    family. Its thickness is the 4-digit one, closed as TMR closes it, at right angles to the mean
-    line; ``decay`` is as for ``Naca4``.
+    The mean line is the 230 unless another of ``MEAN_LINES`` is named; the 230 series is the
+    dataset's out-of-distribution family. The thickness is the 4-digit one, closed as TMR closes
+    it, at right angles to the mean line. ``decay`` is as for ``Naca4``, except that the mesh
+    generator keeps it as it is for the 210 and 220, which it bends in a layer (``cgrid.bend``).
     """
 
     t: float
     decay: float = 0.5
+    line: str = "230"
 
     def __post_init__(self) -> None:
         if not 0.02 <= self.t <= 0.4:
             raise ValueError(f"thickness t = {self.t} is outside [0.02, 0.4]")
         if self.decay <= 0.0:
             raise ValueError("decay must be positive")
+        if self.line not in MEAN_LINES:
+            raise ValueError(f"not a simple 5-digit mean line: {self.line!r}")
 
     @classmethod
     def from_designation(cls, digits: str) -> Naca5:
-        """``"23012"`` gives the 230 mean line, 12% thick."""
-        if len(digits) != 5 or not digits.isdigit() or not digits.startswith("230"):
-            raise ValueError(f"not a NACA 230-series designation: {digits!r}")
-        return cls(int(digits[3:]) / 100.0)
+        """``"23012"`` gives the 230 mean line, 12% thick; ``"21012"`` the 210."""
+        if len(digits) != 5 or not digits.isdigit() or digits[:3] not in MEAN_LINES:
+            raise ValueError(f"not a NACA 5-digit designation with a simple mean line: {digits!r}")
+        return cls(int(digits[3:]) / 100.0, line=digits[:3])
 
     @property
     def symmetric(self) -> bool:
         return False
 
     def curvature_radius(self) -> float:
-        """Smallest radius of curvature of the mean line on the section, in chords: at x = 0.
+        """Smallest radius of curvature of the mean line on the section, in chords.
 
-        Ahead of x = r the radius is (1 + slope^2)^1.5 / (k1 (r - x)). Its denominator falls to
-        zero at r, behind which the mean line is straight. The slope falls too, which alone would
-        shrink the radius, but more slowly: 3 |slope| k1 (r - x)^2 is at most 0.6, below
-        1 + slope^2, so the radius grows all the way from the leading edge.
+        Behind x = r the mean line is straight. Ahead of it, in u = r - x, its slope is
+        k1 (u^2 / 2 - r^3 / 6) and its second derivative -k1 u, so the radius is
+        (1 + slope^2)^1.5 / (k1 u), without bound as u falls to zero. It has one turning point in
+        u > 0, a minimum, where 3 slope k1 u^2 = 1 + slope^2: with c = k1 r^3 / 6, at
+        k1 u^2 = 2 (2c + sqrt(9c^2 + 5)) / 5. That lies on the section (u < r) for the 210 alone,
+        whose nose is the steepest. For the other lines it lies ahead of the leading edge, so the
+        radius grows all the way from the leading edge and is smallest there.
         """
-        slope = K1_230 / 6.0 * R230**2 * (3.0 - R230)
-        return float((1.0 + slope**2) ** 1.5 / (K1_230 * R230))
+        r, k1 = MEAN_LINES[self.line]
+        c = k1 * r**3 / 6.0
+        turn = 2.0 * (2.0 * c + math.sqrt(9.0 * c * c + 5.0)) / 5.0  # k1 u^2 at the minimum
+        if turn < k1 * r * r:
+            slope = turn / 2.0 - c
+            return float((1.0 + slope**2) ** 1.5 / math.sqrt(turn * k1))
+        slope = k1 / 6.0 * r**2 * (3.0 - r)
+        return float((1.0 + slope**2) ** 1.5 / (k1 * r))
 
     def camber(self, x: ArrayLike) -> tuple[Array, Array]:
         """Mean line ``yc`` and its slope at any real ``x``, on and beyond the section."""
         x = np.asarray(x, dtype=float)
         yc = np.zeros_like(x)
         dyc = np.zeros_like(x)
-        r, k = R230, K1_230 / 6.0
+        r, k1 = MEAN_LINES[self.line]
+        k = k1 / 6.0
 
         fore = (x >= 0.0) & (x < r)
         xf = x[fore]
@@ -200,12 +230,12 @@ class Naca5:
         return _offset(x, self.t, self.camber(x), upper)
 
 
-#: A section the grid generator takes: one of the 4-digit family or of the 230 series.
+#: A section the grid generator takes: one of the 4-digit family or of the 5-digit series.
 Section = Naca4 | Naca5
 
 
 def from_designation(digits: str) -> Section:
-    """A section by its NACA designation: four digits, or five for the 230 series."""
+    """A section by its NACA designation: four digits, or five for the 5-digit series."""
     if len(digits) == 5:
         return Naca5.from_designation(digits)
     return Naca4.from_designation(digits)
