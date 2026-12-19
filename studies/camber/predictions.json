@@ -1,0 +1,103 @@
+{
+  "code": {
+    "commit": "9456392b91e52b989540e77c84d6532b4b1090da",
+    "modified": false
+  },
+  "rule": {
+    "file": "studies/camber/README.md",
+    "sha256": "5f0dcbb47dad0d6806eb8d5a8a94034ce14bfad7942855841a14d949cc56f5f1"
+  },
+  "design": {
+    "file": "studies/camber/design.csv",
+    "sha256": "8163a657510573cb6b0a9836ffd1710d3a6f31764abfc563e19c243affefefd6",
+    "names": [
+      "210xx-001",
+      "210xx-002",
+      "210xx-003",
+      "210xx-004",
+      "210xx-005",
+      "210xx-006",
+      "210xx-007",
+      "210xx-008",
+      "220xx-001",
+      "220xx-002",
+      "220xx-003",
+      "220xx-004",
+      "220xx-005",
+      "220xx-006",
+      "220xx-007",
+      "220xx-008",
+      "240xx-001",
+      "240xx-002",
+      "240xx-003",
+      "240xx-004",
+      "240xx-005",
+      "240xx-006",
+      "240xx-007",
+      "240xx-008",
+      "250xx-001",
+      "250xx-002",
+      "250xx-003",
+      "250xx-004",
+      "250xx-005",
+      "250xx-006",
+      "250xx-007",
+      "250xx-008"
+    ]
+  },
+  "models": {
+    "S0": {
+      "fit": {
+        "file": "studies/surrogates/fits/s0-fine-500.json",
+        "sha256": "03b83ce4860c8415a83f3eaa3f3b348a69e1ed93e6f6a254d30976d73e9bd71e"
+      },
+      "record": {
+        "file": "studies/surrogates/fits.json",
+        "sha256": "6b9e72b5d45a073d9c9f3d5644b0c73892bf0ef452370124ae725e1830871232"
+      },
+      "validation": {
+        "file": "studies/surrogates/validation.csv",
+        "sha256": "a938e74e1c4d8504a70fd28be5ac880cca5469229f720c96886577075242bfbd"
+      },
+      "gate": {
+        "file": "studies/surrogates/gate.json",
+        "sha256": "a76334006c0c9a2b136eb6db5abcb4ea15f7ada0bedfc80c800ba22823b4eb4a"
+      }
+    },
+    "S0-thin": {
+      "fit": {
+        "file": "studies/camber/fits/s0-thin-fine-500.json",
+        "sha256": "be2750f89b3a350166a78046beb94afa90da6740cc48ebf9d53fa7c2c4db41e7"
+      },
+      "record": {
+        "file": "studies/camber/fits.json",
+        "sha256": "31b987d41d55606771bb7e26073e68cb4890a761e7c8f5caafaf800a2551a148"
+      },
+      "validation": {
+        "file": "studies/camber/validation.csv",
+        "sha256": "e35f416fd308ae29aac8b194e08a8d487080136070cad5c754f0c835f012132b"
+      },
+      "gate": {
+        "file": "studies/camber/gate.json",
+        "sha256": "a64751019ce2ce1beb971bdb3e6e006903da710acb6571f11a6e8a77ca0842e0"
+      }
+    }
+  },
+  "validation": "Before any case of the design, this code predicted the validation cases with each model, to the bit as recorded in that model's validation file, d included.",
+  "files": {
+    "predictions.csv": "cc930151594c2db252c3635d66263b7442d629c756131efb9715c0e317f95f65"
+  },
+  "not_finite": {},
+  "environment": {
+    "python": "3.12.13",
+    "numpy": "2.5.4",
+    "scipy": "1.18.1",
+    "scikit-learn": "1.9.1",
+    "threads": 8,
+    "cpu": "Intel(R) Core(TM) Ultra 9 290HX Plus"
+  },
+  "run": {
+    "cpu_seconds": 1.2,
+    "wall_seconds": 0.2
+  }
+}

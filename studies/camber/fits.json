@@ -1,0 +1,81 @@
+{
+  "code": {
+    "commit": "9456392b91e52b989540e77c84d6532b4b1090da",
+    "modified": false
+  },
+  "model": "S0-thin",
+  "inputs": {
+    "order": [
+      "zero_lift_deg",
+      "moment",
+      "t",
+      "alpha_deg",
+      "log10_reynolds"
+    ],
+    "low": [
+      -7.4315505937602815,
+      -0.21352695353238935,
+      0.08006531476974488,
+      -3.9893961008638144,
+      6.302542123685531
+    ],
+    "high": [
+      -0.0027544340618904165,
+      -7.263068533265063e-05,
+      0.17996851282194257,
+      9.978355659171939,
+      6.777995002618432
+    ]
+  },
+  "cases": {
+    "train": 500,
+    "validation": 50
+  },
+  "s0": {
+    "constructor": "GaussianProcessRegressor(kernel, normalize_y=True, n_restarts_optimizer=10, random_state=0)",
+    "kernel": "1**2 * Matern(length_scale=[1, 1, 1, 1, 1], nu=2.5) + WhiteKernel(noise_level=1e-05)"
+  },
+  "fit": {
+    "labels": "fine",
+    "cases": 500,
+    "file": "fits/s0-thin-fine-500.json",
+    "sha256": "be2750f89b3a350166a78046beb94afa90da6740cc48ebf9d53fa7c2c4db41e7",
+    "cpu_seconds": 445.5,
+    "wall_seconds": 55.7,
+    "warnings": [
+      "Cl: lbfgs failed to converge after 21 iteration(s) (status=2):\nABNORMAL: \n\nYou might also want to scale the data as shown in:\n    https://scikit-learn.org/stable/modules/preprocessing.html",
+      "Cl: lbfgs failed to converge after 25 iteration(s) (status=2):\nABNORMAL: \n\nYou might also want to scale the data as shown in:\n    https://scikit-learn.org/stable/modules/preprocessing.html",
+      "Cl: lbfgs failed to converge after 21 iteration(s) (status=2):\nABNORMAL: \n\nYou might also want to scale the data as shown in:\n    https://scikit-learn.org/stable/modules/preprocessing.html",
+      "Cl: lbfgs failed to converge after 22 iteration(s) (status=2):\nABNORMAL: \n\nYou might also want to scale the data as shown in:\n    https://scikit-learn.org/stable/modules/preprocessing.html",
+      "Cl: lbfgs failed to converge after 25 iteration(s) (status=2):\nABNORMAL: \n\nYou might also want to scale the data as shown in:\n    https://scikit-learn.org/stable/modules/preprocessing.html",
+      "Cl: lbfgs failed to converge after 22 iteration(s) (status=2):\nABNORMAL: \n\nYou might also want to scale the data as shown in:\n    https://scikit-learn.org/stable/modules/preprocessing.html",
+      "Cl: lbfgs failed to converge after 22 iteration(s) (status=2):\nABNORMAL: \n\nYou might also want to scale the data as shown in:\n    https://scikit-learn.org/stable/modules/preprocessing.html",
+      "Cl: lbfgs failed to converge after 44 iteration(s) (status=2):\nABNORMAL: \n\nYou might also want to scale the data as shown in:\n    https://scikit-learn.org/stable/modules/preprocessing.html",
+      "Cl: lbfgs failed to converge after 49 iteration(s) (status=2):\nABNORMAL: \n\nYou might also want to scale the data as shown in:\n    https://scikit-learn.org/stable/modules/preprocessing.html",
+      "Cl: lbfgs failed to converge after 24 iteration(s) (status=2):\nABNORMAL: \n\nYou might also want to scale the data as shown in:\n    https://scikit-learn.org/stable/modules/preprocessing.html",
+      "Cl: lbfgs failed to converge after 49 iteration(s) (status=2):\nABNORMAL: \n\nYou might also want to scale the data as shown in:\n    https://scikit-learn.org/stable/modules/preprocessing.html",
+      "Cl: The optimal value found for dimension 0 of parameter k1__k1__constant_value is close to the specified upper bound 1000.0. Increasing the bound and calling fit again may find a better value.",
+      "Cd: The optimal value found for dimension 0 of parameter k1__k1__constant_value is close to the specified upper bound 1000.0. Increasing the bound and calling fit again may find a better value.",
+      "Cm: lbfgs failed to converge after 30 iteration(s) (status=2):\nABNORMAL: \n\nYou might also want to scale the data as shown in:\n    https://scikit-learn.org/stable/modules/preprocessing.html",
+      "Cm: lbfgs failed to converge after 30 iteration(s) (status=2):\nABNORMAL: \n\nYou might also want to scale the data as shown in:\n    https://scikit-learn.org/stable/modules/preprocessing.html",
+      "Cm: lbfgs failed to converge after 19 iteration(s) (status=2):\nABNORMAL: \n\nYou might also want to scale the data as shown in:\n    https://scikit-learn.org/stable/modules/preprocessing.html",
+      "Cm: lbfgs failed to converge after 29 iteration(s) (status=2):\nABNORMAL: \n\nYou might also want to scale the data as shown in:\n    https://scikit-learn.org/stable/modules/preprocessing.html",
+      "Cm: lbfgs failed to converge after 34 iteration(s) (status=2):\nABNORMAL: \n\nYou might also want to scale the data as shown in:\n    https://scikit-learn.org/stable/modules/preprocessing.html",
+      "Cm: lbfgs failed to converge after 67 iteration(s) (status=2):\nABNORMAL: \n\nYou might also want to scale the data as shown in:\n    https://scikit-learn.org/stable/modules/preprocessing.html",
+      "Cm: lbfgs failed to converge after 61 iteration(s) (status=2):\nABNORMAL: \n\nYou might also want to scale the data as shown in:\n    https://scikit-learn.org/stable/modules/preprocessing.html",
+      "Cm: The optimal value found for dimension 4 of parameter k1__k2__length_scale is close to the specified upper bound 100.0. Increasing the bound and calling fit again may find a better value."
+    ]
+  },
+  "environment": {
+    "python": "3.12.13",
+    "numpy": "2.5.4",
+    "scipy": "1.18.1",
+    "scikit-learn": "1.9.1",
+    "threads": 8,
+    "cpu": "Intel(R) Core(TM) Ultra 9 290HX Plus"
+  },
+  "outputs": {
+    "validation.csv": "e35f416fd308ae29aac8b194e08a8d487080136070cad5c754f0c835f012132b",
+    "gate.json": "a64751019ce2ce1beb971bdb3e6e006903da710acb6571f11a6e8a77ca0842e0"
+  }
+}
