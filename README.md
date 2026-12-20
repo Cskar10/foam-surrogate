@@ -169,6 +169,12 @@ model's lift error, though within the engineering tolerance on every case where 
 is on none, is still bigger than the CFD's, and its drag error is not shown to be smaller than the
 committed S0's.
 
+Both models' errors, case by case, on the dataset's four judged sets and the study's four lines; the
+new model's predictions of the judged sets were made after the study's answer and are judged by no
+rule, as the probe that chose its inputs had seen those sets before the rule:
+
+![Both models' errors, case by case, on each set and line](studies/camber/families.png)
+
 ### The data and its error bar
 
 Every case got its own grid study before any surrogate was trained. The dataset holds 790 cases: 760

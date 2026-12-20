@@ -1279,3 +1279,22 @@ README's text above "Files", is unchanged.
 - The 230xx set is not judged again. Neither this entry nor the study's words under its result give
   a number of S0-thin on a judged set; those words name two of the probe's readings on the 230xx
   set, as seen before the rule.
+
+### 20 December 2026: S0-thin's predictions of the judged sets, after the fact
+
+Set in `studies/camber/` after the camber study's answer, once S0-thin was chosen, on 20 December,
+to stand in the committed S0's place from here on. To show it beside the committed S0 where that
+model was judged, `predict_judged.py` predicted the dataset's 240 judged cases with S0-thin's
+committed fit, once, read from the files the camber study's design was predicted from, after both
+models' validation predictions came out as recorded, to the bit; `families.py` draws them in the top
+README, beside the committed S0's predictions of the same cases and both models' of the camber
+study's 32.
+
+- **No result.** The four judged sets had been judged before, and S0-thin's inputs were chosen once
+  the 230 probe had read them, before the study's rule (the study's README, "What was known when
+  this was written"). These predictions answer no question, enter no rule and are judged by none,
+  and the figure marks the four sets as seen before the rule; the 230xx set is not judged again. The
+  entry above, "the camber study's answer", gave no number of S0-thin on a judged set; this one
+  commits such numbers, after the fact, and draws them, and states none in words.
+- **Nothing else changes:** no section, grid, fit, gate or committed prediction, no number, rule or
+  answer of questions 1 to 4 or of the camber study, and no word of the study's rule.

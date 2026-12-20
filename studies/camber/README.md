@@ -238,6 +238,10 @@ For each model and quantity, over all the cases, over each line and over the unf
 - `figure.py` draws `lift.png`, the figure under [The result](#the-result), from the run's manifest
   and both models' predictions as `answer.py` reads them, each number in it as `results.md` gives
   it.
+- `predict_judged.py` predicts the dataset's judged cases with S0-thin, after the answer and outside
+  the rule ([Changes after the rule](#changes-after-the-rule)). It writes `judged.csv`.
+- `families.py` draws `families.png`, the top README's figure of both models' errors on the
+  dataset's judged sets and on the four lines, from the committed predictions and manifests.
 
 ## The run
 
@@ -429,3 +433,12 @@ rule flags hollow and the engineering tolerance shaded; under each panel, the li
 - **The figure and the words under the result (20 December).** `figure.py`, the figure it draws and
   the two paragraphs before it, under [The result](#the-result), were written after the result was
   read; the rule names no figure. They change no number, rule or answer.
+- **S0-thin's predictions of the judged sets, and both models across them (20 December).** Once
+  S0-thin was chosen to stand in the committed S0's place from here on, `predict_judged.py`
+  predicted the dataset's judged cases with S0-thin's committed fit, read from the files the design
+  was predicted from, and `families.py` draws them in the top README beside the committed S0's
+  predictions of the same cases and both models' of the four lines. Those sets had been judged
+  before, and S0-thin's inputs were chosen once the probe had read them, before the rule ([What was
+  known when this was written](#what-was-known-when-this-was-written)): the predictions answer
+  nothing and enter no rule, and the figure marks those sets as seen before it. They change no
+  number, rule or answer.

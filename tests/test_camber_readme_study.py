@@ -275,6 +275,10 @@ def test_the_run_s_numbers_are_the_dataset_s():
         "answer.py",
         "figure.py",
         "lift.png",
+        "predict_judged.py",
+        "judged.csv",
+        "families.py",
+        "families.png",
     ],
 )
 def test_every_file_the_readme_names_is_there(name: str):

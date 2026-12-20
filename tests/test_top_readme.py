@@ -2,8 +2,8 @@
 so far, what it cost and its limits) comes from a committed file; outside the data's sub-section,
 the result so far says nothing but sentences the test holds word for word, each number and answer
 in them written from the committed files, its answers in their order, but for the camber study's
-sentence, held word for word alone; and the tables there are the ones ``table.py`` writes from
-them."""
+two sentences, held word for word alone; and the tables there are the ones ``table.py`` writes
+from them."""
 
 from __future__ import annotations
 
@@ -144,7 +144,9 @@ FIGURES = {
             "studies/surrogates/s2-fields.png",
         )
     ],
-    "### Camber lines it was not trained on": [],
+    "### Camber lines it was not trained on": [
+        ("Both models' errors, case by case, on each set and line", "studies/camber/families.png")
+    ],
     "### The data and its error bar": [
         (
             "The numerical uncertainty of drag and lift across the design space",
@@ -208,9 +210,9 @@ def answers() -> dict[str, list[str]]:
     the order it says it: the sentences that say how questions 1 to 4 were answered, that state
     the answers and the reading beside them and that show S2's fields, with each question's table
     and its marker lines where it stands, each held word for word, each number and answer in it
-    written from the committed results and checked against them; then the sentence that points to
-    the camber study, held word for word alone (its answer is that study's, by its own rule, in
-    ``studies/camber/results.md``)."""
+    written from the committed results and checked against them; then the camber study's two
+    sentences, the one that points to it and its figure's caption, held word for word alone (its
+    answer is that study's, by its own rule, in ``studies/camber/results.md``)."""
     found = results()
     table = table_script()
     number, names = table.number, dict(table.SURROGATES)
@@ -438,6 +440,10 @@ def answers() -> dict[str, list[str]]:
         " in lift and in drag, for the new model's lift error, though within the engineering"
         " tolerance on every case where the committed S0's is on none, is still bigger than the"
         " CFD's, and its drag error is not shown to be smaller than the committed S0's",
+        "Both models' errors, case by case, on the dataset's four judged sets and the study's four"
+        " lines; the new model's predictions of the judged sets were made after the study's answer"
+        " and are judged by no rule, as the probe that chose its inputs had seen those sets before"
+        " the rule",
     ]
     return {
         "## The result so far": opening,
@@ -765,6 +771,20 @@ def test_each_figure_of_the_results_is_under_the_heading_of_what_it_shows():
     assert figures(under(readme, "## The result so far")) == every
 
 
+def test_each_figure_stands_after_the_words_of_its_part():
+    """A figure follows the words that say what it shows: in each part of the results held to its
+    claims, every claim stands before the part's first figure."""
+    readme = (ROOT / "README.md").read_text()
+    said = answers()
+    parts = [(heading, text) for heading, text in held(readme) if figures(text)]
+    shown = [heading for heading, listed in FIGURES.items() if listed and heading not in EXEMPT]
+    assert [heading for heading, _ in parts] == shown
+    for heading, text in parts:
+        before = " ".join(text[: text.index("![")].replace("**", "").split())
+        _, missed = walk(before, said[heading])
+        assert missed == [], heading
+
+
 #: The results' sub-sections that state more than their claims: the data's, whose numbers are its
 #: claims and whose other sentences say how the data was made. The results' first paragraph and
 #: every other sub-section, one added later included, state nothing but their claims beside their
@@ -828,7 +848,7 @@ def unclaimed(readme: str) -> list[tuple[str, str]]:
 def test_the_results_state_nothing_but_their_claims_outside_the_data_s_sub_section():
     """What the results section says in its first paragraph and in every sub-section but the
     data's is each a claim the test holds word for word, each number and answer in it written
-    from the committed files but the camber study's sentence, held word for word alone (its
+    from the committed files but the camber study's two sentences, held word for word alone (its
     answer is that study's, by its own rule, in ``studies/camber/results.md``); and its
     sub-sections stand in their order, the data's last."""
     readme = (ROOT / "README.md").read_text()
