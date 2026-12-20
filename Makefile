@@ -1,5 +1,5 @@
 .PHONY: setup setup-ml test lint fmt typecheck ci gpu-check naca0012 palmo timing dataset-summary \
-	plots surrogates camber
+	plots surrogates camber demo
 
 setup:
 	uv sync
@@ -68,6 +68,11 @@ surrogates:
 # block of its README; before the run, the block alone, saying so.
 camber:
 	uv run python studies/camber/answer.py
+
+# The demo page's data (demo/data/) from committed files: S0-thin's kernels, scaling, gate,
+# training cases and band coverage, and every verified case (studies/demo/README.md).
+demo:
+	uv run python studies/demo/export.py
 
 # The figures of the studies (the plots group: matplotlib), from their committed results.
 plots:
