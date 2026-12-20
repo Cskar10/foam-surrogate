@@ -160,6 +160,15 @@ the two middle ones:
 
 ![The Transolver against the CFD on its median test case](studies/surrogates/s2-fields.png)
 
+### Camber lines it was not trained on
+
+A later study ([studies/camber](studies/camber/README.md)), by a rule pushed before its runs, fitted
+S0's recipe again with the camber line given in thin-airfoil terms and set it beside the committed
+S0 on four camber lines that no case had used: its answer is no in lift and in drag, for the new
+model's lift error, though within the engineering tolerance on every case where the committed S0's
+is on none, is still bigger than the CFD's, and its drag error is not shown to be smaller than the
+committed S0's.
+
 ### The data and its error bar
 
 Every case got its own grid study before any surrogate was trained. The dataset holds 790 cases: 760

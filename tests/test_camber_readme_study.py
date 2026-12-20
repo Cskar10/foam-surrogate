@@ -266,7 +266,16 @@ def test_the_run_s_numbers_are_the_dataset_s():
 
 @pytest.mark.parametrize(
     "name",
-    ["design.py", "fit_thin.py", "predict_design.py", "design.csv", "run.py", "answer.py"],
+    [
+        "design.py",
+        "fit_thin.py",
+        "predict_design.py",
+        "design.csv",
+        "run.py",
+        "answer.py",
+        "figure.py",
+        "lift.png",
+    ],
 )
 def test_every_file_the_readme_names_is_there(name: str):
     assert f"`{name}`" in text()

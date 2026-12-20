@@ -1,8 +1,9 @@
 """The top README's results: every number written in digits in its results sections (the result
 so far, what it cost and its limits) comes from a committed file; outside the data's sub-section,
 the result so far says nothing but sentences the test holds word for word, each number and answer
-in them written from the committed files, its answers in their order; and the tables there are
-the ones ``table.py`` writes from them."""
+in them written from the committed files, its answers in their order, but for the camber study's
+sentence, held word for word alone; and the tables there are the ones ``table.py`` writes from
+them."""
 
 from __future__ import annotations
 
@@ -143,6 +144,7 @@ FIGURES = {
             "studies/surrogates/s2-fields.png",
         )
     ],
+    "### Camber lines it was not trained on": [],
     "### The data and its error bar": [
         (
             "The numerical uncertainty of drag and lift across the design space",
@@ -205,8 +207,10 @@ def answers() -> dict[str, list[str]]:
     """What each part of the results held to its claims says (``held``), by its heading and in
     the order it says it: the sentences that say how questions 1 to 4 were answered, that state
     the answers and the reading beside them and that show S2's fields, with each question's table
-    and its marker lines where it stands. Each is held word for word, each number and answer in it
-    written from the committed results and checked against them."""
+    and its marker lines where it stands, each held word for word, each number and answer in it
+    written from the committed results and checked against them; then the sentence that points to
+    the camber study, held word for word alone (its answer is that study's, by its own rule, in
+    ``studies/camber/results.md``)."""
     found = results()
     table = table_script()
     number, names = table.number, dict(table.SURROGATES)
@@ -427,6 +431,14 @@ def answers() -> dict[str, list[str]]:
         " test case whose error in the pressure in the box around the section is the median of"
         f" the {fields}, the lower of the two middle ones",
     ]
+    camber = [
+        "A later study ([studies/camber](studies/camber/README.md)), by a rule pushed before its"
+        " runs, fitted S0's recipe again with the camber line given in thin-airfoil terms and set"
+        " it beside the committed S0 on four camber lines that no case had used: its answer is no"
+        " in lift and in drag, for the new model's lift error, though within the engineering"
+        " tolerance on every case where the committed S0's is on none, is still bigger than the"
+        " CFD's, and its drag error is not shown to be smaller than the committed S0's",
+    ]
     return {
         "## The result so far": opening,
         "### Is the surrogate's error bigger than the CFD's?": bigger,
@@ -435,6 +447,7 @@ def answers() -> dict[str, list[str]]:
         "### Does its optimum survive a re-run in CFD?": survives,
         "### A reading beside the answers": reading,
         "### S2's fields": flow,
+        "### Camber lines it was not trained on": camber,
     }
 
 
@@ -815,7 +828,9 @@ def unclaimed(readme: str) -> list[tuple[str, str]]:
 def test_the_results_state_nothing_but_their_claims_outside_the_data_s_sub_section():
     """What the results section says in its first paragraph and in every sub-section but the
     data's is each a claim the test holds word for word, each number and answer in it written
-    from the committed files, so that it states no answer unchecked there."""
+    from the committed files but the camber study's sentence, held word for word alone (its
+    answer is that study's, by its own rule, in ``studies/camber/results.md``); and its
+    sub-sections stand in their order, the data's last."""
     readme = (ROOT / "README.md").read_text()
     assert [heading for heading, _ in held(readme)] == [
         "## The result so far",
@@ -825,8 +840,11 @@ def test_the_results_state_nothing_but_their_claims_outside_the_data_s_sub_secti
         "### Does its optimum survive a re-run in CFD?",
         "### A reading beside the answers",
         "### S2's fields",
+        "### Camber lines it was not trained on",
     ]
     assert list(answers()) == [heading for heading, _ in held(readme)]
+    section = under(readme, "## The result so far")
+    assert re.findall(r"^### .*", section, flags=re.M) == [*list(answers())[1:], *EXEMPT]
     assert unclaimed(readme) == []
 
 

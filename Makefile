@@ -74,3 +74,4 @@ plots:
 	uv run --group plots python studies/naca0012/plot.py
 	uv run --group plots python studies/dataset/plot.py
 	uv run --group plots python studies/surrogates/headline.py
+	uv run --group plots python studies/camber/figure.py

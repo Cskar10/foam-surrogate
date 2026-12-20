@@ -1249,3 +1249,33 @@ rule, its README's text above "Files", is unchanged.
   reads the dataset's, so a value this file's rules refuse (a fine-grid drag that is not above
   zero) stops its count, as it stops this file's. It puts its text into the study's README below
   the rule.
+
+### 20 December 2026: the camber study's answer
+
+Set in `studies/camber/` once the camber study's run, from the pushed commit `5129343` with CI
+green, had solved the design's 32 cases on 19 December. It changes no section, grid, number, rule
+or answer of questions 1 to 4, and no committed fit, gate or prediction; the study's rule, its
+README's text above "Files", is unchanged.
+
+- **The run.** All 32 cases were solved from that commit, with no tracked file modified, each on its
+  own mean line as the design gives it, and none failed. 11 coarse and medium levels ran on, to
+  twice their caps, and the stop rule flags 10 of the 32. The run's manifest and summary were
+  checked against the rule apart from the code, before they were committed and again, more widely,
+  after: the files the run started from; the commit and the design on every row; every level's
+  record; every file of each level's set-up against the dataset's at the same level, byte for byte
+  but for the lines that carry the case's angle of attack and Reynolds number (the inflow velocity,
+  the viscosity, the turbulence variables and the lift and drag directions), each of those worked
+  out again from the case's; each mesh rebuilt from its section, its points to the bit and its
+  faces, owners, neighbours and boundary exactly; and each value against the forces it was read
+  from.
+- **The answer, by the rule:** no, in lift and in drag. In lift S0-thin's error is bigger than the
+  CFD's, though S0-thin is better than the committed S0 and every one of its 32 predictions is
+  within 0.01, where none of the committed S0's is. In drag neither model's error is bigger than
+  the CFD's, and no difference between them is shown. `studies/camber/results.md` gives every
+  number.
+- **Set after the result was read:** the study's figure (`figure.py`, `lift.png`) and the words
+  under its result, and the sentence on it in the top README. The rule names no figure. They change
+  no number, rule or answer.
+- The 230xx set is not judged again. Neither this entry nor the study's words under its result give
+  a number of S0-thin on a judged set; those words name two of the probe's readings on the 230xx
+  set, as seen before the rule.

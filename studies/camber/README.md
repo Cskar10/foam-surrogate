@@ -235,6 +235,9 @@ For each model and quantity, over all the cases, over each line and over the unf
 - `answer.py` works out the numbers by the rule from the run's manifest and both models'
   predictions. It writes `results.json` (every number) and `results.md` (the answer and its
   tables), and puts `results.md` under [The result](#the-result).
+- `figure.py` draws `lift.png`, the figure under [The result](#the-result), from the run's manifest
+  and both models' predictions as `answer.py` reads them, each number in it as `results.md` gives
+  it.
 
 ## The run
 
@@ -404,6 +407,25 @@ would make yes.
 
 <!-- results.md: end -->
 
+By the rule the answer is no, in lift and in drag. In lift every one of S0-thin's predictions is
+within the engineering tolerance, where none of the committed S0's is, and its mean |E| is less than
+a tenth of the committed S0's; but its error is still bigger than the CFD's, as the median of its
+|E|/U exceeds one: in lift the CFD's error bar is, at its median, less than a tenth of the
+tolerance. Before the rule was written, the probe's model had given two of these readings on the
+230xx set, every case's lift within the tolerance and the median of its |E|/U above one ([What was
+known when this was written](#what-was-known-when-this-was-written)). In drag neither model's error
+is bigger than the CFD's, and over all the cases no difference between them is shown; over the 240's
+and the 250's cases S0-thin is better, which describes those lines and answers nothing for them.
+
+Each case's lift error by both models against its angle of attack, line by line, with the CFD's
+error bar drawn in black over its marker on every case but the three that have none, a case the stop
+rule flags hollow and the engineering tolerance shaded; under each panel, the line's section
+(`figure.py`):
+
+![Each case's lift error by both models, line by line](lift.png)
+
 ## Changes after the rule
 
-None.
+- **The figure and the words under the result (20 December).** `figure.py`, the figure it draws and
+  the two paragraphs before it, under [The result](#the-result), were written after the result was
+  read; the rule names no figure. They change no number, rule or answer.
