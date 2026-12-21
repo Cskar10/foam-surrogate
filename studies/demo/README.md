@@ -2,7 +2,7 @@
 
 A static page (`demo/` at the repository's root) puts S0-thin on sliders: a section, its angle of
 attack and its Reynolds number in; lift and drag out, each with its spread, and their ratio L/D,
-beside the trust gate's flag and the nearest verified CFD case. This folder holds the script that
+beside the trust gate's verdict and the nearest verified CFD case. This folder holds the script that
 writes the page's data; the page is `demo/index.html`, and the model it runs `demo/model.js`. Its
 pressure panel comes later (the project's week 7).
 
@@ -51,12 +51,14 @@ dependency.
   150 and for the 230 line the 230xx set's 30, counted from S0-thin's predictions made after the
   fact; for the 210, 220, 240 and 250 the camber study's 8 cases of that line, as the study reports
   it beside its answer. Then L/D, the ratio of the two predictions, which has no band of its own.
-- **The trust gate**, on lift and on drag: whether it flags the prediction, its score
-  g = max(σ/σ_95, d/d_95) with both ratios, and the signal that set it, with d, the mean distance
-  to the 5 nearest training cases in S0-thin's scaled inputs. σ_95 and d_95 are the 95th
-  percentiles of σ and d over S0-thin's validation predictions within the engineering tolerance,
-  which all 50 are, in lift and in drag (`studies/camber/gate.json`). A ratio is shown to 3
-  decimals, or to as many more as it takes to order against 1 as the ratio does.
+- **The trust gate**, on lift and on drag: its verdict, a possible result where it flags the
+  prediction (σ or d past its threshold) and a trusted result where it does not, which is no
+  promise that the prediction is right; its score g = max(σ/σ_95, d/d_95) with both ratios, and
+  the signal that set it, with d, the mean distance to the 5 nearest training cases in S0-thin's
+  scaled inputs. σ_95 and d_95 are the 95th percentiles of σ and d over S0-thin's validation
+  predictions within the engineering tolerance, which all 50 are, in lift and in drag
+  (`studies/camber/gate.json`). A ratio is shown to 3 decimals, or to as many more as it takes to
+  order against 1 as the ratio does.
 - **The nearest verified case**: the nearest of the 834 (the dataset's 790, question 4's 12 re-run
   candidates and the camber study's 32) by the Euclidean distance in S0-thin's inputs scaled by
   the training cases' extremes, the space of d, the first in the export's order on a tie; its
@@ -112,12 +114,14 @@ dependency.
   manifest it was solved in, its U_num to two significant figures), each slider's range to the
   week's plan (and its step to any value) and the buttons' labels to the series and the lines,
   with the page's text outside its outputs the same at every design, each output under its words,
-  the numbers in those words each from where the page takes it, and the sentences that state the
-  camber study's answer and what the data are word for word. It is skipped where `node` or Chrome
-  is not found (the `CHROME` variable names a Chrome to use); Chrome runs with a temporary profile
-  the test removes and with its background fetches and component updates switched off, is closed
-  through its protocol, which on a run that finishes leaves none of its folders behind, and is
-  given 90 s to answer each command and the driver 600 s in all.
+  the numbers in those words each from where the page takes it, the sentences that state the
+  camber study's answer, what the data are and what the gate gives word for word in the text a
+  reader sees, and the paragraph that says what each of the gate's verdicts means, whole, as a
+  reader sees it at every design. It is skipped where `node` or Chrome is not found (the `CHROME`
+  variable names a Chrome to use); Chrome runs with a temporary profile the test removes and with
+  its background fetches and component updates switched off, is closed through its protocol,
+  which on a run that finishes leaves none of its folders behind, and is given 90 s to answer each
+  command and the driver 600 s in all.
 
 ## Why float64, and how close
 

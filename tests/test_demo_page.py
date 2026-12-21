@@ -142,6 +142,18 @@ SLIDERS = {
 }
 #: What a slider's readout adds where its value lies outside the training cases' range.
 BEYOND = "this value lies outside it"
+#: The gate's verdict as the page words it, by whether the gate flags the prediction.
+VERDICT = {True: "possible result", False: "trusted result"}
+#: The paragraph under the cards as a reader sees it, d's output as {d}: what each of the gate's
+#: verdicts means, word for word and nothing else.
+EXPLAINED = (
+    "d = {d}: the mean distance from this design to its 5 nearest training cases, in S0-thin's"
+    " inputs scaled by the training cases' extremes. The gate calls a prediction a"
+    f" {VERDICT[True]} when σ or d exceeds its threshold, and a {VERDICT[False]} when both are at"
+    " or below theirs. The thresholds are the 95th percentile of each over those of S0-thin's"
+    f" validation predictions that lie within the engineering tolerance. A {VERDICT[False]} is no"
+    f" promise that the prediction is right, and a {VERDICT[True]} can be right too."
+)
 #: The labels of the series' buttons.
 SERIES = {"4-digit": "NACA 4-digit", "5-digit": "NACA 5-digit"}
 #: How far, in pixels, an end of a slider's painted shading may lie from where its thumb's centre
@@ -245,13 +257,17 @@ class Controls(NamedTuple):
 
 class Page(NamedTuple):
     """What the page showed: each case with its outputs' text by name, its controls, its text
-    outside its outputs at each design, each slider's shading (its track's computed background,
-    the track's width, and the thumb's centre at the training range's low and high ends, in
-    pixels from the track's left end), and every error it reported."""
+    outside its outputs at each design and the paragraph under the cards as a reader saw it
+    there, its text as a reader saw it after the last design (its outputs by name), each slider's
+    shading (its track's computed background, the track's width, and the thumb's centre at the
+    training range's low and high ends, in pixels from the track's left end), and every error it
+    reported."""
 
     readings: list[tuple[Case, dict[str, str]]]
     controls: list[Controls]
     skeletons: list[str]
+    explained: list[str | None]
+    visible: str
     shading: dict[str, dict[str, Any]]
     errors: list[str]
 
@@ -328,6 +344,8 @@ def page() -> Page:
         [(case, reading["out"]) for case, reading in zip(found, readings, strict=True)],
         [Controls(reading["labels"], reading["sliders"]) for reading in readings],
         [reading["skeleton"] for reading in readings],
+        [reading["explained"] for reading in readings],
+        result["visible"],
         result["shading"],
         result["errors"],
     )
@@ -495,7 +513,7 @@ def test_the_page_shows_each_gate_s_flag_and_the_signal_that_set_it(page: Page):
             flagged = bool(gate.flags(sigma, distance)[0])
             by_sigma, by_d = float(sigma[0]) / gate.sigma, float(distance[0]) / gate.distance
             slack = {"sigma": by_sigma * SIGMA, "d": DISTANCE / gate.distance}
-            failures.text(case, out, f"{q}-flag", "flagged" if flagged else "not flagged")
+            failures.text(case, out, f"{q}-flag", VERDICT[flagged])
             failures.text(case, out, f"{q}-signal", "σ" if by_sigma >= by_d else "d")
             failures.ratio(case, out, f"{q}-sigma-ratio", by_sigma, slack["sigma"])
             failures.ratio(case, out, f"{q}-d-ratio", by_d, slack["d"])
@@ -849,26 +867,30 @@ def test_the_page_s_own_words_hold_the_numbers_they_should(page: Page):
 
 def said() -> list[str]:
     """The page's own sentences that state what the data are or a result, word for word, in the
-    page's order: the training cases' grids and numerical uncertainty, the design search's
-    candidates past the training range, the gate's thresholds, and the camber study's answer,
-    which its ``results.json`` gives over all 32 cases, in lift and in drag."""
+    page's order: the training cases' grids and numerical uncertainty, what the gate gives, the
+    design search's candidates past the training range, and the camber study's answer, which its
+    ``results.json`` gives over all 32 cases, in lift and in drag. What each of the gate's
+    verdicts means is held whole, as ``EXPLAINED``."""
     results: dict[str, Any] = json.loads((CAMBER / "results.json").read_text())
     answers = {results["answer"][q]["all"]["answer"] for q in ("Cl", "Cd")}
     assert len(answers) == 1, answers  # one word for both, as the page has it
     return [
         "each solved on three grids and assessed for numerical uncertainty",
+        f"its trust gate marks each as a {VERDICT[False]} or a {VERDICT[True]}",
         "every design question 4's search found, most of which lie past it in camber",
-        "the 95th percentile of each over those of S0-thin's validation predictions that lie"
-        " within the engineering tolerance",
         "Its one pre-registered result is the camber study's: by that study's rule,"
         f" {answers.pop()}, in lift and in drag.",
     ]
 
 
 def test_the_page_s_sentences_that_state_a_result_say_it_word_for_word(page: Page):
-    skeleton = page.skeletons[0]
+    shown = page.visible
     start = 0
     for words in said():
-        found = skeleton.find(words, start)
+        found = shown.find(words, start)
         assert found >= 0, f"not found after character {start}: {words!r}"
         start = found + len(words)
+
+
+def test_the_paragraph_under_the_cards_says_what_each_verdict_means_and_no_more(page: Page):
+    assert set(page.explained) == {EXPLAINED}

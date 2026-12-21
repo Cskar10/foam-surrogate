@@ -290,7 +290,7 @@ function update() {
     put(`${q}-where`, band.where);
     put(`${q}-when`, band.when);
     const gate = prediction.gate[q];
-    put(`${q}-flag`, gate.flagged ? "flagged" : "not flagged");
+    put(`${q}-flag`, gate.flagged ? "possible result" : "trusted result");
     put(`${q}-sigma-ratio`, againstOne(gate.sigma));
     put(`${q}-d-ratio`, againstOne(gate.d));
     put(`${q}-g`, againstOne(gate.score));

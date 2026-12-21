@@ -7,11 +7,13 @@
 // For each design it sets the page's controls as a reader would, by their values and the events a
 // slider or a button fires, then reads back the text of every shown element that holds an output
 // ([data-out]), the value and the label of each button chosen, each shown slider's range and its
-// marks of the training range, and the page's text with each output's text replaced by its name
-// (its skeleton). Then, once, each slider's shading as Chrome paints it and where its thumb stands
-// at each end of the training range. It prints one JSON object: the readings in the designs'
-// order, the shading and every error the page reported. It exits 1 on a failure of its own,
-// Chrome's included, and gives Chrome no more than REPLY_MS to answer each command.
+// marks of the training range, the page's text with each output's text replaced by its name
+// (its skeleton), and the paragraph under the cards as a reader sees it. Then, once, the page's
+// text as a reader sees it, and each slider's shading as Chrome paints it and where its thumb
+// stands at each end of the training range. It prints one JSON object: the readings in the
+// designs' order, that text, the shading and every error the page reported. It exits 1 on a
+// failure of its own, Chrome's included, and gives Chrome no more than REPLY_MS to answer each
+// command.
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 
@@ -151,7 +153,39 @@ function drive(design) {
     element.textContent = `{${element.dataset.out}}`;
   }
   for (const element of skeleton.querySelectorAll("script, style")) element.remove();
-  return { out, labels, sliders, skeleton: skeleton.textContent.replace(/\s+/g, " ").trim() };
+  // The paragraph under the cards as a reader sees it, its hidden parts left out, d as {d}; null
+  // where the paragraph itself is not shown (innerText would then give its hidden text too).
+  const paragraph = document.querySelector("p.distance");
+  let explained = null;
+  if (paragraph?.checkVisibility()) {
+    const d = paragraph.querySelector('[data-out="d"]');
+    const value = d?.textContent;
+    if (d) d.textContent = "{d}";
+    explained = paragraph.innerText.replace(/\s+/g, " ").trim();
+    if (d) d.textContent = value;
+  }
+  return {
+    out,
+    labels,
+    sliders,
+    skeleton: skeleton.textContent.replace(/\s+/g, " ").trim(),
+    explained,
+  };
+}
+
+/**
+ * The page's text as a reader sees it, its hidden elements left out and each output's text
+ * replaced by {its name} (run in the page).
+ */
+function seen() {
+  const outputs = [...document.querySelectorAll("[data-out]")];
+  const values = outputs.map((element) => element.textContent);
+  for (const element of outputs) element.textContent = `{${element.dataset.out}}`;
+  const text = document.body.innerText.replace(/\s+/g, " ").trim();
+  outputs.forEach((element, k) => {
+    element.textContent = values[k];
+  });
+  return text;
 }
 
 /** Shows a 4-digit section's controls, as a reader would choose them (run in the page). */
@@ -278,8 +312,9 @@ async function main() {
   for (const design of designs) {
     readings.push(await evaluate(`(${drive})(${JSON.stringify(design)})`));
   }
+  const visible = await evaluate(`(${seen})()`);
   const shaded = await shading(page, evaluate);
-  process.stdout.write(JSON.stringify({ readings, shading: shaded, errors }));
+  process.stdout.write(JSON.stringify({ readings, visible, shading: shaded, errors }));
 }
 
 try {

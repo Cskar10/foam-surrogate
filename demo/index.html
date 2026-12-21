@@ -20,9 +20,9 @@
         A Gaussian process fitted to <span data-out="train-count"></span> verified RANS cases of
         NACA 4-digit sections, each solved on three grids and assessed for numerical uncertainty,
         runs in your browser. Set a section, its angle of attack and its Reynolds number: it
-        predicts lift and drag, each with its band S ± 1.96σ, its trust gate says whether to
-        believe them, and the nearest of the <span data-out="case-count"></span> verified cases is
-        shown beside them.
+        predicts lift and drag, each with its band S ± 1.96σ, its trust gate marks each as a
+        trusted result or a possible result, and the nearest of the
+        <span data-out="case-count"></span> verified cases is shown beside them.
       </p>
       <p class="status" role="status">Loading S0-thin and the verified cases…</p>
     </header>
@@ -171,8 +171,11 @@
         <p class="distance">
           d = <span data-out="d"></span>: the mean distance from this design to its 5 nearest
           training cases, in S0-thin's inputs scaled by the training cases' extremes. The gate
-          flags a prediction when σ or d passes its threshold: the 95th percentile of each over
-          those of S0-thin's validation predictions that lie within the engineering tolerance.
+          calls a prediction a possible result when σ or d exceeds its threshold, and a trusted
+          result when both are at or below theirs. The thresholds are the 95th percentile of each
+          over those of S0-thin's validation predictions that lie within the engineering
+          tolerance. A trusted result is no promise that the prediction is right, and a possible
+          result can be right too.
         </p>
 
         <h2>The nearest verified case</h2>
