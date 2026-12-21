@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>foam-surrogate: S0-thin on sliders</title>
+    <meta
+      name="description"
+      content="A Gaussian process fitted to verified RANS cases of NACA sections, in your browser."
+    />
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <p class="kicker"><a href="https://github.com/Cskar10/foam-surrogate">foam-surrogate</a></p>
+      <h1>S0-thin on sliders</h1>
+      <p class="lede">
+        A Gaussian process fitted to <span data-out="train-count"></span> verified RANS cases of
+        NACA 4-digit sections, each solved on three grids and assessed for numerical uncertainty,
+        runs in your browser. Set a section, its angle of attack and its Reynolds number: it
+        predicts lift and drag, each with its band S ± 1.96σ, its trust gate says whether to
+        believe them, and the nearest of the <span data-out="case-count"></span> verified cases is
+        shown beside them.
+      </p>
+      <p class="status" role="status">Loading S0-thin and the verified cases…</p>
+    </header>
+
+    <main>
+      <section class="controls" aria-labelledby="controls-title">
+        <h2 id="controls-title">The section and the flow</h2>
+        <fieldset class="choice">
+          <legend>Series</legend>
+          <label><input type="radio" name="family" value="4-digit" checked /> NACA 4-digit</label>
+          <label><input type="radio" name="family" value="5-digit" /> NACA 5-digit</label>
+        </fieldset>
+        <fieldset class="choice" data-family="5-digit" hidden>
+          <legend>Mean line</legend>
+          <label><input type="radio" name="line" value="210" /> 210</label>
+          <label><input type="radio" name="line" value="220" /> 220</label>
+          <label><input type="radio" name="line" value="230" checked /> 230</label>
+          <label><input type="radio" name="line" value="240" /> 240</label>
+          <label><input type="radio" name="line" value="250" /> 250</label>
+        </fieldset>
+        <div class="slider" data-family="4-digit">
+          <label for="m">Maximum camber, m</label>
+          <output for="m"><span data-out="m"></span>%</output>
+          <input id="m" type="range" min="0" max="0.08" step="any" value="0.02" />
+          <p class="trained">
+            Trained on <span data-out="m-lo"></span>% to
+            <span data-out="m-hi"></span>%<span class="beyond" hidden
+              >; <strong data-out="m-beyond"></strong></span
+            >
+          </p>
+        </div>
+        <div class="slider" data-family="4-digit">
+          <label for="p">Its position, p</label>
+          <output for="p"><span data-out="p"></span> of the chord</output>
+          <input id="p" type="range" min="0.2" max="0.6" step="any" value="0.4" />
+          <p class="trained">
+            Trained on <span data-out="p-lo"></span> to
+            <span data-out="p-hi"></span><span class="beyond" hidden
+              >; <strong data-out="p-beyond"></strong></span
+            >
+          </p>
+        </div>
+        <div class="slider">
+          <label for="t">Thickness, t</label>
+          <output for="t"><span data-out="t"></span>%</output>
+          <input id="t" type="range" min="0.08" max="0.24" step="any" value="0.12" />
+          <p class="trained">
+            Trained on <span data-out="t-lo"></span>% to
+            <span data-out="t-hi"></span>%<span class="beyond" hidden
+              >; <strong data-out="t-beyond"></strong></span
+            >
+          </p>
+        </div>
+        <div class="slider">
+          <label for="alpha">Angle of attack, α</label>
+          <output for="alpha"><span data-out="alpha"></span>°</output>
+          <input id="alpha" type="range" min="-4" max="14" step="any" value="4" />
+          <p class="trained">
+            Trained on <span data-out="alpha-lo"></span>° to
+            <span data-out="alpha-hi"></span>°<span class="beyond" hidden
+              >; <strong data-out="alpha-beyond"></strong></span
+            >
+          </p>
+        </div>
+        <div class="slider">
+          <label for="re">Reynolds number, Re</label>
+          <output for="re"><span data-out="re"></span> million</output>
+          <input id="re" type="range" min="2000000" max="6000000" step="any" value="4000000" />
+          <p class="trained">
+            Trained on <span data-out="re-lo"></span> to
+            <span data-out="re-hi"></span> million<span class="beyond" hidden
+              >; <strong data-out="re-beyond"></strong></span
+            >
+          </p>
+        </div>
+        <p class="note">
+          The shaded stretch of each slider is the training cases' range. The sliders reach past
+          it to take in the dataset's out-of-range sets (thicker sections, higher angles of attack)
+          and every design question 4's search found, most of which lie past it in camber; S0-thin
+          was not trained there. A 5-digit section is outside the family it was trained on
+          altogether.
+        </p>
+      </section>
+
+      <section class="results" aria-labelledby="results-title">
+        <h2 id="results-title">S0-thin's prediction</h2>
+        <figure class="drawing">
+          <svg viewBox="-0.05 -0.23 1.1 0.46" role="img" aria-labelledby="drawing-caption">
+            <path class="outline" />
+            <line class="chord" />
+            <path class="mean-line" />
+            <line class="flow" x1="-0.04" y1="0.2" x2="0.12" y2="0.2" />
+            <path class="flow-head" d="M 0.12 0.2 l -0.025 -0.01 v 0.02 z" />
+            <text class="flow" x="-0.04" y="0.185">flow</text>
+          </svg>
+          <figcaption id="drawing-caption">
+            The section at its angle of attack, drawn from the formulas its CFD grids are built
+            from: the 4-digit thickness, closed at the trailing edge as NASA's Turbulence Modeling
+            Resource closes it, laid at right angles to the mean line (dashed).
+          </figcaption>
+        </figure>
+
+        <div class="quantities">
+          <article class="quantity" data-quantity="Cl">
+            <h3>Lift, C<sub>l</sub></h3>
+            <p class="value">
+              <span data-out="Cl"></span>
+              <span class="band">± <span data-out="Cl-band"></span></span>
+            </p>
+            <p class="coverage">
+              The band S ± 1.96σ held the CFD's lift at <span data-out="Cl-held"></span> of
+              <span data-out="Cl-cases"></span> cases (<span data-out="Cl-where"></span>;
+              <span data-out="Cl-when"></span>).
+            </p>
+            <p class="gate">
+              Trust gate: <strong data-out="Cl-flag"></strong>. g = max(σ/σ<sub>95</sub>,
+              d/d<sub>95</sub>) = max(<span data-out="Cl-sigma-ratio"></span>,
+              <span data-out="Cl-d-ratio"></span>) = <span data-out="Cl-g"></span>, set by
+              <span data-out="Cl-signal"></span>.
+            </p>
+          </article>
+          <article class="quantity" data-quantity="Cd">
+            <h3>Drag, C<sub>d</sub></h3>
+            <p class="value">
+              <span data-out="Cd"></span>
+              <span class="band">± <span data-out="Cd-band"></span></span>
+            </p>
+            <p class="coverage">
+              The band S ± 1.96σ held the CFD's drag at <span data-out="Cd-held"></span> of
+              <span data-out="Cd-cases"></span> cases (<span data-out="Cd-where"></span>;
+              <span data-out="Cd-when"></span>).
+            </p>
+            <p class="gate">
+              Trust gate: <strong data-out="Cd-flag"></strong>. g = max(σ/σ<sub>95</sub>,
+              d/d<sub>95</sub>) = max(<span data-out="Cd-sigma-ratio"></span>,
+              <span data-out="Cd-d-ratio"></span>) = <span data-out="Cd-g"></span>, set by
+              <span data-out="Cd-signal"></span>.
+            </p>
+          </article>
+          <article class="quantity ratio">
+            <h3>Lift to drag, L/D</h3>
+            <p class="value"><span data-out="ld"></span></p>
+            <p class="coverage">The ratio of the two predictions; it has no band of its own.</p>
+          </article>
+        </div>
+        <p class="distance">
+          d = <span data-out="d"></span>: the mean distance from this design to its 5 nearest
+          training cases, in S0-thin's inputs scaled by the training cases' extremes. The gate
+          flags a prediction when σ or d passes its threshold: the 95th percentile of each over
+          those of S0-thin's validation predictions that lie within the engineering tolerance.
+        </p>
+
+        <h2>The nearest verified case</h2>
+        <div class="nearest">
+          <p>
+            <strong data-out="near-name"></strong> (<span data-out="near-set"></span> set),
+            <span data-out="near-distance"></span> from this design in the same scaled inputs.
+          </p>
+          <p>
+            Section: <span data-out="near-family"></span
+            ><span class="near-four-digit">, m <span data-out="near-m"></span>%, p
+              <span data-out="near-p"></span></span
+            >, t <span data-out="near-t"></span>%; α <span data-out="near-alpha"></span>°, Re
+            <span data-out="near-re"></span> million.
+          </p>
+          <p>
+            CFD on the fine grid: C<sub>l</sub> <span data-out="near-Cl"></span
+            ><span class="u-num" data-quantity="Cl"> ± <span data-out="near-Cl-unum"></span></span
+            ><span class="no-u-num" data-quantity="Cl"> (no U<sub>num</sub>)</span>, C<sub>d</sub>
+            <span data-out="near-Cd"></span
+            ><span class="u-num" data-quantity="Cd"> ± <span data-out="near-Cd-unum"></span></span
+            ><span class="no-u-num" data-quantity="Cd"> (no U<sub>num</sub>)</span>; ±
+            U<sub>num</sub>, the numerical uncertainty from its three grids.
+          </p>
+          <p>
+            Stop rule: <strong data-out="near-flag"></strong
+            ><span class="near-reason"> (<span data-out="near-reason"></span>)</span>.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <p>
+        <strong>What this page is.</strong> S0-thin runs here as committed: the camber study's
+        Gaussian process, fitted to the training cases and gated as that study gated it, rebuilt in
+        JavaScript's double precision from the repository's files. Its one pre-registered result is
+        the camber study's: by that study's rule, no, in lift and in drag. Its predictions of the
+        dataset's judged sets were made after that answer, so they answer nothing; the band counts
+        marked "predicted after the fact" come from them. The page answers nothing new: every
+        number on it is read from the repository's committed files or worked out from them.
+      </p>
+      <p>
+        The nearest verified case is the nearest of all the verified cases (the dataset's, the
+        design search's re-run candidates and the camber study's) in S0-thin's scaled inputs, the
+        space of d. A case flagged by the dataset's stop rule is marked, with its reason: its lift
+        or drag still missed the rule on a grid level, or has no numerical uncertainty.
+      </p>
+      <p>
+        <a href="https://github.com/Cskar10/foam-surrogate">The repository</a>, its
+        <a href="https://github.com/Cskar10/foam-surrogate/blob/main/prereg.md"
+          >pre-registration</a
+        >
+        and
+        <a href="https://github.com/Cskar10/foam-surrogate/tree/main/studies/camber"
+          >the camber study</a
+        >.
+      </p>
+    </footer>
+  </body>
+</html>

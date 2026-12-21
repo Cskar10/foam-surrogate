@@ -1,0 +1,335 @@
+/**
+ * The demo page: S0-thin on sliders (studies/demo/README.md). It loads the export's two files,
+ * rebuilds S0-thin from them (model.js), and on every change of a control shows S0-thin's
+ * prediction of the design the controls give.
+ */
+
+import { euclidean, inputs, records, S0Thin } from "./model.js";
+import { outline } from "./section.js";
+
+/** The page's minus sign. */
+const MINUS = "\u2212";
+/** The band's half width in spreads: S +- 1.96 sigma (judge.COVERAGE_WIDTH). */
+const BAND = 1.96;
+/**
+ * The decimals each kind of number is shown to, and the factor from the model's value to the one
+ * shown: a share in per cent, a Reynolds number in millions.
+ */
+const FIGURES = {
+  m: [2, 100],
+  p: [3, 1],
+  t: [2, 100],
+  alpha: [2, 1],
+  re: [2, 1e-6],
+  Cl: [4, 1],
+  Cd: [6, 1],
+  ld: [1, 1],
+  d: [3, 1],
+};
+
+/** A number to so many decimals, with the page's minus sign and none on a zero. */
+function fixed(value, decimals) {
+  const text = value.toFixed(decimals);
+  return (Number(text) === 0 ? text.replace("-", "") : text).replace("-", MINUS);
+}
+
+/** A number as the page shows numbers of its kind (FIGURES). */
+function shown(kind, value) {
+  const [decimals, factor] = FIGURES[kind];
+  return fixed(value * factor, decimals);
+}
+
+/**
+ * A ratio to a threshold, to 3 decimals, or as many more as it takes for the figure shown to
+ * order against 1 as the ratio does: a gate flags at a score above 1, and 1.0004 is not "1.000".
+ */
+function againstOne(value) {
+  for (let decimals = 3; decimals < 17; decimals++) {
+    const text = fixed(value, decimals);
+    if (Math.sign(Number(text) - 1) === Math.sign(value - 1)) return text;
+  }
+  return fixed(value, 17);
+}
+
+/**
+ * An uncertainty to two significant figures, without an exponent: shown to its coefficient's
+ * decimals, the smallest U_num of all (6.8e-7 in lift) would read as zero.
+ */
+function significant(value) {
+  if (value === 0) return "0";
+  return fixed(value, Math.max(0, 1 - Math.floor(Math.log10(Math.abs(value)))));
+}
+
+const outputs = Object.fromEntries(
+  [...document.querySelectorAll("[data-out]")].map((element) => [element.dataset.out, element]),
+);
+
+function put(key, text) {
+  outputs[key].textContent = text;
+}
+
+/** The value of the radio button chosen in a group. */
+function chosen(name) {
+  return document.querySelector(`input[name="${name}"]:checked`).value;
+}
+
+function slider(id) {
+  return Number(document.getElementById(id).value);
+}
+
+/** Each slider's id, also the kind of number it shows (FIGURES), and the export's column of it. */
+const SLIDERS = [
+  ["m", "m"],
+  ["p", "p"],
+  ["t", "t"],
+  ["alpha", "alpha_deg"],
+  ["re", "reynolds"],
+];
+
+/** What a slider's readout adds when its value lies outside the training cases' range. */
+const BEYOND = "this value lies outside it";
+
+/**
+ * Marks on each slider the range of the training cases, from their least value to their
+ * greatest (showControls shows both). The shaded stretch of its track runs between the two as
+ * shares of the slider's range (the stylesheet lays them along the thumb's travel).
+ */
+function markTraining(train) {
+  for (const [id, column] of SLIDERS) {
+    const values = train.map((row) => row[column]);
+    const low = Math.min(...values);
+    const high = Math.max(...values);
+    const input = document.getElementById(id);
+    const min = Number(input.min);
+    const span = Number(input.max) - min;
+    input.style.setProperty("--trained-from", String((low - min) / span));
+    input.style.setProperty("--trained-to", String((high - min) / span));
+    input.dataset.low = low;
+    input.dataset.high = high;
+  }
+}
+
+/**
+ * A slider's value and its training range's ends as the page shows them, each to its kind's
+ * decimals (FIGURES); where the value lies past an end and the two would read the same, both to
+ * as many more as it takes to read apart: a camber of 0 beside a least value of 0.0026% reads
+ * 0.000% against 0.003%, not 0.00% against 0.00%.
+ */
+function readouts(id, value, low, high) {
+  const [decimals, factor] = FIGURES[id];
+  const past = value < low ? "lo" : value > high ? "hi" : null;
+  const end = past === "lo" ? low : high;
+  let places = decimals;
+  while (past && places < 17 && fixed(value * factor, places) === fixed(end * factor, places)) {
+    places += 1;
+  }
+  const at = (key) => (past === key ? places : decimals);
+  return {
+    value: fixed(value * factor, places),
+    lo: fixed(low * factor, at("lo")),
+    hi: fixed(high * factor, at("hi")),
+  };
+}
+
+/**
+ * Shows each slider's value and its training range's ends, and says so where the value lies
+ * outside that range.
+ */
+function showControls() {
+  const family = chosen("family");
+  for (const element of document.querySelectorAll("[data-family]")) {
+    element.hidden = element.dataset.family !== family;
+  }
+  for (const [id] of SLIDERS) {
+    const input = document.getElementById(id);
+    const value = Number(input.value);
+    const low = Number(input.dataset.low);
+    const high = Number(input.dataset.high);
+    const texts = readouts(id, value, low, high);
+    put(id, texts.value);
+    put(`${id}-lo`, texts.lo);
+    put(`${id}-hi`, texts.hi);
+    const outside = value < low || value > high;
+    const slider = input.closest(".slider");
+    slider.classList.toggle("outside", outside);
+    slider.querySelector(".beyond").hidden = !outside;
+    put(`${id}-beyond`, outside ? BEYOND : "");
+  }
+}
+
+/** The design the controls give, as model.js takes it. */
+function design() {
+  const common = { t: slider("t"), alpha_deg: slider("alpha"), reynolds: slider("re") };
+  if (chosen("family") === "4-digit") {
+    return { family: "4-digit", m: slider("m"), p: slider("p"), ...common };
+  }
+  return { family: `${chosen("line")}xx`, m: null, p: null, ...common };
+}
+
+let model;
+let coverage;
+let verified;
+
+/**
+ * The verified case nearest a design's scaled inputs, by the Euclidean distance in S0-thin's
+ * inputs scaled by the training cases' extremes (the space of d), the first in the export's order
+ * on a tie; with that distance.
+ */
+function nearest(x) {
+  let best = 0;
+  let distance = Infinity;
+  for (let k = 0; k < verified.length; k++) {
+    const apart = euclidean(x, verified[k].x);
+    if (apart < distance) {
+      best = k;
+      distance = apart;
+    }
+  }
+  return { found: verified[best].row, distance };
+}
+
+/** Shows or hides each element a selector finds. */
+function reveal(selector, visible) {
+  for (const element of document.querySelectorAll(selector)) element.hidden = !visible;
+}
+
+function showNearest(x) {
+  const { found, distance } = nearest(x);
+  put("near-name", found.name);
+  put("near-set", found.set);
+  put("near-family", found.family);
+  const fourDigit = found.family === "4-digit";
+  reveal(".near-four-digit", fourDigit);
+  put("near-m", fourDigit ? shown("m", found.m) : "");
+  put("near-p", fourDigit ? shown("p", found.p) : "");
+  put("near-t", shown("t", found.t));
+  put("near-alpha", shown("alpha", found.alpha_deg));
+  put("near-re", shown("re", found.reynolds));
+  for (const q of ["Cl", "Cd"]) {
+    const uncertainty = found[`${q}_u_num`];
+    put(`near-${q}`, shown(q, found[`${q}_fine`]));
+    put(`near-${q}-unum`, uncertainty === null ? "" : significant(uncertainty));
+    reveal(`.u-num[data-quantity="${q}"]`, uncertainty !== null);
+    reveal(`.no-u-num[data-quantity="${q}"]`, uncertainty === null);
+  }
+  put("near-flag", found.flagged ? "flagged" : "not flagged");
+  put("near-reason", found.flagged ? found.flag_reason : "");
+  reveal(".near-reason", found.flagged);
+  put("near-distance", shown("d", distance));
+}
+
+/**
+ * Where the band's coverage shown for a design's family was counted, and when: for a 4-digit
+ * section the test set's and for the 230 line the 230xx set's, from S0-thin's predictions of the
+ * judged sets after the fact; for the camber study's lines, as that study reports it beside its
+ * answer. Each with its counts by quantity.
+ */
+function coverageOf(family) {
+  const { after_the_fact: after, camber_study: lines } = coverage;
+  if (family === "4-digit") {
+    return { where: "the test set", when: "predicted after the fact", held: after.test };
+  }
+  if (family === "230xx") {
+    return { where: "the 230xx set", when: "predicted after the fact", held: after["230xx"] };
+  }
+  const line = family.slice(0, 3);
+  return {
+    where: `the camber study's ${family} cases`,
+    when: "reported beside its answer",
+    held: lines[line],
+  };
+}
+
+/**
+ * A point of the section in the drawing at its angle of attack: turned nose up by alpha (in
+ * radians) about the quarter chord, the flow from the left, and y downward as the SVG has it.
+ */
+function turned([x, y], alpha) {
+  const cos = Math.cos(alpha);
+  const sin = Math.sin(alpha);
+  return [0.25 + (x - 0.25) * cos + y * sin, (x - 0.25) * sin - y * cos];
+}
+
+function path(points, closed) {
+  const steps = points.map(([x, y], k) => `${k ? "L" : "M"} ${x.toFixed(5)} ${y.toFixed(5)}`);
+  return `${steps.join(" ")}${closed ? " Z" : ""}`;
+}
+
+/** Draws the design's section, its mean line and its chord, at its angle of attack. */
+function draw(shape) {
+  const alpha = (shape.alpha_deg * Math.PI) / 180;
+  const { upper, lower, line } = outline(shape);
+  const around = [...upper.slice().reverse(), ...lower.slice(1)];
+  const svg = document.querySelector(".drawing svg");
+  const outlined = path(around.map((p) => turned(p, alpha)), true);
+  svg.querySelector(".outline").setAttribute("d", outlined);
+  svg.querySelector(".mean-line").setAttribute("d", path(line.map((p) => turned(p, alpha))));
+  const chord = svg.querySelector(".chord");
+  const [lead, trail] = [turned([0, 0], alpha), turned([1, 0], alpha)];
+  for (const [name, value] of [
+    ["x1", lead[0]],
+    ["y1", lead[1]],
+    ["x2", trail[0]],
+    ["y2", trail[1]],
+  ]) {
+    chord.setAttribute(name, value.toFixed(5));
+  }
+}
+
+function update() {
+  showControls();
+  const shape = design();
+  draw(shape);
+  const prediction = model.predict(shape);
+  const band = coverageOf(shape.family);
+  for (const q of ["Cl", "Cd"]) {
+    put(q, shown(q, prediction[q].mean));
+    put(`${q}-band`, shown(q, BAND * prediction[q].sigma));
+    put(`${q}-held`, String(band.held[q].count));
+    put(`${q}-cases`, String(band.held[q].cases));
+    put(`${q}-where`, band.where);
+    put(`${q}-when`, band.when);
+    const gate = prediction.gate[q];
+    put(`${q}-flag`, gate.flagged ? "flagged" : "not flagged");
+    put(`${q}-sigma-ratio`, againstOne(gate.sigma));
+    put(`${q}-d-ratio`, againstOne(gate.d));
+    put(`${q}-g`, againstOne(gate.score));
+    put(`${q}-signal`, gate.sigma >= gate.d ? "σ" : "d");
+    document.querySelector(`.quantity[data-quantity="${q}"]`).classList.toggle(
+      "flagged",
+      gate.flagged,
+    );
+  }
+  put("ld", shown("ld", prediction.liftToDrag));
+  put("d", shown("d", prediction.d));
+  showNearest(model.scaled(inputs(shape)));
+}
+
+async function load(path) {
+  const response = await fetch(path);
+  if (!response.ok) throw new Error(`${path}: ${response.status} ${response.statusText}`);
+  return response.json();
+}
+
+async function start() {
+  const [data, cases] = await Promise.all([load("data/s0-thin.json"), load("data/cases.json")]);
+  model = new S0Thin(data);
+  coverage = data.coverage;
+  verified = records(cases).map((row) => ({ row, x: model.scaled(inputs(row)) }));
+  const train = records(data.train);
+  put("train-count", String(train.length));
+  put("case-count", String(verified.length));
+  markTraining(train);
+  const controls = document.querySelector(".controls");
+  controls.addEventListener("input", update);
+  controls.addEventListener("change", update);
+  update();
+  document.querySelector(".status").hidden = true;
+  document.documentElement.dataset.state = "ready";
+}
+
+start().catch((error) => {
+  document.querySelector(".status").textContent = `The page could not start: ${error.message}`;
+  document.documentElement.dataset.state = "error";
+  console.error(error);
+});

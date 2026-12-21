@@ -128,11 +128,11 @@ export function inputs(design) {
 }
 
 /** A table of the export ({ columns, rows }) as one object a row. */
-function records(table) {
+export function records(table) {
   return table.rows.map((row) => Object.fromEntries(table.columns.map((c, k) => [c, row[k]])));
 }
 
-function euclidean(a, b) {
+export function euclidean(a, b) {
   let sum = 0;
   for (let k = 0; k < a.length; k++) sum += (a[k] - b[k]) ** 2;
   return Math.sqrt(sum);

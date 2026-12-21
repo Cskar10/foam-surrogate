@@ -1,10 +1,10 @@
-# The demo page: its model and data
+# The demo page
 
 A static page (`demo/` at the repository's root) puts S0-thin on sliders: a section, its angle of
 attack and its Reynolds number in; lift and drag out, each with its spread, and their ratio L/D,
 beside the trust gate's flag and the nearest verified CFD case. This folder holds the script that
-writes the page's data; the model the page runs is `demo/model.js`. The page itself, its section
-drawing and its pressure panel come later (the project's week 7).
+writes the page's data; the page is `demo/index.html`, and the model it runs `demo/model.js`. Its
+pressure panel comes later (the project's week 7).
 
 ## What the page runs, and what it does not answer
 
@@ -22,6 +22,60 @@ The page answers nothing new. Every number it shows comes from a committed file;
 S0-thin as committed, fitted to the 500 training cases and gated as the camber study gated it; and
 no file under `studies/surrogates/` or `studies/camber/` changes for it. Neither S0 nor S1 is on
 the page.
+
+## The page
+
+From a clean clone:
+
+    make demo                                   # the page's data, from the commit HEAD names
+    python3 -m http.server --directory demo 8000
+
+then open <http://localhost:8000>. `make demo` (which needs uv, as the repository's other
+commands do) writes the committed `demo/data/` again, byte for byte, so a clone can also serve
+`demo/` at once; the page needs a server because it loads its data with `fetch` and is an ES
+module, which browsers refuse to load from a `file://` address. There is no build step and no
+dependency.
+
+- **The controls.** A 4-digit section's maximum camber m (0 to 8% of the chord), its position p
+  (0.2 to 0.6) and its thickness t (8% to 24%), or one of the 5-digit simple mean lines, the 210
+  to the 250, and its thickness; the angle of attack α (−4° to 14°) and the Reynolds number (2 to
+  6 million). The shaded stretch of each slider is the training cases' range, from the least
+  value among them to the greatest, laid along the thumb's travel, and beside a value outside it
+  the page says so; where the value and the range's end it lies past would read the same, both
+  are shown to as many more decimals as it takes to read apart. The sliders reach past that range
+  to take in the dataset's out-of-range sets (thicker sections, higher angles of attack) and all
+  12 designs question 4's search found, 10 of which lie past it in camber (one of those also in
+  α); every verified case lies inside the sliders.
+- **S0-thin's prediction.** Lift and drag, each with its band S ± 1.96σ and how many cases that
+  band held the CFD's value on, for the section's family: for a 4-digit section the test set's
+  150 and for the 230 line the 230xx set's 30, counted from S0-thin's predictions made after the
+  fact; for the 210, 220, 240 and 250 the camber study's 8 cases of that line, as the study reports
+  it beside its answer. Then L/D, the ratio of the two predictions, which has no band of its own.
+- **The trust gate**, on lift and on drag: whether it flags the prediction, its score
+  g = max(σ/σ_95, d/d_95) with both ratios, and the signal that set it, with d, the mean distance
+  to the 5 nearest training cases in S0-thin's scaled inputs. σ_95 and d_95 are the 95th
+  percentiles of σ and d over S0-thin's validation predictions within the engineering tolerance,
+  which all 50 are, in lift and in drag (`studies/camber/gate.json`). A ratio is shown to 3
+  decimals, or to as many more as it takes to order against 1 as the ratio does.
+- **The nearest verified case**: the nearest of the 834 (the dataset's 790, question 4's 12 re-run
+  candidates and the camber study's 32) by the Euclidean distance in S0-thin's inputs scaled by
+  the training cases' extremes, the space of d, the first in the export's order on a tie; its
+  name, set and design, its fine Cl and Cd with U_num (to two significant figures: some are under
+  1e-5), and whether the dataset's stop rule flagged it, and why. At a design that was solved (a
+  judged case, a candidate) that case is its own nearest, at distance 0. Away from the cases it is
+  not tested; checked once, outside the tests, on 21 December 2026, the page's nearest case (its
+  name, set, series, t, α, fine Cl and Cd, and distance) agreed with one worked out apart from it,
+  from `thin_airfoil`'s inputs of the 834 cases in their manifests, at 415 designs: 400 drawn at
+  random across the sliders' box and 15 at its ends, m = 0 among them. Measured so, a 5-digit
+  section's nearest is most often a 4-digit case: of 2,000 designs drawn at random across the
+  sliders' box, half of them 4-digit and a tenth on each 5-digit line, the nearest of a 5-digit
+  one was a 4-digit case for 771 of the 983 and a case of its own line for 48.
+- **The section**, drawn at its angle of attack by `demo/section.js`, a port of
+  `foam_surrogate.geometry`: the 4-digit thickness, closed at the trailing edge as NASA's TMR
+  closes it, at right angles to the 4-digit or 5-digit mean line. It is not tested; checked once,
+  outside the tests, on 21 December 2026, its outline agreed with `geometry`'s surfaces to 1.1e-16
+  at 121 stations of each of 65 sections (4-digit ones, a symmetric one among them, and each
+  5-digit line at four thicknesses).
 
 ## Files
 
@@ -41,9 +95,29 @@ the page.
   line (a port of `thin_airfoil`), S0-thin rebuilt from `s0-thin.json`, its distance d to the
   training cases, the gate's score and flag, and L/D. `demo/package.json` tells Node, which the
   tests run, that the folder's `.js` files are ES modules.
+- `demo/index.html`, `demo/app.js` and `demo/style.css`, the page; `demo/section.js`, its drawing
+  of the section.
 - `tests/test_demo_model.py`, with `tests/demo_model.mjs`, runs `model.js` under Node at every case
   with a committed prediction of S0-thin and holds its Cl, Cd and Cm, their spreads, d and L/D to
   those predictions. It is skipped where `node` is not found.
+- `tests/test_demo_page.py`, with `tests/demo_page.mjs`, serves `demo/` on the loopback and drives
+  the page in headless Chrome over its DevTools protocol, with no dependency: it sets the page's
+  controls to each of the 322 cases with a committed prediction of S0-thin and to question 4's 12
+  candidates, and holds every number the page shows to the committed files (the design; Cl, Cd,
+  their bands, L/D and d to S0-thin's committed predictions, or at the candidates, which have none,
+  to `model.js` run apart from the page; each gate's flag, score and signals to `scalar.Gate`; the
+  bands' coverage; the training ranges, their marks on each slider, the shading Chrome paints
+  from them against where the thumb stands at each end of the range, and where a value lies
+  outside one, the words that say so; and the nearest case, there the case itself, to the
+  manifest it was solved in, its U_num to two significant figures), each slider's range to the
+  week's plan (and its step to any value) and the buttons' labels to the series and the lines,
+  with the page's text outside its outputs the same at every design, each output under its words,
+  the numbers in those words each from where the page takes it, and the sentences that state the
+  camber study's answer and what the data are word for word. It is skipped where `node` or Chrome
+  is not found (the `CHROME` variable names a Chrome to use); Chrome runs with a temporary profile
+  the test removes and with its background fetches and component updates switched off, is closed
+  through its protocol, which on a run that finishes leaves none of its folders behind, and is
+  given 90 s to answer each command and the driver 600 s in all.
 
 ## Why float64, and how close
 
@@ -68,8 +142,8 @@ out in numpy, with numpy's own Cholesky factor and solves, differs from them by 
 (1.3e-8 in lift's mean), as does one whose factor is worked out row by row in Python, while
 scikit-learn's own route, run again, gives them to the bit. The test's tolerances, and the
 agreement they were set from, are in `tests/test_demo_model.py`. Away from those cases, at 468
-designs over the box the page's sliders are to span (m 0 to 8%, p 0.2 to 0.6, t 8% to 24%, α −4°
-to 14°, Re 2 to 6 million; symmetric sections among them) and on each 5-digit line, `model.js`
+designs over the box the page's sliders span (m 0 to 8%, p 0.2 to 0.6, t 8% to 24%, α −4° to
+14°, Re 2 to 6 million; symmetric sections among them) and on each 5-digit line, `model.js`
 agrees with scikit-learn's route to 3.6e-8 in lift's mean, 9.3e-11 in drag's and 3.4e-8 in
 moment's, with the spreads to 3e-7 of themselves and the same flag at every one: the moment's
 difference there is above the test's tolerance, set at the 322 cases, and some 2,000 times below

@@ -1,0 +1,360 @@
+/* The demo page's look: a light page that follows a dark preference, no web fonts, no images. */
+
+:root {
+  --surface: #ffffff;
+  --page: #f5f6f8;
+  --ink: #1b1f24;
+  --muted: #5b6470;
+  --rule: #d9dde3;
+  --accent: #1d5fd1;
+  --track: #dfe3e8;
+  --trained: #9dbcf0;
+  --good: #1d7a46;
+  --warn: #b45309;
+  --section: #1b1f24;
+  --section-fill: #e9eef7;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #171a1f;
+    --page: #0f1114;
+    --ink: #e6e9ed;
+    --muted: #9aa4b1;
+    --rule: #2c323a;
+    --accent: #6ea2ff;
+    --track: #2c323a;
+    --trained: #3c5f9e;
+    --good: #4cc17f;
+    --warn: #f0a14a;
+    --section: #e6e9ed;
+    --section-fill: #232a35;
+  }
+}
+
+[hidden] {
+  display: none !important;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+a {
+  color: var(--accent);
+}
+
+header,
+main,
+footer {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+}
+
+header {
+  padding-top: 1.5rem;
+}
+
+.kicker {
+  margin: 0;
+  font-size: 0.9rem;
+  letter-spacing: 0.04em;
+}
+
+h1 {
+  margin: 0.2rem 0 0.4rem;
+  font-size: clamp(1.7rem, 3vw, 2.3rem);
+  line-height: 1.15;
+}
+
+h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.15rem;
+}
+
+h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.lede {
+  max-width: 50rem;
+  margin: 0 0 1rem;
+  color: var(--muted);
+}
+
+.status {
+  color: var(--warn);
+}
+
+main {
+  display: grid;
+  grid-template-columns: minmax(18rem, 22rem) 1fr;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (max-width: 56rem) {
+  main {
+    grid-template-columns: 1fr;
+  }
+}
+
+main > section {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 0.75rem;
+  padding: 1.1rem 1.25rem;
+}
+
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  margin: 0 0 0.9rem;
+  padding: 0;
+  border: 0;
+}
+
+.choice legend {
+  width: 100%;
+  margin-bottom: 0.2rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.choice label {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+  cursor: pointer;
+}
+
+.slider {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  margin-bottom: 0.8rem;
+}
+
+.slider label {
+  font-size: 0.95rem;
+}
+
+.slider output {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.slider.outside output,
+.slider .beyond strong {
+  color: var(--warn);
+}
+
+.slider input,
+.slider .trained {
+  grid-column: 1 / -1;
+}
+
+.trained,
+.note,
+.coverage,
+.distance,
+figcaption,
+footer {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.trained {
+  margin: 0;
+}
+
+.note {
+  margin: 0.4rem 0 0;
+}
+
+input[type="range"] {
+  --thumb: 1.1rem;
+  --trained-from: 0;
+  --trained-to: 0;
+  /* Where the thumb's centre stands at each end of the training range: it travels from half its
+     width in from the track's left end to half its width in from the right. */
+  --trained-start: calc(var(--thumb) / 2 + var(--trained-from) * (100% - var(--thumb)));
+  --trained-end: calc(var(--thumb) / 2 + var(--trained-to) * (100% - var(--thumb)));
+  width: 100%;
+  height: 1.5rem;
+  margin: 0.15rem 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 0.45rem;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--track) 0 var(--trained-start),
+    var(--trained) var(--trained-start) var(--trained-end),
+    var(--track) var(--trained-end) 100%
+  );
+}
+
+input[type="range"]::-moz-range-track {
+  height: 0.45rem;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--track) 0 var(--trained-start),
+    var(--trained) var(--trained-start) var(--trained-end),
+    var(--track) var(--trained-end) 100%
+  );
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  box-sizing: border-box;
+  width: var(--thumb);
+  height: var(--thumb);
+  margin-top: calc((0.45rem - var(--thumb)) / 2);
+  appearance: none;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+input[type="range"]::-moz-range-thumb {
+  box-sizing: border-box;
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+input[type="range"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 999px;
+}
+
+.drawing {
+  margin: 0 0 1rem;
+}
+
+.drawing svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 16rem;
+}
+
+.drawing .outline {
+  fill: var(--section-fill);
+  stroke: var(--section);
+  stroke-width: 0.004;
+  stroke-linejoin: round;
+}
+
+.drawing .mean-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 0.003;
+  stroke-dasharray: 0.012 0.008;
+}
+
+.drawing .chord {
+  stroke: var(--muted);
+  stroke-width: 0.002;
+}
+
+.drawing .flow {
+  stroke: var(--muted);
+  stroke-width: 0.003;
+}
+
+.drawing text.flow {
+  stroke: none;
+  fill: var(--muted);
+  font-size: 0.03px;
+}
+
+.drawing .flow-head {
+  fill: var(--muted);
+}
+
+.quantities {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.9rem;
+}
+
+.quantity {
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--good);
+  border-radius: 0.5rem;
+}
+
+.quantity.flagged {
+  border-left-color: var(--warn);
+}
+
+.quantity.ratio {
+  border-left-color: var(--rule);
+}
+
+.quantity .value {
+  margin: 0.2rem 0 0.35rem;
+  font-size: 1.6rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.quantity .band {
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.quantity .coverage,
+.quantity .gate {
+  margin: 0.25rem 0 0;
+  font-size: 0.85rem;
+}
+
+.quantity .gate strong {
+  color: var(--good);
+}
+
+.quantity.flagged .gate strong {
+  color: var(--warn);
+}
+
+.distance {
+  margin: 0.9rem 0 1.4rem;
+}
+
+.nearest p {
+  margin: 0.3rem 0;
+  font-variant-numeric: tabular-nums;
+}
+
+footer {
+  padding-top: 1.25rem;
+  padding-bottom: 2rem;
+}
+
+footer p {
+  max-width: 60rem;
+}
