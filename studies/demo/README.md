@@ -2,9 +2,11 @@
 
 A static page (`demo/` at the repository's root) puts S0-thin on sliders: a section, its angle of
 attack and its Reynolds number in; lift and drag out, each with its spread, and their ratio L/D,
-beside the trust gate's verdict and the nearest verified CFD case. This folder holds the script that
-writes the page's data; the page is `demo/index.html`, and the model it runs `demo/model.js`. Its
-pressure panel comes later (the project's week 7).
+beside the trust gate's verdict, the nearest verified CFD case, and S2's pressure around the section
+against the CFD's at the nearest case that has it. This folder holds the scripts that write the
+page's data; the page is `demo/index.html`, and the model it runs `demo/model.js`. It is at
+<https://cskar10.github.io/foam-surrogate/>: CI (`.github/workflows/ci.yml`) publishes `demo/`, as
+the commit holds it, from each push to `main` whose tests pass, unless a newer push overtakes it.
 
 ## What the page runs, and what it does not answer
 
@@ -21,7 +23,9 @@ sets, after the fact"), so they answer nothing.
 The page answers nothing new. Every number it shows comes from a committed file; it predicts with
 S0-thin as committed, fitted to the 500 training cases and gated as the camber study gated it; and
 no file under `studies/surrogates/` or `studies/camber/` changes for it. Neither S0 nor S1 is on
-the page.
+the page. S2, the ensemble of five Transolvers, does not run in it (a prediction takes 88.3 s of one
+CPU core, `studies/surrogates/timing.json`): the page shows the pressure it predicted at the test
+set's cases and at question 4's candidates, as those runs kept it.
 
 ## The page
 
@@ -31,10 +35,11 @@ From a clean clone:
     python3 -m http.server --directory demo 8000
 
 then open <http://localhost:8000>. `make demo` (which needs uv, as the repository's other
-commands do) writes the committed `demo/data/` again, byte for byte, so a clone can also serve
-`demo/` at once; the page needs a server because it loads its data with `fetch` and is an ES
-module, which browsers refuse to load from a `file://` address. There is no build step and no
-dependency.
+commands do) writes the committed `s0-thin.json` and `cases.json` of `demo/data/` again, byte for
+byte, so a clone can also serve `demo/` at once; the pressure panel's data come from files a clone
+does not have (`pressure.py`, below). The page needs a server because it loads its data with `fetch`
+and is an ES module, which browsers refuse to load from a `file://` address. There is no build step
+and no dependency.
 
 - **The controls.** A 4-digit section's maximum camber m (0 to 8% of the chord), its position p
   (0.2 to 0.6) and its thickness t (8% to 24%), or one of the 5-digit simple mean lines, the 210
@@ -72,6 +77,21 @@ dependency.
   section's nearest is most often a 4-digit case: of 2,000 designs drawn at random across the
   sliders' box, half of them 4-digit and a tenth on each 5-digit line, the nearest of a 5-digit
   one was a 4-digit case for 771 of the 983 and a case of its own line for 48.
+- **The pressure around the section**: S2's Cp against the CFD's fine grid's, not at the sliders'
+  design but at the nearest of the 162 cases S2's surface pressure was kept for (the test set's 150
+  and question 4's 12 candidates), by the same distance as the nearest verified case; its name, set
+  and design, its distance, and whether the stop rule flagged it, and why. All 162 are 4-digit
+  sections, so a 5-digit design too is shown a 4-digit section's pressure. The first plot is Cp
+  along the chord, suction upwards: the CFD's, S2's (its five members' mean) and S2's band
+  S ± 1.96σ, σ the members' standard deviation. The two below it are S2's Cp less the CFD's on the
+  upper surface and on the lower, both to one scale, larger than the first plot's at every case,
+  because on the first plot the band is mostly thinner than the lines. Then the number of the
+  section's 600 points at which the band holds the CFD's Cp: over the 150 test cases together, 94%
+  of them. That count describes these data and answers nothing: the prereg's measure of S2's
+  surface pressure is the L2 norm of its error over that of the CFD's. The sliders work before
+  these data (3.5 MB) have come, and go on working where they do not come or are not the file
+  whose SHA-256 `pressure.json` gives: the page then says so and shows no pressure. (Over plain
+  HTTP from another machine a browser works out no SHA-256, and only the file's length is checked.)
 - **The section**, drawn at its angle of attack by `demo/section.js`, a port of
   `foam_surrogate.geometry`: the 4-digit thickness, closed at the trailing edge as NASA's TMR
   closes it, at right angles to the 4-digit or 5-digit mean line. It is not tested; checked once,
@@ -93,12 +113,27 @@ dependency.
   it runs in a git checkout and an edit not yet committed does not reach the page; it refuses a fit
   or a gate whose SHA-256 is not the one the fit's record names, and a manifest whose cases are not
   the ones it was solved from, in order. Each file names its sources with their SHA-256.
+- `pressure.py` writes the pressure panel's data, `demo/data/pressure.bin` (little-endian float32:
+  at each of the 162 cases' 600 faces, its centre and Cp from the CFD, from S2 and from each of
+  its members) and `demo/data/pressure.json` (its layout, its cases, its SHA-256 and its
+  sources'). It takes its committed sources from the commit HEAD names, as `export.py` does, and
+  reads what git does not hold: S2's kept predictions, each checked against the SHA-256 its
+  committed record names, and the test cases' solutions, each checked against its manifest row;
+  the candidates' CFD is question 4's committed `rerun/surfaces.csv`. So it runs only where those
+  files are, and is not tested. Checked once, outside the tests, on 22 December 2026: run twice,
+  it wrote the same bytes; S2's error in the surface pressure worked out from the binary is the
+  one `predictions/S2-fine-500-fields.csv` gives on each test case, to 8.1e-7 of itself (a
+  float32's rounding); the candidates' faces and both their Cp are `rerun/surfaces.csv`'s; the
+  CFD's Cp integrated around each section gives its Cl to within 0.0009, which leaves out
+  friction, and each member's its committed Cl on the test cases to within 0.0005; and a kept file
+  that is another case's, is not numpy's or holds a number that is not finite was refused, as were
+  a candidate's faces out of their order.
 - `demo/model.js`, an ES module with no dependency: the thin-airfoil numbers of a design's mean
   line (a port of `thin_airfoil`), S0-thin rebuilt from `s0-thin.json`, its distance d to the
   training cases, the gate's score and flag, and L/D. `demo/package.json` tells Node, which the
   tests run, that the folder's `.js` files are ES modules.
 - `demo/index.html`, `demo/app.js` and `demo/style.css`, the page; `demo/section.js`, its drawing
-  of the section.
+  of the section; `demo/pressure.js`, the pressure panel's data and its plots.
 - `tests/test_demo_model.py`, with `tests/demo_model.mjs`, runs `model.js` under Node at every case
   with a committed prediction of S0-thin and holds its Cl, Cd and Cm, their spreads, d and L/D to
   those predictions. It is skipped where `node` is not found.
@@ -122,6 +157,15 @@ dependency.
   its background fetches and component updates switched off, is closed through its protocol,
   which on a run that finishes leaves none of its folders behind, and is given 90 s to answer each
   command and the driver 600 s in all.
+- `tests/test_demo_pressure.py` reads the pressure panel from the same run, at the same designs, 172
+  of which are not among the panel's cases. It holds the case shown, its design, flag and distance
+  to the nearest worked out in Python from the manifests; every point of every curve, read back
+  through the ticks and the labels of its axes as drawn, to `demo/data/pressure.bin`; the two lower
+  plots' scale to one larger than the first's; the count of points the band holds; and the key's
+  samples to the paint of the curves they name. Nothing in the plots may be hidden, cut off or in
+  the colour of the card behind them, and no text may lie across a curve. At the last design it also
+  looks for each curve on the screen, where a reader would meet it: under nothing but the other
+  curves, the band filled.
 
 ## Why float64, and how close
 

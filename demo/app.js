@@ -1,10 +1,12 @@
 /**
  * The demo page: S0-thin on sliders (studies/demo/README.md). It loads the export's two files,
  * rebuilds S0-thin from them (model.js), and on every change of a control shows S0-thin's
- * prediction of the design the controls give.
+ * prediction of the design the controls give; then S2's pressure at the nearest of its cases,
+ * once their data have come.
  */
 
 import { euclidean, inputs, records, S0Thin } from "./model.js";
+import { drawPressure, Pressures } from "./pressure.js";
 import { outline } from "./section.js";
 
 /** The page's minus sign. */
@@ -169,23 +171,26 @@ function design() {
 let model;
 let coverage;
 let verified;
+/** S2's pressure and the verified cases it was kept for, once their data have come. */
+let pressures;
+let pressed = null;
 
 /**
- * The verified case nearest a design's scaled inputs, by the Euclidean distance in S0-thin's
- * inputs scaled by the training cases' extremes (the space of d), the first in the export's order
+ * The case nearest a design's scaled inputs among some verified cases, by the Euclidean distance
+ * in S0-thin's inputs scaled by the training cases' extremes (the space of d), the first of them
  * on a tie; with that distance.
  */
-function nearest(x) {
+function nearest(x, among) {
   let best = 0;
   let distance = Infinity;
-  for (let k = 0; k < verified.length; k++) {
-    const apart = euclidean(x, verified[k].x);
+  for (let k = 0; k < among.length; k++) {
+    const apart = euclidean(x, among[k].x);
     if (apart < distance) {
       best = k;
       distance = apart;
     }
   }
-  return { found: verified[best].row, distance };
+  return { found: among[best].row, distance };
 }
 
 /** Shows or hides each element a selector finds. */
@@ -193,18 +198,32 @@ function reveal(selector, visible) {
   for (const element of document.querySelectorAll(selector)) element.hidden = !visible;
 }
 
-function showNearest(x) {
-  const { found, distance } = nearest(x);
-  put("near-name", found.name);
-  put("near-set", found.set);
-  put("near-family", found.family);
+/**
+ * Shows a verified case in the outputs a prefix names: its name, set and design, whether the stop
+ * rule flagged it, and why, and its distance from the design the controls give.
+ */
+function showCase(prefix, { found, distance }) {
+  put(`${prefix}-name`, found.name);
+  put(`${prefix}-set`, found.set);
+  put(`${prefix}-family`, found.family);
   const fourDigit = found.family === "4-digit";
-  reveal(".near-four-digit", fourDigit);
-  put("near-m", fourDigit ? shown("m", found.m) : "");
-  put("near-p", fourDigit ? shown("p", found.p) : "");
-  put("near-t", shown("t", found.t));
-  put("near-alpha", shown("alpha", found.alpha_deg));
-  put("near-re", shown("re", found.reynolds));
+  reveal(`.${prefix}-four-digit`, fourDigit);
+  put(`${prefix}-m`, fourDigit ? shown("m", found.m) : "");
+  put(`${prefix}-p`, fourDigit ? shown("p", found.p) : "");
+  put(`${prefix}-t`, shown("t", found.t));
+  put(`${prefix}-alpha`, shown("alpha", found.alpha_deg));
+  put(`${prefix}-re`, shown("re", found.reynolds));
+  put(`${prefix}-flag`, found.flagged ? "flagged" : "not flagged");
+  put(`${prefix}-reason`, found.flagged ? found.flag_reason : "");
+  reveal(`.${prefix}-reason`, found.flagged);
+  put(`${prefix}-distance`, shown("d", distance));
+}
+
+/** Shows the verified case nearest scaled inputs, with its lift and drag from the CFD. */
+function showNearest(x) {
+  const near = nearest(x, verified);
+  const { found } = near;
+  showCase("near", near);
   for (const q of ["Cl", "Cd"]) {
     const uncertainty = found[`${q}_u_num`];
     put(`near-${q}`, shown(q, found[`${q}_fine`]));
@@ -212,10 +231,17 @@ function showNearest(x) {
     reveal(`.u-num[data-quantity="${q}"]`, uncertainty !== null);
     reveal(`.no-u-num[data-quantity="${q}"]`, uncertainty === null);
   }
-  put("near-flag", found.flagged ? "flagged" : "not flagged");
-  put("near-reason", found.flagged ? found.flag_reason : "");
-  reveal(".near-reason", found.flagged);
-  put("near-distance", shown("d", distance));
+}
+
+/** Shows S2's pressure against the CFD's at the nearest of the cases it was kept for. */
+function showPressure(x) {
+  const near = nearest(x, pressed);
+  showCase("cp", near);
+  const surface = pressures.surface(near.found.name, BAND);
+  const { cfd, s2, half } = surface;
+  put("cp-held", String(cfd.filter((value, k) => Math.abs(value - s2[k]) <= half[k]).length));
+  put("cp-faces", String(cfd.length));
+  drawPressure(document.querySelector(".plots"), surface);
 }
 
 /**
@@ -302,13 +328,15 @@ function update() {
   }
   put("ld", shown("ld", prediction.liftToDrag));
   put("d", shown("d", prediction.d));
-  showNearest(model.scaled(inputs(shape)));
+  const x = model.scaled(inputs(shape));
+  showNearest(x);
+  if (pressed) showPressure(x);
 }
 
-async function load(path) {
+async function load(path, as = "json") {
   const response = await fetch(path);
   if (!response.ok) throw new Error(`${path}: ${response.status} ${response.statusText}`);
-  return response.json();
+  return response[as]();
 }
 
 async function start() {
@@ -325,11 +353,32 @@ async function start() {
   controls.addEventListener("change", update);
   update();
   document.querySelector(".status").hidden = true;
-  document.documentElement.dataset.state = "ready";
 }
 
-start().catch((error) => {
-  document.querySelector(".status").textContent = `The page could not start: ${error.message}`;
-  document.documentElement.dataset.state = "error";
-  console.error(error);
-});
+/** Loads the pressure panel's data once the sliders work: they do not wait for its megabytes. */
+async function startPressure() {
+  reveal(".pressure-status", true);
+  const index = await load("data/pressure.json");
+  pressures = await Pressures.of(index, await load(`data/${index.file}`, "arrayBuffer"));
+  pressed = verified.filter(({ row }) => index.cases.includes(row.name));
+  put("cp-count", String(pressed.length));
+  reveal(".pressure", true);
+  update();
+  window.addEventListener("resize", update); // the plots are drawn to the page's width
+  reveal(".pressure-status", false);
+}
+
+/** Runs a part of the start; where it fails, its status line says what did not work, and why. */
+async function attempt(part, status, failed) {
+  try {
+    await part();
+  } catch (error) {
+    document.querySelector(status).textContent = `${failed}: ${error.message}`;
+    document.documentElement.dataset.state = "error";
+    throw error;
+  }
+}
+
+await attempt(start, ".status", "The page could not start");
+await attempt(startPressure, ".pressure-status", "The pressure could not be shown");
+document.documentElement.dataset.state = "ready";

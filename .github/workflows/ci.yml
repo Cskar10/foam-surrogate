@@ -30,3 +30,35 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run pytest -q
+
+  # The demo page on GitHub Pages: demo/ as the commit holds it, with no build step, from a push to
+  # main whose tests pass on every Python. A pull request publishes nothing. The page is uploaded
+  # beside the tests, not just before it is deployed: deploy-pages looks for its artifact once, and
+  # can miss one uploaded seconds before (actions/deploy-pages#451). It also refuses two of one
+  # name, so a run started again uploads under a name of its own.
+  page:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      artifact: github-pages-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          name: github-pages-${{ github.run_attempt }}
+          path: demo
+
+  deploy:
+    needs: [test, page]
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5
+        with:
+          artifact_name: ${{ needs.page.outputs.artifact }}

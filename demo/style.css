@@ -13,6 +13,7 @@
   --warn: #b45309;
   --section: #1b1f24;
   --section-fill: #e9eef7;
+  --cfd: #8b939e;
   color-scheme: light dark;
 }
 
@@ -30,6 +31,7 @@
     --warn: #f0a14a;
     --section: #e6e9ed;
     --section-fill: #232a35;
+    --cfd: #7d8794;
   }
 }
 
@@ -107,6 +109,16 @@ main {
 @media (max-width: 56rem) {
   main {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Beside the results, the sliders stay in view while a reader scrolls down to the pressure. Their
+   column is at most about 53rem tall: in a window shorter than that its foot stays in view, and
+   its head scrolls away. */
+@media (min-width: 56.01rem) {
+  .controls {
+    position: sticky;
+    top: min(1rem, 100vh - 56rem);
   }
 }
 
@@ -345,9 +357,88 @@ input[type="range"]:focus-visible {
   margin: 0.9rem 0 1.4rem;
 }
 
-.nearest p {
+.nearest,
+.pressure {
+  margin-bottom: 1.4rem;
+}
+
+.nearest p,
+.pressure p {
   margin: 0.3rem 0;
   font-variant-numeric: tabular-nums;
+}
+
+.pressure-status {
+  color: var(--warn);
+}
+
+.pressure figure {
+  margin: 1rem 0 0;
+}
+
+.plots {
+  display: block;
+  width: 100%;
+  margin-bottom: 0.6rem;
+}
+
+.plots text {
+  fill: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.plots [data-tick="x"] text {
+  text-anchor: middle;
+}
+
+.plots [data-tick="y"] text {
+  text-anchor: end;
+  dominant-baseline: central;
+}
+
+/* A title's halo hides the grid lines behind it. */
+.plots .title {
+  fill: var(--ink);
+  font-size: 13px;
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 6px;
+}
+
+.plots [data-tick] line {
+  stroke: var(--rule);
+}
+
+/* S2's thin line lies on the CFD's thick one, so that where the two agree both still show. */
+.pressure .cfd {
+  fill: none;
+  stroke: var(--cfd);
+  stroke-width: 3.5;
+}
+
+.pressure .s2 {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+
+.pressure .band {
+  fill: var(--trained);
+  fill-opacity: 0.65;
+}
+
+.pressure .keys {
+  margin-bottom: 0.6rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.key {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+  margin-right: 1rem;
 }
 
 footer {

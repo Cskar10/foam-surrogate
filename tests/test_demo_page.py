@@ -17,8 +17,9 @@ training range marked on each slider, shaded as Chrome paints it, and said where
 outside it, to the training cases' extremes in the manifest; and the nearest verified case, which
 at each of these designs is the case itself, to its row of the manifest it was solved in. The
 page's text outside its outputs is the same at every design, each figure in it from where the
-page takes it and the sentences that state a result word for word, so no number the page shows
-in figures escapes these checks. Skipped where ``node`` or Chrome is not found.
+page takes it and the sentences that state a result word for word. The pressure panel's numbers
+and its plots are held by ``test_demo_pressure.py``, from the same reading, so no number the page
+shows in figures escapes these checks. Skipped where ``node`` or Chrome is not found.
 """
 
 from __future__ import annotations
@@ -43,7 +44,7 @@ from typing import Any, NamedTuple
 import numpy as np
 import pytest
 
-from foam_surrogate import judge
+from foam_surrogate import judge, thin_airfoil
 from foam_surrogate.geometry import MEAN_LINES
 from foam_surrogate.scalar import NEAREST, Gate
 
@@ -126,6 +127,11 @@ SHOWN = {
         f"near-{part}"
         for part in ("name", "set", "family", "t", "alpha", "re", "Cl", "Cd", "flag", "distance")
     ),
+    *(
+        f"cp-{part}"
+        for part in ("name", "set", "family", "m", "p", "t", "alpha", "re", "flag", "distance")
+    ),
+    *("cp-count", "cp-held", "cp-faces"),
 }
 FOUR_DIGIT = {"m", "p", "m-lo", "m-hi", "p-lo", "p-hi"}
 FIVE_DIGIT = {"line"}
@@ -257,17 +263,22 @@ class Controls(NamedTuple):
 
 class Page(NamedTuple):
     """What the page showed: each case with its outputs' text by name, its controls, its text
-    outside its outputs at each design and the paragraph under the cards as a reader saw it
-    there, its text as a reader saw it after the last design (its outputs by name), each slider's
-    shading (its track's computed background, the track's width, and the thumb's centre at the
-    training range's low and high ends, in pixels from the track's left end), and every error it
+    outside its outputs at each design, the paragraph under the cards as a reader saw it there
+    and the pressure plots (their size, each axis's ticks as drawn and each curve's path); its
+    text as a reader saw it after the last design (its outputs by name), the paint of the plots'
+    curves and of the key's samples, where a reader met each curve then, each slider's shading
+    (its track's computed background, the track's width, and the thumb's centre at the training
+    range's low and high ends, in pixels from the track's left end), and every error it
     reported."""
 
     readings: list[tuple[Case, dict[str, str]]]
     controls: list[Controls]
     skeletons: list[str]
     explained: list[str | None]
+    plots: list[dict[str, Any] | None]
     visible: str
+    painted: dict[str, Any]
+    met: dict[str, dict[str, list[bool]]]
     shading: dict[str, dict[str, Any]]
     errors: list[str]
 
@@ -316,8 +327,9 @@ def driven(args: list[str], designs: str) -> subprocess.CompletedProcess[str]:
     return subprocess.CompletedProcess(args, process.returncode, out, err)
 
 
-@pytest.fixture(scope="module")
-def page() -> Page:
+@functools.cache
+def read() -> Page:
+    """The page as the driver read it at every design, once for all the tests that ask."""
     node = shutil.which("node")
     if node is None:
         pytest.skip("node is not installed")
@@ -345,10 +357,18 @@ def page() -> Page:
         [Controls(reading["labels"], reading["sliders"]) for reading in readings],
         [reading["skeleton"] for reading in readings],
         [reading["explained"] for reading in readings],
+        [reading["plots"] for reading in readings],
         result["visible"],
+        result["painted"],
+        result["met"],
         result["shading"],
         result["errors"],
     )
+
+
+@pytest.fixture(scope="module")
+def page() -> Page:
+    return read()
 
 
 def shown(text: str, decimals: int) -> float:
@@ -595,6 +615,21 @@ def test_the_nearest_verified_case_is_the_case_itself_with_its_row_as_solved(pag
     failures.assert_none()
 
 
+def pressed(found: list[Case]) -> list[tuple[Row, float]]:
+    """The pressure panel's case at each design, as solved, and its distance: of the test set's
+    cases and question 4's candidates, the nearest in S0-thin's inputs scaled by the training
+    cases' extremes, worked out by ``thin_airfoil`` apart from the page."""
+    kept = [row for row in rows(DATASET / "manifest.csv") if row["set"] == "test"]
+    kept += rows(SURROGATES / "rerun" / "manifest.csv")
+    scaling: dict[str, Any] = json.loads((CAMBER / "fits.json").read_text())["inputs"]
+    span = np.array(scaling["high"]) - np.array(scaling["low"])
+    given = thin_airfoil.inputs([case.design for case in found])
+    apart = np.linalg.norm((given[:, None] - thin_airfoil.inputs(kept)) / span, axis=2)
+    first, second = np.sort(apart, axis=1)[:, :2].T
+    assert (second - first > 1e-9).all()  # no tie, so no rounding decides which is the nearest
+    return [(kept[k], float(apart[j, k])) for j, k in enumerate(apart.argmin(axis=1))]
+
+
 def trained() -> dict[str, tuple[float, float]]:
     """Each slider's training range: the least and the greatest value of its input over the
     training cases."""
@@ -768,7 +803,8 @@ def test_each_slider_shades_the_training_range_where_its_thumb_stands_at_its_end
 def test_the_page_shows_each_of_its_outputs_where_it_should_and_no_other(page: Page):
     wrong: list[str] = []
     ranges = trained()
-    for case, out in page.readings:
+    panel = pressed([case for case, _ in page.readings])
+    for (case, out), (held, _) in zip(page.readings, panel, strict=True):
         want = SHOWN | (FOUR_DIGIT if case.design["family"] == "4-digit" else FIVE_DIGIT)
         want |= {f"{kind}-beyond" for kind in outside(case, ranges)}
         row = case.solved
@@ -777,6 +813,8 @@ def test_the_page_shows_each_of_its_outputs_where_it_should_and_no_other(page: P
         want |= {f"near-{q}-unum" for q in ("Cl", "Cd") if row[f"{q}_u_num"]}
         if row["flagged"] == "True":
             want |= {"near-reason"}
+        if held["flagged"] == "True":
+            want |= {"cp-reason"}
         if set(out) != want:
             missing, extra = sorted(want - set(out)), sorted(set(out) - want)
             wrong.append(f"{case.name}: missing {missing}, extra {extra}")
@@ -785,6 +823,7 @@ def test_the_page_shows_each_of_its_outputs_where_it_should_and_no_other(page: P
     # Each kind of nearest case is among them: with and without U_num, flagged or not.
     assert {row["Cl_u_num"] == "" for row in solved} == {True, False}
     assert {row["flagged"] for row in solved} == {"True", "False"}
+    assert {row["flagged"] for row, _ in panel} == {"True", "False"}
     # And designs outside the training range in each of the sliders they lie outside of.
     beyond = {kind for case, _ in page.readings for kind in outside(case, ranges)}
     assert beyond == {"m", "t", "alpha", "re"}
@@ -823,6 +862,11 @@ WORDS = (
     " {near-re} million.",
     "Cl {near-Cl} ± {near-Cl-unum} (no Unum), Cd {near-Cd} ± {near-Cd-unum} (no Unum)",
     "Stop rule: {near-flag} ({near-reason}).",
+    "at the nearest of the {cp-count} cases its pressure was kept for",
+    "{cp-name} ({cp-set} set), {cp-distance} from this design",
+    "Section: {cp-family}, m {cp-m}%, p {cp-p}, t {cp-t}%; α {cp-alpha}°, Re {cp-re} million.",
+    "Stop rule: {cp-flag} ({cp-reason}).",
+    "at {cp-held} of the {cp-faces} points around this section",
 )
 
 
@@ -835,13 +879,13 @@ def test_each_output_stands_in_its_words_once(page: Page):
         at = found + len(words)
     named = re.findall(r"\{([^{}]+)\}", skeleton)
     every = SHOWN | FOUR_DIGIT | NEAR_FOUR_DIGIT
-    every |= {"near-Cl-unum", "near-Cd-unum", "near-reason"}
+    every |= {"near-Cl-unum", "near-Cd-unum", "near-reason", "cp-reason"}
     every |= {f"{kind}-beyond" for kind in SLIDERS}
     # The series and the mean line chosen are read from the buttons, not from outputs.
     assert sorted(named) == sorted(every - {"family"})
 
 
-#: The numbers in the page's own words (its text outside its outputs, the names S0-thin and
+#: The numbers in the page's own words (its text outside its outputs, the names S0-thin, S2 and
 #: foam-surrogate left out), in the page's order, each from where the page takes it.
 STATIC = [
     "4",  # the lede's NACA 4-digit sections
@@ -855,22 +899,24 @@ STATIC = [
     *(str(judge.COVERAGE_WIDTH), "95", "95") * 2,  # lift's and drag's bands, their gates' σ95, d95
     str(NEAREST),  # d: the mean distance to the 5 nearest training cases
     "95",  # the gate's thresholds, the 95th percentiles (prereg.md, "Question 3")
+    str(judge.COVERAGE_WIDTH),  # the key's band, S ± 1.96σ
 ]
 
 
 def test_the_page_s_own_words_hold_the_numbers_they_should(page: Page):
     words = re.sub(r"\{[^{}]*\}", " ", page.skeletons[0])
-    for name in ("S0-thin", "foam-surrogate"):
+    for name in ("S0-thin", "S2", "foam-surrogate"):
         words = words.replace(name, " ")
     assert re.findall(r"\d+(?:\.\d+)?", words) == STATIC
 
 
 def said() -> list[str]:
     """The page's own sentences that state what the data are or a result, word for word, in the
-    page's order: the training cases' grids and numerical uncertainty, what the gate gives, the
-    design search's candidates past the training range, and the camber study's answer, which its
-    ``results.json`` gives over all 32 cases, in lift and in drag. What each of the gate's
-    verdicts means is held whole, as ``EXPLAINED``."""
+    page's order, each output by its name: the training cases' grids and numerical uncertainty,
+    what the gate gives, the design search's candidates past the training range, whose pressure
+    the plots show and how to read them, the camber study's answer, which its ``results.json``
+    gives over all 32 cases, in lift and in drag, and that S2 does not run in the page. What each
+    of the gate's verdicts means is held whole, as ``EXPLAINED``."""
     results: dict[str, Any] = json.loads((CAMBER / "results.json").read_text())
     answers = {results["answer"][q]["all"]["answer"] for q in ("Cl", "Cd")}
     assert len(answers) == 1, answers  # one word for both, as the page has it
@@ -878,8 +924,16 @@ def said() -> list[str]:
         "each solved on three grids and assessed for numerical uncertainty",
         f"its trust gate marks each as a {VERDICT[False]} or a {VERDICT[True]}",
         "every design question 4's search found, most of which lie past it in camber",
+        "So the pressure below is not worked out for your design: it is what S2 predicted, beside"
+        " the CFD's, at the nearest of the {cp-count} cases its pressure was kept for (the test"
+        " set and the design search's candidates).",
+        "The two lower plots show S2's difference from the CFD at a larger scale, the CFD being the"
+        " line at zero. Where S2's band covers that line it holds the CFD's pressure, as it does at"
+        " {cp-held} of the {cp-faces} points around this section.",
         "Its one pre-registered result is the camber study's: by that study's rule,"
         f" {answers.pop()}, in lift and in drag.",
+        "S2 does not run here: its pressure is what it predicted at the test set's cases and the"
+        " design search's candidates.",
     ]
 
 

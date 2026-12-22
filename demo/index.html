@@ -205,6 +205,59 @@
             ><span class="near-reason"> (<span data-out="near-reason"></span>)</span>.
           </p>
         </div>
+
+        <h2>The pressure around the section</h2>
+        <p class="pressure-status" role="status" hidden>Loading the pressure data…</p>
+        <div class="pressure" hidden>
+          <p>
+            S0-thin predicts no pressure. S2, the project's neural network for the whole flow, does,
+            but it is too heavy to run in this page. So the pressure below is not worked out for
+            your design: it is what S2 predicted, beside the CFD's, at the nearest of the
+            <span data-out="cp-count"></span> cases its pressure was kept for (the test set and the
+            design search's candidates).
+          </p>
+          <p>
+            <strong data-out="cp-name"></strong> (<span data-out="cp-set"></span> set),
+            <span data-out="cp-distance"></span> from this design in the same scaled inputs.
+          </p>
+          <p>
+            Section: <span data-out="cp-family"></span
+            ><span class="cp-four-digit">, m <span data-out="cp-m"></span>%, p
+              <span data-out="cp-p"></span></span
+            >, t <span data-out="cp-t"></span>%; α <span data-out="cp-alpha"></span>°, Re
+            <span data-out="cp-re"></span> million.
+          </p>
+          <p>
+            Stop rule: <strong data-out="cp-flag"></strong
+            ><span class="cp-reason"> (<span data-out="cp-reason"></span>)</span>.
+          </p>
+          <figure>
+            <p class="keys">
+              <span class="key"
+                ><svg width="28" height="12" aria-hidden="true">
+                  <line class="cfd" x1="0" y1="6" x2="28" y2="6" /></svg
+                >the CFD, on its fine grid</span
+              >
+              <span class="key"
+                ><svg width="28" height="12" aria-hidden="true">
+                  <line class="s2" x1="0" y1="6" x2="28" y2="6" /></svg
+                >S2, the mean of its five members</span
+              >
+              <span class="key"
+                ><svg width="28" height="12" aria-hidden="true">
+                  <rect class="band" width="28" height="12" /></svg
+                >S2's band, S ± 1.96σ</span
+              >
+            </p>
+            <svg class="plots" role="img" aria-labelledby="pressure-caption"></svg>
+            <figcaption id="pressure-caption">
+              The two lower plots show S2's difference from the CFD at a larger scale, the CFD being
+              the line at zero. Where S2's band covers that line it holds the CFD's pressure, as it
+              does at <span data-out="cp-held"></span> of the
+              <span data-out="cp-faces"></span> points around this section.
+            </figcaption>
+          </figure>
+        </div>
       </section>
     </main>
 
@@ -215,8 +268,10 @@
         JavaScript's double precision from the repository's files. Its one pre-registered result is
         the camber study's: by that study's rule, no, in lift and in drag. Its predictions of the
         dataset's judged sets were made after that answer, so they answer nothing; the band counts
-        marked "predicted after the fact" come from them. The page answers nothing new: every
-        number on it is read from the repository's committed files or worked out from them.
+        marked "predicted after the fact" come from them. S2 does not run here: its pressure is what
+        it predicted at the test set's cases and the design search's candidates. The page answers
+        nothing new: every number on it is read from the repository's committed files or worked out
+        from them.
       </p>
       <p>
         The nearest verified case is the nearest of all the verified cases (the dataset's, the

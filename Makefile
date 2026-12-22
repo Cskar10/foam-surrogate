@@ -70,7 +70,8 @@ camber:
 	uv run python studies/camber/answer.py
 
 # The demo page's data (demo/data/) from committed files: S0-thin's kernels, scaling, gate,
-# training cases and band coverage, and every verified case (studies/demo/README.md).
+# training cases and band coverage, and every verified case (studies/demo/README.md). The pressure
+# panel's come from files outside git: studies/demo/pressure.py.
 demo:
 	uv run python studies/demo/export.py
 

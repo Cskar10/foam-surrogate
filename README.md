@@ -5,6 +5,16 @@ a three-grid study on every case to give its lift and drag a numerical error bar
 converge, and trains surrogates on the data (a Gaussian process, an MLP ensemble and an NVIDIA
 PhysicsNeMo Transolver) to judge them the way a CFD result is judged.
 
+## The demo page
+
+**<https://cskar10.github.io/foam-surrogate/>** runs one of the surrogates in your browser: set a
+NACA section, its angle of attack and its Reynolds number, and it gives lift and drag with their
+error band, marks each as a trusted or a possible result by its trust gate, and shows the nearest
+verified CFD case, with the Transolver's pressure around the section against the CFD's at the
+nearest case that has it.
+[studies/demo](studies/demo/README.md) says what the page runs, where each number comes from and how
+to serve it from a clone.
+
 ## The result so far
 
 The Gaussian process (S0), the MLP ensemble (S1) and the Transolver's five members (S2) were fitted
