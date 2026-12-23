@@ -1,21 +1,24 @@
 // Drives the demo page (demo/index.html) in headless Chrome for tests/test_demo_page.py, over
 // Chrome's DevTools protocol on a pipe (--remote-debugging-pipe), so it needs no port and no
 // dependency. Its arguments: Chrome, the page's URL and a folder for Chrome's profile, which the
-// caller makes and removes. On stdin comes one JSON object: the designs, a list of { family, m,
-// p, t, alpha_deg, reynolds } with their numbers as the text of the file they come from, and
-// the training range of each slider, its least and greatest value as text, by the slider's id.
-// For each design it sets the page's controls as a reader would, by their values and the events a
-// slider or a button fires, then reads back the text of every shown element that holds an output
-// ([data-out]), the value and the label of each button chosen, each shown slider's range and its
-// marks of the training range, the page's text with each output's text replaced by its name
-// (its skeleton), the paragraph under the cards as a reader sees it, and the pressure plots: the
-// size of their drawing, each axis's ticks where they are drawn, each curve's points and whatever
-// in it a reader could not make out. Then, once, the page's text as a reader sees it, the paint of
-// the plots' curves and of the key to them, where on the screen a reader meets each curve, and each
-// slider's shading as Chrome paints it and where its thumb stands at each end of the training
-// range. It prints one JSON object: the readings in the designs' order, that text, the paints, the
-// curves met, the shading and every error the page reported. It exits 1 on a failure of its own,
-// Chrome's included, and gives Chrome no more than REPLY_MS to answer each command.
+// caller makes and removes. On stdin comes one JSON object: the designs, a list of { family, m, p,
+// t, alpha_deg, reynolds } with their numbers as the text of the file they come from, and the
+// training range of each slider, its least and greatest value as text, by the slider's id. First it
+// reads what the page shows on opening: how many predictions it says it has made, the outputs
+// without a text and the charts drawn. For each design it sets the page's controls as a reader
+// would, by their values and the events a slider or a button fires, another of them last each time,
+// then reads back the text of every shown element that holds an output ([data-out]), the value and
+// the label of each button chosen, each shown slider's range and its marks of the training range,
+// the page's text with each output's text replaced by its name (its skeleton), the paragraph under
+// the cards as a reader sees it, and the plots, the pressure's and the live curves': the size of
+// each drawing, each axis's ticks where they are drawn, each curve's points, each mark's middle and
+// whatever in it a reader could not make out. Then, once, the page's text as a reader sees it, the
+// paint of the pressure plots' curves and of the key to them, where on the screen a reader meets
+// each curve of all the plots, and each slider's shading as Chrome paints it and where its thumb
+// stands at each end of the training range. It prints one JSON object: that opening, the readings
+// in the designs' order, that text, the paints, the curves met, the shading and every error the
+// page reported. It exits 1 on a failure of its own, Chrome's included, and gives Chrome no more
+// than REPLY_MS to answer each command.
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 
@@ -103,29 +106,67 @@ function send(method, params = {}, sessionId = undefined) {
   });
 }
 
-/** Sets the page's controls to a design, then reads the page back (run in the page). */
-function drive(design) {
-  const choose = (name, value) => {
-    const input = document.querySelector(`input[name="${name}"][value="${value}"]`);
-    input.checked = true;
-    input.dispatchEvent(new Event("change", { bubbles: true }));
+/**
+ * What the page shows before a control is touched (run in the page): its count of predictions, the
+ * outputs shown without a text, and the charts with something drawn in them.
+ */
+function opening() {
+  const outputs = [...document.querySelectorAll("[data-out]")];
+  const charts = [...document.querySelectorAll("[data-chart]")];
+  return {
+    total: document.querySelector('[data-out="live-total"]').textContent,
+    empty: outputs
+      .filter((one) => one.checkVisibility() && one.textContent === "")
+      .map((one) => one.dataset.out),
+    charts: charts.filter((one) => one.querySelector("path")).map((one) => one.dataset.chart),
   };
-  const slide = (id, value) => {
-    const input = document.getElementById(id);
-    input.value = value;
+}
+
+/**
+ * Sets the page's controls to a design, then reads the page back (run in the page). The series is
+ * set first and the others after it, in an order that ends on another of them from one `turn` to
+ * the next, so that whatever follows only some of the controls is read stale. The series has its
+ * turn too: chosen again last, once the control before it was set under the other series.
+ */
+function drive(design, turn) {
+  // What the controls a reader sees give: the buttons chosen and the sliders' values.
+  const given = () =>
+    [...document.querySelectorAll(".controls input")]
+      .filter((input) => input.checkVisibility() && (input.type === "range" || input.checked))
+      .map((input) => (input.type === "range" ? Number(input.value) : input.value))
+      .join(" ");
+  // A control fires `input` as it is moved and `change` once let go of: here, when the next one is
+  // moved, and the last only after the page is read, which must have followed it by then.
+  let changes = 0;
+  let letGo = () => {};
+  const move = (input, property, value) => {
+    letGo();
+    const before = given();
+    input[property] = value;
     input.dispatchEvent(new Event("input", { bubbles: true }));
+    if (given() !== before) changes += 1;
+    letGo = () => input.dispatchEvent(new Event("change", { bubbles: true }));
   };
-  if (design.family === "4-digit") {
-    choose("family", "4-digit");
-    slide("m", design.m);
-    slide("p", design.p);
-  } else {
-    choose("family", "5-digit");
-    choose("line", design.family.slice(0, 3));
+  const choose = (name, value) =>
+    move(document.querySelector(`input[name="${name}"][value="${value}"]`), "checked", true);
+  const slide = (id, value) => move(document.getElementById(id), "value", value);
+  const four = design.family === "4-digit";
+  const [series, other] = four ? ["4-digit", "5-digit"] : ["5-digit", "4-digit"];
+  const rest = [
+    ...(four
+      ? [() => slide("m", design.m), () => slide("p", design.p)]
+      : [() => choose("line", design.family.slice(0, 3))]),
+    () => slide("t", design.t),
+    () => slide("alpha", design.alpha_deg),
+    () => slide("re", design.reynolds),
+  ];
+  const first = turn % (rest.length + 1);
+  const moves = [() => choose("family", series), ...rest.slice(first), ...rest.slice(0, first)];
+  if (first === rest.length) {
+    moves.splice(-1, 0, () => choose("family", other));
+    moves.push(() => choose("family", series));
   }
-  slide("t", design.t);
-  slide("alpha", design.alpha_deg);
-  slide("re", design.reynolds);
+  for (const set of moves) set();
   const out = {};
   for (const element of document.querySelectorAll("[data-out]")) {
     if (element.checkVisibility()) out[element.dataset.out] = element.textContent;
@@ -167,19 +208,22 @@ function drive(design) {
     explained = paragraph.innerText.replace(/\s+/g, " ").trim();
     if (d) d.textContent = value;
   }
-  const drawing = document.querySelector("svg.plots");
-  let plots = null;
-  if (drawing?.checkVisibility()) {
+  // A drawing of plots, null where it is not shown: its size, its titles, the ticks of the axis its
+  // charts share, each chart's titles, ticks, curves and marks (a dot, a line that is no tick's),
+  // with their paint, and what a reader could not make out.
+  const drawn = (drawing) => {
+    if (!drawing?.checkVisibility()) return null;
     const { left, right, top, bottom, width, height } = drawing.getBoundingClientRect();
     const all = (root, selector) => [...root.querySelectorAll(selector)];
     const card = getComputedStyle(drawing.closest("section")).backgroundColor;
     const boxes = all(drawing, "path").map((path) => path.getBoundingClientRect());
     // What a reader could not make out: whatever is hidden or clear, does not lie whole within the
     // drawing (to a pixel) or has the colour of the card behind it, and any text across a curve.
-    const unread = all(drawing, "text, line, path").filter((element) => {
+    const unread = all(drawing, "text, line, path, circle").filter((element) => {
       const box = element.getBoundingClientRect();
       const { fill, stroke } = getComputedStyle(element);
-      const text = element.tagName === "text"; // its stroke is a halo, in the card's colour
+      const text = element.tagName === "text";
+      const haloed = text || element.tagName === "circle"; // its stroke, in the card's colour
       const across = (curve) =>
         box.left < curve.right &&
         box.right > curve.left &&
@@ -188,7 +232,7 @@ function drive(design) {
       return (
         !element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ||
         Math.min(box.left - left, right - box.right, box.top - top, bottom - box.bottom) < -1 ||
-        (text ? [fill] : [fill, stroke]).includes(card) ||
+        (haloed ? [fill] : [fill, stroke]).includes(card) ||
         (text && boxes.some(across))
       );
     });
@@ -213,21 +257,42 @@ function drive(design) {
         curves: all(chart, "path").map((path) =>
           ["class", "d"].map((attribute) => path.getAttribute(attribute)),
         ),
+        // Each mark's name, its middle, in pixels from the drawing's own corner, as painted, and
+        // its height.
+        marks: all(chart, ":scope > line, :scope > circle").map((mark) => {
+          const box = mark.getBoundingClientRect();
+          const [x, y] = [(box.left + box.right) / 2 - left, (box.top + box.bottom) / 2 - top];
+          return [mark.getAttribute("class"), x, y, box.height];
+        }),
+        paints: all(chart, ":scope > path, :scope > line, :scope > circle").map((one) => {
+          const { stroke, strokeWidth, strokeOpacity, strokeDasharray, fill, fillOpacity } =
+            getComputedStyle(one);
+          const paint = { stroke, strokeWidth, strokeOpacity, strokeDasharray, fill, fillOpacity };
+          return [one.getAttribute("class"), paint];
+        }),
       };
     }
-    plots = {
+    return {
       ...{ width, height, titles: titles(drawing), ticks: ticks(drawing, "x"), charts },
       unread: unread.map((one) => one.textContent || one.getAttribute("class") || one.tagName),
     };
-  }
-  return {
+  };
+  const reading = {
+    changes,
     out,
     labels,
     sliders,
     skeleton: skeleton.textContent.replace(/\s+/g, " ").trim(),
     explained,
-    plots,
+    plots: drawn(document.querySelector("svg.plots")),
+    curves: ["Cl", "Cd"].map((q) => {
+      const figure = document.querySelector(`.curve[data-quantity="${q}"]`);
+      const title = figure.querySelector("h3").innerText;
+      return { title, drawing: drawn(figure.querySelector("svg")) };
+    }),
   };
+  letGo();
+  return reading;
 }
 
 /**
@@ -246,9 +311,9 @@ function seen() {
 }
 
 /**
- * How the plots' curves are painted, and the caption's key to them (run in the page): each curve
- * by its chart and its name, and each of the key's samples that shows by its name, with the words
- * a reader sees after it.
+ * How the pressure plots' curves are painted, and the caption's key to them (run in the page): each
+ * curve by its chart and its name, and each of the key's samples that shows by its name, with the
+ * words a reader sees after it.
  */
 function paints() {
   const paint = (element) => {
@@ -272,38 +337,50 @@ function paints() {
 }
 
 /**
- * Where on the screen a reader meets the plots' curves (run in the page). For each chart: whether
- * S2's curve and the CFD's are met halfway between each two of their own points, and whether S2's
- * band is, halfway between each two of S2's. A curve is met at a point of the drawing where it is
- * among the elements there with none above it but the chart's other curves; so one moved, cut off,
- * covered or not filled there is not.
+ * Where on the screen a reader meets the curves of a drawing (run in the page). For each of its
+ * charts, by the curves' names: whether each line is met halfway between each two neighbouring
+ * points of its own, and whether the band is, halfway between each two of the lines it is `about`,
+ * in their order. A curve is met at a point of the drawing where it is among the elements there
+ * with none above it but the chart's other curves and its marks; so one moved, cut off, covered or
+ * not filled there is not.
  */
-function met() {
-  const drawing = document.querySelector("svg.plots");
+function met(drawing, about) {
+  // What a pointer passes through covers a curve all the same.
+  const style = document.head.appendChild(document.createElement("style"));
+  style.textContent = "* { pointer-events: auto !important; }";
   drawing.scrollIntoView({ block: "center" });
   const { left, top } = drawing.getBoundingClientRect();
   const found = {};
   for (const chart of drawing.querySelectorAll("[data-chart]")) {
-    const curves = [...chart.querySelectorAll("path")];
-    const curve = (name) => chart.querySelector(`path.${name}`);
-    const [band, cfd, s2] = [curve("band"), curve("cfd"), curve("s2")];
-    const along = (path) => {
-      const points = path.getAttribute("d").match(/-?[\d.]+ -?[\d.]+/g);
-      const places = points.map((point) => point.split(" ").map(Number));
-      return places.slice(1).map(([x, y], k) => [(x + places[k][0]) / 2, (y + places[k][1]) / 2]);
-    };
+    const parts = [...chart.querySelectorAll(":scope > path, :scope > line, :scope > circle")];
+    const curves = parts.filter((part) => part.tagName === "path");
+    const byName = new Map(curves.map((path) => [path.getAttribute("class"), path]));
+    // Chrome meets a dashed line on its dashes alone, so each is read here as if it were solid.
+    for (const path of curves) path.style.strokeDasharray = "none";
+    const along = (path) =>
+      path
+        .getAttribute("d")
+        .split("M ")
+        .slice(1)
+        .flatMap((run) => {
+          const places = run.match(/-?[\d.]+ -?[\d.]+/g).map((at) => at.split(" ").map(Number));
+          const halfway = ([x, y], k) => [(x + places[k][0]) / 2, (y + places[k][1]) / 2];
+          return places.slice(1).map(halfway);
+        });
     const meets = (path, points) =>
       points.map(([x, y]) => {
         const there = document.elementsFromPoint(left + x, top + y);
         const at = there.indexOf(path);
-        return at >= 0 && there.slice(0, at).every((element) => curves.includes(element));
+        return at >= 0 && there.slice(0, at).every((element) => parts.includes(element));
       });
-    found[chart.dataset.chart] = {
-      s2: meets(s2, along(s2)),
-      cfd: meets(cfd, along(cfd)),
-      band: meets(band, along(s2)),
-    };
+    const here = {};
+    for (const [name, path] of byName) if (name !== "band") here[name] = meets(path, along(path));
+    const lines = about.filter((name) => byName.has(name)).map((name) => byName.get(name));
+    here.band = meets(byName.get("band"), lines.flatMap(along));
+    for (const path of curves) path.style.strokeDasharray = "";
+    found[chart.dataset.chart] = here;
   }
+  style.remove();
   return found;
 }
 
@@ -311,7 +388,7 @@ function met() {
 function fourDigit() {
   const input = document.querySelector('input[name="family"][value="4-digit"]');
   input.checked = true;
-  input.dispatchEvent(new Event("change", { bubbles: true }));
+  input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
 /** Sets one slider to a value, as a reader would (run in the page). */
@@ -430,15 +507,24 @@ async function main() {
     const shown = await evaluate("document.body?.innerText ?? ''");
     throw new Error(`the page is not ready (${state}): ${shown.slice(0, 500)} ${errors}`);
   }
+  const opened = await evaluate(`(${opening})()`);
   const readings = [];
-  for (const design of designs) {
-    readings.push(await evaluate(`(${drive})(${JSON.stringify(design)})`));
+  for (const [turn, design] of designs.entries()) {
+    readings.push(await evaluate(`(${drive})(${JSON.stringify(design)}, ${turn})`));
   }
   const visible = await evaluate(`(${seen})()`);
   const painted = await evaluate(`(${paints})()`);
-  const curves = await evaluate(`(${met})()`);
+  const curves = {};
+  for (const [drawing, about] of [
+    ["svg.plots", ["s2"]],
+    ['.curve[data-quantity="Cl"] svg', ["trusted", "possible"]],
+    ['.curve[data-quantity="Cd"] svg', ["trusted", "possible"]],
+  ]) {
+    const found = `document.querySelector(${JSON.stringify(drawing)})`;
+    Object.assign(curves, await evaluate(`(${met})(${found}, ${JSON.stringify(about)})`));
+  }
   const shaded = await shading(page, evaluate);
-  const once = { visible, painted, met: curves, shading: shaded };
+  const once = { opened, visible, painted, met: curves, shading: shaded };
   process.stdout.write(JSON.stringify({ readings, ...once, errors }));
 }
 

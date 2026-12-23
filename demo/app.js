@@ -1,16 +1,20 @@
 /**
  * The demo page: S0-thin on sliders (studies/demo/README.md). It loads the export's two files,
- * rebuilds S0-thin from them (model.js), and on every change of a control shows S0-thin's
- * prediction of the design the controls give; then S2's pressure at the nearest of its cases,
+ * rebuilds S0-thin from them (model.js), and on every change of a control, or drag of a dot of the
+ * drawing (handles.js), shows S0-thin's prediction of the design the controls give and of its
+ * section at every angle of attack (curves.js); then S2's pressure at the nearest of its cases,
  * once their data have come.
  */
 
+import { drawCurve, sweep } from "./curves.js";
+import { placeHandles, startHandles } from "./handles.js";
 import { euclidean, inputs, records, S0Thin } from "./model.js";
+import { MINUS } from "./plot.js";
 import { drawPressure, Pressures } from "./pressure.js";
-import { outline } from "./section.js";
+import { outline, turned } from "./section.js";
 
-/** The page's minus sign. */
-const MINUS = "\u2212";
+/** The quantities the page shows; it does not work out the moment, S0-thin's third. */
+const QUANTITIES = ["Cl", "Cd"];
 /** The band's half width in spreads: S +- 1.96 sigma (judge.COVERAGE_WIDTH). */
 const BAND = 1.96;
 /**
@@ -77,6 +81,22 @@ function chosen(name) {
 
 function slider(id) {
   return Number(document.getElementById(id).value);
+}
+
+/** The keys that step a slider, and by how many hundredths of its range. */
+const KEYS = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 };
+
+/**
+ * Steps a slider from the keyboard as Chrome does of itself: Firefox steps by 1 a slider that takes
+ * any value, the camber's from one end to the other.
+ */
+function step(event) {
+  const { target: input, key } = event;
+  const held = event.altKey || event.ctrlKey || event.metaKey; // a shortcut of the browser's own
+  if (input.type !== "range" || !KEYS[key] || held) return;
+  event.preventDefault();
+  input.value = Number(input.value) + (KEYS[key] * (input.max - input.min)) / 100;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
 /** Each slider's id, also the kind of number it shows (FIGURES), and the export's column of it. */
@@ -219,12 +239,13 @@ function showCase(prefix, { found, distance }) {
   put(`${prefix}-distance`, shown("d", distance));
 }
 
-/** Shows the verified case nearest scaled inputs, with its lift and drag from the CFD. */
+/** Shows the verified case nearest scaled inputs, its lift and drag from the CFD, and its cost. */
 function showNearest(x) {
   const near = nearest(x, verified);
   const { found } = near;
   showCase("near", near);
-  for (const q of ["Cl", "Cd"]) {
+  put("near-minutes", String(Math.round(found.core_seconds / 60)));
+  for (const q of QUANTITIES) {
     const uncertainty = found[`${q}_u_num`];
     put(`near-${q}`, shown(q, found[`${q}_fine`]));
     put(`near-${q}-unum`, uncertainty === null ? "" : significant(uncertainty));
@@ -266,31 +287,23 @@ function coverageOf(family) {
   };
 }
 
-/**
- * A point of the section in the drawing at its angle of attack: turned nose up by alpha (in
- * radians) about the quarter chord, the flow from the left, and y downward as the SVG has it.
- */
-function turned([x, y], alpha) {
-  const cos = Math.cos(alpha);
-  const sin = Math.sin(alpha);
-  return [0.25 + (x - 0.25) * cos + y * sin, (x - 0.25) * sin - y * cos];
-}
-
 function path(points, closed) {
   const steps = points.map(([x, y], k) => `${k ? "L" : "M"} ${x.toFixed(5)} ${y.toFixed(5)}`);
   return `${steps.join(" ")}${closed ? " Z" : ""}`;
 }
 
-/** Draws the design's section, its mean line and its chord, at its angle of attack. */
+/** The section's drawing. */
+const drawing = document.querySelector(".drawing svg");
+
+/** Draws the design's section, its mean line, its chord and its handles, at its angle of attack. */
 function draw(shape) {
   const alpha = (shape.alpha_deg * Math.PI) / 180;
   const { upper, lower, line } = outline(shape);
   const around = [...upper.slice().reverse(), ...lower.slice(1)];
-  const svg = document.querySelector(".drawing svg");
   const outlined = path(around.map((p) => turned(p, alpha)), true);
-  svg.querySelector(".outline").setAttribute("d", outlined);
-  svg.querySelector(".mean-line").setAttribute("d", path(line.map((p) => turned(p, alpha))));
-  const chord = svg.querySelector(".chord");
+  drawing.querySelector(".outline").setAttribute("d", outlined);
+  drawing.querySelector(".mean-line").setAttribute("d", path(line.map((p) => turned(p, alpha))));
+  const chord = drawing.querySelector(".chord");
   const [lead, trail] = [turned([0, 0], alpha), turned([1, 0], alpha)];
   for (const [name, value] of [
     ["x1", lead[0]],
@@ -300,15 +313,49 @@ function draw(shape) {
   ]) {
     chord.setAttribute(name, value.toFixed(5));
   }
+  placeHandles(drawing, shape);
 }
 
+/** How many predictions S0-thin has made since the page was opened. */
+let live = 0;
+
+/**
+ * S0-thin's prediction of a design, and of its section at every angle of the curves; shows how many
+ * these are and the time they took, and how many the page has made in all.
+ */
+function predict(shape) {
+  const started = performance.now();
+  const prediction = model.predict(shape, QUANTITIES);
+  const curve = sweep(model, shape, QUANTITIES);
+  const took = performance.now() - started;
+  live += 1 + curve.length;
+  put("live-count", String(1 + curve.length));
+  put("live-took", took < 1 ? "under 1 ms" : `${took.toFixed(0)} ms`);
+  put("live-total", live.toLocaleString("en-US"));
+  put("live-angles", String(curve.length));
+  return { prediction, curve };
+}
+
+/** The design the page shows, with S0-thin's predictions of it (predict). */
+let current;
+
+/** Predicts the design the controls give, and shows it, unless it is the one shown. */
 function update() {
-  showControls();
   const shape = design();
+  if (current && Object.keys(shape).every((key) => shape[key] === current.shape[key])) return;
+  current = { shape, ...predict(shape) };
+  show();
+}
+
+/** Shows the current design, its predictions and the cases nearest it, at the page's width. */
+function show() {
+  const { shape, prediction, curve } = current;
+  showControls();
   draw(shape);
-  const prediction = model.predict(shape);
+  const now = { alpha: shape.alpha_deg, ...prediction };
   const band = coverageOf(shape.family);
-  for (const q of ["Cl", "Cd"]) {
+  for (const q of QUANTITIES) {
+    drawCurve(document.querySelector(`.curve[data-quantity="${q}"] svg`), q, curve, now, BAND);
     put(q, shown(q, prediction[q].mean));
     put(`${q}-band`, shown(q, BAND * prediction[q].sigma));
     put(`${q}-held`, String(band.held[q].count));
@@ -350,8 +397,12 @@ async function start() {
   markTraining(train);
   const controls = document.querySelector(".controls");
   controls.addEventListener("input", update);
-  controls.addEventListener("change", update);
+  controls.addEventListener("change", update); // for a browser that fires it alone
+  controls.addEventListener("keydown", step);
+  startHandles(drawing, design, update);
+  window.addEventListener("resize", show); // the plots are drawn to the page's width
   update();
+  reveal(".meter", true);
   document.querySelector(".status").hidden = true;
 }
 
@@ -363,8 +414,7 @@ async function startPressure() {
   pressed = verified.filter(({ row }) => index.cases.includes(row.name));
   put("cp-count", String(pressed.length));
   reveal(".pressure", true);
-  update();
-  window.addEventListener("resize", update); // the plots are drawn to the page's width
+  show();
   reveal(".pressure-status", false);
 }
 

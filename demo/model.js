@@ -265,14 +265,15 @@ export class S0Thin {
   }
 
   /**
-   * A design's prediction: d; Cl, Cd and Cm, each its mean and sigma; L/D, the means' Cl/Cd;
-   * and the gate on lift and on drag (scalar.Gate): each signal over its threshold, sigma over
-   * sigma_95 and d over d_95, their larger the score g, and the prediction flagged when g > 1.
+   * A design's prediction: d; Cl, Cd and, unless `quantities` leaves it out, Cm, each its mean and
+   * sigma; L/D, the means' Cl/Cd; and the gate on lift and on drag (scalar.Gate): each signal over
+   * its threshold, sigma over sigma_95 and d over d_95, their larger the score g, and the
+   * prediction flagged when g > 1.
    */
-  predict(design) {
+  predict(design, quantities = QUANTITIES) {
     const x = this.scaled(inputs(design));
     const out = { d: this.distance(x) };
-    for (const q of QUANTITIES) out[q] = this.posteriors[q].predict(x);
+    for (const q of quantities) out[q] = this.posteriors[q].predict(x);
     out.liftToDrag = out.Cl.mean / out.Cd.mean;
     out.gate = {};
     for (const [q, { sigma_95, d_95 }] of Object.entries(this.gate)) {

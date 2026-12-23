@@ -21,7 +21,7 @@ const A3 = 0.2843;
 const A4 = -0.1015;
 
 /** Half the thickness at chord fraction x of a section t thick (geometry.half_thickness). */
-function halfThickness(x, t) {
+export function halfThickness(x, t) {
   if (x <= 0 || x >= 1) return 0;
   const xs = CLOSURE * x;
   const poly = A0 * Math.sqrt(xs) + xs * (A1 + xs * (A2 + xs * (A3 + xs * A4)));
@@ -29,7 +29,7 @@ function halfThickness(x, t) {
 }
 
 /** The mean line's height and slope at x on the section (Naca4.camber and Naca5.camber). */
-function camber(design, x) {
+export function camber(design, x) {
   if (design.family === "4-digit") {
     const { m, p } = design;
     if (m === 0) return [0, 0];
@@ -67,4 +67,15 @@ export function outline(design, n = 120) {
     line.push([x, yc]);
   }
   return { upper, lower, line };
+}
+
+/**
+ * A point of the section in the drawing at its angle of attack: turned nose up by alpha (in
+ * radians) about the quarter chord, the flow from the left, and y downward as the SVG has it. It is
+ * its own inverse: a point of the drawing turned so is that point of the section.
+ */
+export function turned([x, y], alpha) {
+  const cos = Math.cos(alpha);
+  const sin = Math.sin(alpha);
+  return [0.25 + (x - 0.25) * cos + y * sin, (x - 0.25) * sin - y * cos];
 }

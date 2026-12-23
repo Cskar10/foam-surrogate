@@ -7,11 +7,12 @@ PhysicsNeMo Transolver) to judge them the way a CFD result is judged.
 
 ## The demo page
 
-**<https://cskar10.github.io/foam-surrogate/>** runs one of the surrogates in your browser: set a
-NACA section, its angle of attack and its Reynolds number, and it gives lift and drag with their
-error band, marks each as a trusted or a possible result by its trust gate, and shows the nearest
-verified CFD case, with the Transolver's pressure around the section against the CFD's at the
-nearest case that has it.
+**<https://cskar10.github.io/foam-surrogate/>** runs one of the surrogates live in your browser:
+drag a NACA section into shape, or set it, its angle of attack and its Reynolds number on sliders,
+and it gives lift and drag with their error band, at that angle and over the slider's whole range,
+marks each as a trusted or a possible result by its trust gate, and shows the nearest verified CFD
+case, with the Transolver's pressure around the section against the CFD's at the nearest case that
+has it.
 [studies/demo](studies/demo/README.md) says what the page runs, where each number comes from and how
 to serve it from a clone.
 

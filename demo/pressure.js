@@ -4,8 +4,8 @@
  * studies/demo/pressure.py). S2 does not run in the page: this is what it predicted.
  */
 
-/** The page's minus sign. */
-const MINUS = "\u2212";
+import { MINUS, scale } from "./plot.js";
+
 /** The plots' margins, in CSS pixels, beside the axes' labels. */
 const LEFT = 52;
 const RIGHT = 14;
@@ -68,11 +68,6 @@ export class Pressures {
     const [x, cfd, s2] = ["x", "Cp_CFD", "Cp_S2"].map((column) => this.column(name, column));
     return { x, cfd, s2, half };
   }
-}
-
-/** The scale that takes low to `from` and high to `to`, in pixels. */
-function scale(low, high, from, to) {
-  return (value) => from + ((value - low) / (high - low)) * (to - from);
 }
 
 /**

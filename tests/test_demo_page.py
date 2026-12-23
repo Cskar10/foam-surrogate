@@ -18,8 +18,10 @@ outside it, to the training cases' extremes in the manifest; and the nearest ver
 at each of these designs is the case itself, to its row of the manifest it was solved in. The
 page's text outside its outputs is the same at every design, each figure in it from where the
 page takes it and the sentences that state a result word for word. The pressure panel's numbers
-and its plots are held by ``test_demo_pressure.py``, from the same reading, so no number the page
-shows in figures escapes these checks. Skipped where ``node`` or Chrome is not found.
+and its plots are held by ``test_demo_pressure.py`` and the live curves, with the count of the
+page's predictions, by ``test_demo_curves.py``, from the same reading. So of the numbers the page
+shows in figures two alone escape these checks: the time its live predictions took, and the CPU
+time of the nearest verified case. Skipped where ``node`` or Chrome is not found.
 """
 
 from __future__ import annotations
@@ -111,6 +113,7 @@ SHOWN = {
     *(f"{kind}-{end}" for kind in ("t", "alpha", "re") for end in ("lo", "hi")),
     "train-count",
     "case-count",
+    *(f"live-{part}" for part in ("count", "took", "total", "angles")),
     "ld",
     "d",
     *(
@@ -127,6 +130,7 @@ SHOWN = {
         f"near-{part}"
         for part in ("name", "set", "family", "t", "alpha", "re", "Cl", "Cd", "flag", "distance")
     ),
+    "near-minutes",
     *(
         f"cp-{part}"
         for part in ("name", "set", "family", "m", "p", "t", "alpha", "re", "flag", "distance")
@@ -262,20 +266,25 @@ class Controls(NamedTuple):
 
 
 class Page(NamedTuple):
-    """What the page showed: each case with its outputs' text by name, its controls, its text
-    outside its outputs at each design, the paragraph under the cards as a reader saw it there
-    and the pressure plots (their size, each axis's ticks as drawn and each curve's path); its
-    text as a reader saw it after the last design (its outputs by name), the paint of the plots'
-    curves and of the key's samples, where a reader met each curve then, each slider's shading
-    (its track's computed background, the track's width, and the thumb's centre at the training
-    range's low and high ends, in pixels from the track's left end), and every error it
-    reported."""
+    """What the page showed: on opening, how many predictions it said it had made, its outputs
+    without a text and its charts; each case with its outputs' text by name, how many changes of a
+    control the driver made to come to it, its controls, its text outside its outputs, the paragraph
+    under the cards as a reader saw it there, the pressure plots (their size, each axis's ticks as
+    drawn and each curve's path) and the live curves' two plots, lift's and drag's, each its title
+    and its drawing, read alike; its text as a reader saw it after the last design (its outputs by
+    name), the paint of the plots' curves and of the key's samples, where a reader met each curve
+    then, each slider's shading (its track's computed background, the track's width, and the thumb's
+    centre at the training range's low and high ends, in pixels from the track's left end), and
+    every error it reported."""
 
+    opened: dict[str, Any]
     readings: list[tuple[Case, dict[str, str]]]
+    changes: list[int]
     controls: list[Controls]
     skeletons: list[str]
     explained: list[str | None]
     plots: list[dict[str, Any] | None]
+    curves: list[list[dict[str, Any]]]
     visible: str
     painted: dict[str, Any]
     met: dict[str, dict[str, list[bool]]]
@@ -353,11 +362,14 @@ def read() -> Page:
     readings: list[dict[str, Any]] = result["readings"]
     assert len(readings) == len(found)
     return Page(
+        result["opened"],
         [(case, reading["out"]) for case, reading in zip(found, readings, strict=True)],
+        [reading["changes"] for reading in readings],
         [Controls(reading["labels"], reading["sliders"]) for reading in readings],
         [reading["skeleton"] for reading in readings],
         [reading["explained"] for reading in readings],
         [reading["plots"] for reading in readings],
+        [reading["curves"] for reading in readings],
         result["visible"],
         result["painted"],
         result["met"],
@@ -845,6 +857,9 @@ WORDS = (
     "Thickness, t {t}% Trained on {t-lo}% to {t-hi}%; {t-beyond}",
     "Angle of attack, α {alpha}° Trained on {alpha-lo}° to {alpha-hi}°; {alpha-beyond}",
     "Reynolds number, Re {re} million Trained on {re-lo} to {re-hi} million; {re-beyond}",
+    "S0-thin's prediction Live {live-count} predictions in {live-took}, worked out in your browser"
+    " just now. {live-total} since you opened the page.",
+    "S0-thin run at {live-angles} angles for this section and Reynolds number",
     *(
         words
         for q, title, name in (("Cl", "Lift, Cl", "lift"), ("Cd", "Drag, Cd", "drag"))
@@ -857,11 +872,14 @@ WORDS = (
     ),
     "Lift to drag, L/D {ld}",
     "d = {d}: the mean distance from this design to its 5 nearest training cases",
-    "{near-name} ({near-set} set), {near-distance} from this design",
+    "The nearest verified case Stored CFD {near-name} ({near-set} set), {near-distance} from this"
+    " design",
     "Section: {near-family}, m {near-m}%, p {near-p}, t {near-t}%; α {near-alpha}°, Re"
     " {near-re} million.",
     "Cl {near-Cl} ± {near-Cl-unum} (no Unum), Cd {near-Cd} ± {near-Cd-unum} (no Unum)",
+    "Solved beforehand, in {near-minutes} minutes of CPU time on its three grids.",
     "Stop rule: {near-flag} ({near-reason}).",
+    "The pressure around the section Stored",
     "at the nearest of the {cp-count} cases its pressure was kept for",
     "{cp-name} ({cp-set} set), {cp-distance} from this design",
     "Section: {cp-family}, m {cp-m}%, p {cp-p}, t {cp-t}%; α {cp-alpha}°, Re {cp-re} million.",
@@ -895,7 +913,9 @@ STATIC = [
     *MEAN_LINES,  # the mean lines' buttons, the 210 to the 250
     "4",  # the note under the sliders: question 4's search
     "5",  # and a 5-digit section
-    "4",  # the drawing's caption: the 4-digit thickness
+    "5",  # the drawing's caption: a 5-digit section cannot be bent
+    "4",  # and the 4-digit thickness
+    str(judge.COVERAGE_WIDTH),  # the live curves' band, S ± 1.96σ
     *(str(judge.COVERAGE_WIDTH), "95", "95") * 2,  # lift's and drag's bands, their gates' σ95, d95
     str(NEAREST),  # d: the mean distance to the 5 nearest training cases
     "95",  # the gate's thresholds, the 95th percentiles (prereg.md, "Question 3")
@@ -910,13 +930,23 @@ def test_the_page_s_own_words_hold_the_numbers_they_should(page: Page):
     assert re.findall(r"\d+(?:\.\d+)?", words) == STATIC
 
 
+def test_the_page_opens_with_every_part_filled(page: Page):
+    """Before a reader touches a control: each output shown has a text, and every plot is drawn."""
+    plots = page.plots[0]
+    assert plots is not None
+    curves = [name for figure in page.curves[0] for name in figure["drawing"]["charts"]]
+    assert page.opened["charts"] == [*curves, *plots["charts"]]
+    assert page.opened["empty"] == []
+
+
 def said() -> list[str]:
     """The page's own sentences that state what the data are or a result, word for word, in the
     page's order, each output by its name: the training cases' grids and numerical uncertainty,
-    what the gate gives, the design search's candidates past the training range, whose pressure
-    the plots show and how to read them, the camber study's answer, which its ``results.json``
-    gives over all 32 cases, in lift and in drag, and that S2 does not run in the page. What each
-    of the gate's verdicts means is held whole, as ``EXPLAINED``."""
+    what the gate gives, the design search's candidates past the training range, what is live and
+    what stored, how to read the live curves, whose pressure the plots show and how to read them,
+    the camber study's answer, which its ``results.json`` gives over all 32 cases, in lift and in
+    drag, that S2 does not run in the page, and where the page's numbers come from. What each of the
+    gate's verdicts means is held whole, as ``EXPLAINED``."""
     results: dict[str, Any] = json.loads((CAMBER / "results.json").read_text())
     answers = {results["answer"][q]["all"]["answer"] for q in ("Cl", "Cd")}
     assert len(answers) == 1, answers  # one word for both, as the page has it
@@ -924,6 +954,15 @@ def said() -> list[str]:
         "each solved on three grids and assessed for numerical uncertainty",
         f"its trust gate marks each as a {VERDICT[False]} or a {VERDICT[True]}",
         "every design question 4's search found, most of which lie past it in camber",
+        "S0-thin's prediction Live {live-count} predictions in {live-took}, worked out in your"
+        " browser just now. {live-total} since you opened the page.",
+        "S0-thin run at {live-angles} angles for this section and Reynolds number, again on every"
+        " change. The dot is your angle. A curve is dashed on either side of each angle where the"
+        f" trust gate calls the prediction a {VERDICT[True]}. Shaded: the band S ±"
+        f" {judge.COVERAGE_WIDTH}σ, mostly thinner than the line.",
+        "At your angle of attack Live",
+        "The nearest verified case Stored CFD",
+        "The pressure around the section Stored",
         "So the pressure below is not worked out for your design: it is what S2 predicted, beside"
         " the CFD's, at the nearest of the {cp-count} cases its pressure was kept for (the test"
         " set and the design search's candidates).",
@@ -934,6 +973,9 @@ def said() -> list[str]:
         f" {answers.pop()}, in lift and in drag.",
         "S2 does not run here: its pressure is what it predicted at the test set's cases and the"
         " design search's candidates.",
+        "every number on it is read from the repository's committed files or worked out from them,"
+        " but for the count of its live predictions and the time they took, which it measures in"
+        " your browser.",
     ]
 
 

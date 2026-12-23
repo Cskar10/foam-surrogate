@@ -17,7 +17,7 @@ writes, under ``demo/data/``:
   question 4's 12 re-run candidates (``studies/surrogates/rerun/manifest.csv``) and the camber
   study's 32 (``studies/camber/manifest.csv``), in that order: each one's name, set and design;
   for Cl, Cd and Cm its fine value, phi_ext, U_num, foam-verify's verdict and the stop rule's;
-  and whether the stop rule flagged it, and why.
+  whether the stop rule flagged it, and why; and the CPU time its three grids took, in seconds.
 
 Every source is read from one commit, the one HEAD names when the export starts, which it prints
 (each file as that commit holds it, whatever the working tree holds), and each file written names
@@ -85,9 +85,10 @@ CASES = (
     ),
     "flagged",
     "flag_reason",
+    "core_seconds",
 )
 #: Columns whose cells are numbers, empty where there is none.
-NUMBERS = {"m", "p", "t", "alpha_deg", "reynolds"} | {
+NUMBERS = {"m", "p", "t", "alpha_deg", "reynolds", "core_seconds"} | {
     f"{q}_{part}" for q in QUANTITIES for part in ("fine", "phi_ext", "u_num")
 }
 #: Each verified case's manifest and the file its cases were solved from, by the manifest's key.

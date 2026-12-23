@@ -107,24 +107,65 @@
         </p>
       </section>
 
-      <section class="results" aria-labelledby="results-title">
-        <h2 id="results-title">S0-thin's prediction</h2>
+      <section class="live" aria-labelledby="live-title">
+        <h2 id="live-title">S0-thin's prediction <span class="tag">Live</span></h2>
+        <p class="meter" hidden>
+          <strong data-out="live-count"></strong> predictions in
+          <strong data-out="live-took"></strong>, worked out in your browser just now.
+          <strong data-out="live-total"></strong> since you opened the page.
+        </p>
         <figure class="drawing">
-          <svg viewBox="-0.05 -0.23 1.1 0.46" role="img" aria-labelledby="drawing-caption">
+          <svg viewBox="-0.05 -0.25 1.1 0.5" role="img" aria-labelledby="drawing-caption">
             <path class="outline" />
             <line class="chord" />
             <path class="mean-line" />
             <line class="flow" x1="-0.04" y1="0.2" x2="0.12" y2="0.2" />
             <path class="flow-head" d="M 0.12 0.2 l -0.025 -0.01 v 0.02 z" />
             <text class="flow" x="-0.04" y="0.185">flow</text>
+            <g class="handle" data-handle="tilt" hidden>
+              <circle class="reach" r="22" />
+              <circle class="grip" r="7" />
+              <text>tilt</text>
+            </g>
+            <g class="handle" data-handle="thickness" hidden>
+              <circle class="reach" r="22" />
+              <circle class="grip" r="7" />
+              <text>thickness</text>
+            </g>
+            <g class="handle" data-handle="bend" hidden>
+              <circle class="reach" r="22" />
+              <circle class="grip" r="7" />
+              <text>bend</text>
+            </g>
           </svg>
           <figcaption id="drawing-caption">
-            The section at its angle of attack, drawn from the formulas its CFD grids are built
-            from: the 4-digit thickness, closed at the trailing edge as NASA's Turbulence Modeling
-            Resource closes it, laid at right angles to the mean line (dashed).
+            <strong>Drag the dots to bend, thicken or tilt the section</strong> (a 5-digit one
+            cannot be bent). It is drawn at its angle of attack from the formulas its CFD grids are
+            built from: the 4-digit thickness, closed at the trailing edge as NASA's Turbulence
+            Modeling Resource closes it, laid at right angles to the mean line (dashed).
           </figcaption>
         </figure>
 
+        <div class="curves">
+          <figure class="curve" data-quantity="Cl">
+            <h3 id="lift-curve">Lift at every angle of attack</h3>
+            <svg role="img" aria-labelledby="lift-curve"></svg>
+          </figure>
+          <figure class="curve" data-quantity="Cd">
+            <h3 id="drag-curve">Drag at every angle of attack</h3>
+            <svg role="img" aria-labelledby="drag-curve"></svg>
+          </figure>
+          <p>
+            S0-thin run at <span data-out="live-angles"></span> angles for this section and
+            Reynolds number, again on every change. The dot is your angle. A curve is dashed on
+            either side of each angle where the trust gate calls the prediction a possible result.
+            Shaded: the band S ± 1.96σ, mostly thinner than the line.
+          </p>
+        </div>
+      </section>
+
+      <section class="answer" aria-labelledby="answer-title">
+        <h2 id="answer-title">At your angle of attack <span class="tag">Live</span></h2>
         <div class="quantities">
           <article class="quantity" data-quantity="Cl">
             <h3>Lift, C<sub>l</sub></h3>
@@ -177,8 +218,10 @@
           tolerance. A trusted result is no promise that the prediction is right, and a possible
           result can be right too.
         </p>
+      </section>
 
-        <h2>The nearest verified case</h2>
+      <section class="stored" aria-labelledby="stored-title">
+        <h2 id="stored-title">The nearest verified case <span class="tag">Stored CFD</span></h2>
         <div class="nearest">
           <p>
             <strong data-out="near-name"></strong> (<span data-out="near-set"></span> set),
@@ -201,12 +244,16 @@
             U<sub>num</sub>, the numerical uncertainty from its three grids.
           </p>
           <p>
+            Solved beforehand, in <span data-out="near-minutes"></span> minutes of CPU time on its
+            three grids.
+          </p>
+          <p>
             Stop rule: <strong data-out="near-flag"></strong
             ><span class="near-reason"> (<span data-out="near-reason"></span>)</span>.
           </p>
         </div>
 
-        <h2>The pressure around the section</h2>
+        <h2>The pressure around the section <span class="tag">Stored</span></h2>
         <p class="pressure-status" role="status" hidden>Loading the pressure data…</p>
         <div class="pressure" hidden>
           <p>
@@ -271,7 +318,8 @@
         marked "predicted after the fact" come from them. S2 does not run here: its pressure is what
         it predicted at the test set's cases and the design search's candidates. The page answers
         nothing new: every number on it is read from the repository's committed files or worked out
-        from them.
+        from them, but for the count of its live predictions and the time they took, which it
+        measures in your browser.
       </p>
       <p>
         The nearest verified case is the nearest of all the verified cases (the dataset's, the
